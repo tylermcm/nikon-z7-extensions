@@ -174,7 +174,7 @@ at offset 10: 10 for uncompressed and 3 for lossless, the same codes the Z7 II
 keeps in `0x93`. The sensor-position tag `0x54` is present. The camera's NEF
 compression and bit depth came back afterwards.
 
-## In-camera merge, step 2: first merge to TIF (`5d64a963`, prepared)
+## In-camera merge, step 2: first merge to TIF (`5d64a963`, works on the camera)
 
 **MENU → Photo shooting → Pixel shift shooting → In-camera merge.** After a
 4-shot group, the row reads **Ready**. Opening it names the group's exact files
@@ -201,8 +201,15 @@ Error codes: 1-5 NEF header (5 = colour data), 3 = not uncompressed, 10 = file
 not found, 11 = read, 12 = create, 13 = write (card full?), 14 = not enough
 memory.
 
-**Camera check:** after a 4-shot group, open In-camera merge, choose the
-group and wait for Saved, timing it if you can. Then bring the card back.
+**Camera result (Nov 28):** after a 4-shot group (DSC_8682-8685), the merge
+wrote `A:\PS_8682.TIF` at the full 272,646,656 bytes. It is **byte-for-byte
+identical** to the PC core's output for the same four NEFs (same SHA-256),
+which matches the independent reference with 0 differing pixels. Two things to
+fix: the percentage only repaints when the menu does, so it stayed at 0% on
+screen; and after the screen timed out and woke, the page showed no group,
+because the group record lives in module memory and does not survive the
+camera's standby or restart. The merge time wasn't measured (the TIF timestamp
+is its creation time).
 
 ## Open: blank Photo shooting row label
 

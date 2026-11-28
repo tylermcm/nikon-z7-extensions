@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "date": "2026-11-28",
+  "feature": "pixel-shift-in-camera-merge-camera-run-1",
+  "module_sha256": "5d64a9636ce9e35af53d5f0734fb0d280ce8c271bc122efa63b230c4b1b77e5c",
+  "camera_access": true,
+  "inputs": [
+    "DSC_8682.NEF",
+    "DSC_8683.NEF",
+    "DSC_8684.NEF",
+    "DSC_8685.NEF"
+  ],
+  "output": "A:\\PS_8682.TIF",
+  "output_bytes": 272646656,
+  "output_sha256": "baea50baa761131f3ab80439fab851885a109dc4a0ca2b05200fbfda9835121e",
+  "pc_core_sha256_same_inputs": "baea50baa761131f3ab80439fab851885a109dc4a0ca2b05200fbfda9835121e",
+  "byte_identical_to_pc_core": true,
+  "pc_reference_checks": "all passed, 0 mismatched pixels",
+  "photos_kept_private": true,
+  "owner_report": "status stayed 0% for about 30 s (menu does not repaint); screen timed out; after waking, the merge page showed no group",
+  "duration": "not measured (TIF timestamp is its creation time); finished before the camera was woken",
+  "follow_ups": [
+    "merge record lost across standby/restart: persist it to the card",
+    "progress does not repaint: refresh the menu while merging",
+    "automatic Merge? prompt after a group"
+  ]
+}

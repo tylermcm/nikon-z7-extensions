@@ -1,0 +1,196 @@
+{
+  "schema": 1,
+  "date": "2026-11-19",
+  "scope": "Independent original-Z7 admitted DISP prototype; captured-native-frame cycle passes with remaining bindings/lifecycle open",
+  "status": "optional diagnostic, incomplete",
+  "host": {
+    "main_sha256": "28633855e1daa1ffcf1f2213dfa2b0a41395f65c6a60af7b44a8f02442631958",
+    "main_bytes": 33057312,
+    "host_bytes": 3301,
+    "api_bytes": 28,
+    "base_bytes_unchanged": 20,
+    "update_extension_bytes_unchanged": 24,
+    "display_hooks_bytes_unchanged": 32,
+    "state_bytes_unchanged": 256,
+    "reproducible": true,
+    "update_site": "0x1036AE44",
+    "cycle_site": "0x1037061C"
+  },
+  "module": {
+    "sha256": "71c0780063ebe2466f8e14b4f1860657b0eee22dddf227342276a60e7f7a414b",
+    "file_bytes": 10956,
+    "image_bytes": 10688,
+    "bss_bytes": 3844,
+    "api_minimum_bytes": 28,
+    "reproducible": true
+  },
+  "existing_packages_byte_identical": {
+    "combined": "f7dbdf87c9280edf65d5ff495e2079152221740c27009ac0bd316cddf7ff395f",
+    "settings": "3ae795ed00a9ae165852ddc5d2a6d34f1ab830a9350047552aaa28d6f850298a",
+    "readouts": "0aa8f050419560d030e907fc1dc14aa72893b4ccda8a2e28e6a9aa9935aa6846"
+  },
+  "native_cycle_entry_scan": {
+    "direct_bl_callers": [
+      "0x10367468"
+    ],
+    "literal_references_found": 0,
+    "scope": "Thumb BL scan and exact literal search; not proof against computed indirect calls"
+  },
+  "instruction_audits": {
+    "admitted_cycle": {
+      "passed": true,
+      "checks": 137,
+      "supplied_boundaries": [
+        "Loader/kernel/filesystem/heap",
+        "Incoming GUI/pool/page/output state",
+        "Named native admission service returns",
+        "Native property setter result"
+      ]
+    },
+    "update_prefix": {
+      "passed": true,
+      "checks": 24,
+      "supplied_boundaries": [
+        "Loader kernel/filesystem/heap services",
+        "Native first two control-preparation helper returns"
+      ]
+    },
+    "loader": {
+      "passed": true,
+      "checks": 99,
+      "supplied_boundaries": "Compiled Thumb host and C module with original Z7 wrappers; kernel/filesystem/heap boundaries modeled"
+    },
+    "existing_display": {
+      "passed": true,
+      "checks": 316,
+      "supplied_boundaries": "Owned display API and native no-module geometry/scalar fallbacks; supplied file/kernel/heap/UI boundaries"
+    },
+    "readout_policy": {
+      "passed": true,
+      "checks": 120,
+      "supplied_boundaries": [
+        "Loader services",
+        "GUI pool/page/output/control state",
+        "Prohibited direct dispatch and drawing calls are trapped",
+        "Native menu label and drawing services"
+      ]
+    }
+  },
+  "warning_order": {
+    "passed": true,
+    "cases": 16,
+    "original_selector_and_selected_predicates_execute": true,
+    "native_iso_preparation_executes_after_callback": true,
+    "other_six_preparation_helpers_supplied": true,
+    "status_properties_and_error_list_supplied": true,
+    "warning_pixels_verified": false
+  },
+  "native_iso_visibility": {
+    "passed": true,
+    "cases": 96,
+    "selector": "0x102F2586",
+    "visibility_helper": "0x102F2656",
+    "mode_field": "snapshot+0x250",
+    "mode2_source": "snapshot+4",
+    "mode1_source": "snapshot+0x3C",
+    "mode3_source": "snapshot+0x24C",
+    "incoming_fields_supplied": true
+  },
+  "retained_qemu_failures": {
+    "runs": 5,
+    "passes_native_preset_selection_and_composition_suppression": true,
+    "fails_exact_return_preset_rgb": true,
+    "observed_iso_label_difference_pixels": 2206,
+    "difference_bbox": [
+      626,
+      618,
+      680,
+      672
+    ],
+    "instrumented_baseline_phase": 1,
+    "instrumented_return_phase": 0,
+    "iso_subcontrols_follow_native_phase": true,
+    "unmatched_phase_does_not_prove_restoration_defect": true,
+    "disabled_native_cycle_recorded": true
+  },
+  "latest_phase_matched_qemu": {
+    "status": "failed: no matching native state across 24 observations",
+    "view": "disp-presets",
+    "changes_native_phase_or_visibility": false,
+    "retains_phase_samples": true,
+    "requires_exact_full_rgb": true,
+    "requires_protected_pixels_outside_strip": true,
+    "passed_checks_before_stop": 11,
+    "baseline_phase": 1,
+    "observed_phase": 0,
+    "observations": 24
+  },
+  "root_regressions": {
+    "passed": 39,
+    "skipped": 0
+  },
+  "limitations": [
+    "Logical four-preset diagnostic only; native base-page/component binding incomplete",
+    "Separate information app not bound; configurations enabling it delegate",
+    "Remaining information groups and runtime current-preset coherence incomplete",
+    "Persistence, output/lifecycle and physical-card/cache/wake validation incomplete",
+    "Exact-candidate camera installation/recovery assessment absent",
+    "Automatic active-preset reselection passes compiled fixtures; actual native-menu return sequence remains to verify"
+  ],
+  "camera_access": false,
+  "physical_card_access": false,
+  "staged": false,
+  "flashed": false,
+  "pushed": false,
+  "installation_cleared": false,
+  "graph": {
+    "nodes": 1997,
+    "edges": 5031,
+    "generated_ignored": true
+  },
+  "native_iso_snapshot_copy": {
+    "passed": true,
+    "cases": 8,
+    "original_instructions_execute": true,
+    "entry": "0x103681BA",
+    "stop_before": "0x103681D4",
+    "producer_packet": "0xA201F260",
+    "copies": {
+      "0x44": "snapshot+0x3C",
+      "0x48": "snapshot+4",
+      "0x4C": "snapshot+0x24C"
+    },
+    "neighbor_bytes_unchanged": true,
+    "producer_packet_supplied": true,
+    "real_producer_validated": false
+  },
+  "native_reference_qemu": {
+    "status": "live09 passed 21 checks and 11 frames on disp03",
+    "native_disabled_references_retained": true,
+    "requires_matching_iso_state_and_visibility": false,
+    "requires_exact_full_rgb": true,
+    "changes_native_phase_or_visibility": false,
+    "waiting_for_phase_removed": true,
+    "host_and_module_bytes_unchanged": true,
+    "passed": true,
+    "exact_rgb_membership_in_captured_native_references": true,
+    "control_state_is_diagnostic_not_paint_fence": true,
+    "full_cycle_validated": true,
+    "validation_scope": "Finite captured-disabled-native full-RGB reference set; not a coherent native update/paint fence",
+    "checks": 21,
+    "frames": 11
+  },
+  "resume_attempts": {
+    "live05": "local socket permission failure before guest validation",
+    "live06": "explicitly interrupted during startup to narrow format qualification to the three readout groups",
+    "live07": "11 checks pass, then overstrict source-field matching stops; preset1 and preset3 RGB independently match complete disabled native baseline",
+    "live08": "3 startup checks pass; three bounded native DISP injections do not reach expected page; no custom enable"
+  },
+  "offline_retained_frame_comparison": {
+    "preset1_exact_native_frame": true,
+    "preset3_exact_native_frame": true,
+    "preset3_control_state_matches_pixel_reference": false,
+    "complete_cycle_proven": false,
+    "pixel_exceptions": false
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "date": "2026-11-25",
+  "feature": "Original-Z7 shutter-sound trigger probe (silent event logger) and provisional still-file trigger",
+  "capture_callbacks": [
+    {
+      "slot": "0xA18D1BD8",
+      "native": "0x101426A9"
+    },
+    {
+      "slot": "0xA18D1BDC",
+      "native": "0x1014708D"
+    },
+    {
+      "slot": "0xA18D2750",
+      "native": "0x104DB211"
+    }
+  ],
+  "trigger_probe": {
+    "module_sha256": "45978f2097cbff148c26a9bf346066526906d75ce37e365afb7eee06b2c801eb",
+    "bytes": 1164,
+    "offline_checks": 25,
+    "mutations_caught": 3,
+    "qemu_checks": 5,
+    "qemu_idle_callback_events": 0,
+    "qemu_log_captured": true,
+    "log": "A:/Z7TRIG.DAT, 3264 bytes, <=400 writes per power-on",
+    "module_sha256_after_header_refactor": "9ea9a221fa1eacbb6301c049dff40e731253db1df717d37cde01fb6769178116"
+  },
+  "still_trigger": {
+    "module_sha256": "707639622191c0f0ea004bfb0fcdf3744d3f7c4390947a75421586b14cd60eb3",
+    "offline_checks": 20,
+    "mutations_caught": 2,
+    "provisional": true,
+    "camera_ready": false
+  },
+  "z7ii_event_shift_hypothesis": "0x041A000F -> 0x0419000F not confirmed: no literal, capture consumer default case",
+  "camera_access": false,
+  "staged": false,
+  "plans": [
+    "SHUTTER_TRIGGER_PROBE_TEST.md",
+    "SHUTTER_SOUND_SD_PORT.md"
+  ],
+  "field_test": {
+    "module_sha256": "843e480fa95ac817d886606ceb2286680bfeaaa8838dd68e5cc72d694b92836a",
+    "bytes": 3160,
+    "clip_sha256": "469f08a622274e2281cca78eb89c77c251fa937dbbaea5acaa8279ccc5ff52f2",
+    "offline_checks": 17,
+    "qemu_checks": 8,
+    "qemu_log_captured": true,
+    "preview_worker_tick": 8,
+    "staged": false,
+    "plan": "SHUTTER_SOUND_FIELD_TEST.md"
+  },
+  "field_test_v2": {
+    "module_sha256": "82c5873b888cf25864bea86b3981f778cdb8978c4ee43337afbdb8196dfd9c61",
+    "bytes": 3544,
+    "offline_checks": 20,
+    "qemu_checks": 9,
+    "adds": "upside-down photo EXIF orientation + pose log",
+    "staged": false
+  },
+  "field_test_v3": {
+    "module_sha256": "22d99be12b577beefe2ef3e7fdce5fa6eac800327f9daf60dc47f8cd9b294197",
+    "bytes": 4184,
+    "offline_checks": 29,
+    "qemu_checks": 10,
+    "adds": "AF-area shortcut trial (movie button -> Wide-area L)",
+    "staged": false
+  }
+}

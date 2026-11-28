@@ -1,0 +1,97 @@
+{
+  "schema": 1,
+  "date": "2026-11-25",
+  "feature": "Original-Z7 photo AF-area mode and focus mode properties",
+  "af_area_property": "0x568",
+  "af_area_storage": "0xA24E33F8",
+  "af_area_values": {
+    "0": "Pinpoint AF",
+    "1": "Single-point AF",
+    "2": "Dynamic-area AF",
+    "3": "Wide-area AF (S)",
+    "4": "Wide-area AF (L)",
+    "6": "Auto-area AF"
+  },
+  "focus_mode_property": "0x567",
+  "focus_mode_values": {
+    "1": "AF-S",
+    "2": "AF-C"
+  },
+  "availability_observed": "Pinpoint greyed in AF-C; Dynamic-area greyed in AF-S (screenshots)",
+  "checks": 24,
+  "method": "read-only assisted-QEMU walks of the native Photo shooting menu plus native getter execution",
+  "matches_z7ii_area_numbers": true,
+  "camera_access": false,
+  "review": "AF_SHORTCUT_RESEARCH.md",
+  "setter": {
+    "native": "0x104065B0 -> 0x101D61EE",
+    "validates_values": false,
+    "qemu_values_accepted": [
+      3,
+      2,
+      5,
+      4
+    ],
+    "menu_reflects_setter": true,
+    "component": "z7-native-modules/plugins/af_area_native.h",
+    "component_checks": 22
+  },
+  "buttons": {
+    "switch_object": "0xA1F90AA0",
+    "edge_routine": "0x101AE622",
+    "groups": {
+      "SW0": "0xA1F90AA4",
+      "SW1": "0xA1F90AB8",
+      "SW2": "0xA1F90ACC"
+    },
+    "verified": {
+      "Fn1": "SW0 0x4000",
+      "AF-ON": "SW0 0x200000",
+      "sub-selector center": "SW2 0x8000",
+      "Fn2": "SW2 0x4000 (shooting screen)",
+      "movie": "SW1 0x2000 (shooting screen)"
+    },
+    "unverified": {},
+    "runtime": "z7-native-modules/plugins/af_shortcut_runtime.h",
+    "runtime_checks": 34
+  },
+  "f2_assignments": {
+    "Fn1": "0x1048",
+    "AF_ON": "0x1050",
+    "sub_selector_center": "0x1054",
+    "movie_record": "0x1057",
+    "none_value": 0,
+    "observed": {
+      "0x1048": [
+        "0x1F WB",
+        "0x25 QUAL"
+      ],
+      "0x1050": [
+        "0x08 AF-ON",
+        "0x27 select center point"
+      ],
+      "0x1054": [
+        "0x03 AE/AF lock",
+        "0x04 AE lock only"
+      ],
+      "0x1057": [
+        "0x00 None",
+        "0x06 AE lock hold"
+      ],
+      "0x104C": [
+        "0x26 AF/[+]",
+        "0x19 flash mode/comp"
+      ]
+    },
+    "runtime_checks": 30,
+    "Fn2": "0x104C"
+  },
+  "emulator_demo": {
+    "module": "af_shortcut_demo.c",
+    "fn1_assignment_set_to_none": true,
+    "update_passes": 388,
+    "af_area_before": "0x1",
+    "af_area_after": "0x4",
+    "screen_icon_refresh_observed": false
+  }
+}

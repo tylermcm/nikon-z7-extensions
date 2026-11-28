@@ -75,7 +75,8 @@ class SoundAware(PersistenceFixture):
         if self.files_enabled and address==0x1027beae:
             p=self.r(UC_ARM_REG_R0);words=struct.unpack('<42I',u.mem_read(p,168));op=bytes(u.mem_read(p+0x9c,1))[0]
             path=self.cstring(words[4]) if op in (5,13) else None
-            if path in (WAV,LEVEL,INVERTED,DEBUGFILE,VRLOG,VRMOVE,PIXLOG,PIXPREF,AFB) or (path or '').startswith(FOLDER_PREFIX) or (op in (6,8,9) and words[7] in self.sound_handles):
+            if path in (WAV,LEVEL,INVERTED,DEBUGFILE,VRLOG,VRMOVE,PIXLOG,PIXPREF,AFB) or (path or '').startswith(FOLDER_PREFIX) or \
+               any((path or '').startswith(prefix) for prefix in getattr(self,'extra_prefixes',())) or (op in (6,8,9) and words[7] in self.sound_handles):
                 result=0
                 if op in (5,13):
                     self.sound_events.append(('open' if op==5 else 'create',path))

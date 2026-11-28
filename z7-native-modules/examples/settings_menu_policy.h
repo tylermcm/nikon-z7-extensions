@@ -160,6 +160,10 @@ static uint32_t sm_back(uint32_t object)
     if (!old) return F(0x104025edu, uint32_t, uint32_t)(0x3a1);
 #ifdef Z7_PIXEL_MENU
 #ifdef Z7_PIXEL_NIKON_MENU
+    if (old==18u) {
+        z7_settings_view=7;sm_render(object);sm_focus(object,6);
+        sm_redraw_request();return 0;
+    }
     if (old>=15u && old<=17u) {
         z7_settings_view=old==15u ? 12u : 15u;
         sm_render(object);sm_focus(object,old==15u ? 0u : old-16u);
@@ -237,8 +241,7 @@ static uint32_t sm_action(uint32_t object)
     /* Sound level is not a display setting: own file, no display journal edit. */
 #ifdef Z7_PIXEL_MENU
 #ifdef Z7_PIXEL_NIKON_MENU
-    if (z7_settings_view>=7u && z7_settings_view<=17u) {
-        if (z7_settings_view==7u && row==6u && z7_pn_photo_origin) return sm_back(object);
+    if (z7_settings_view>=7u && z7_settings_view<=18u) {
         uint32_t previous_view=z7_settings_view,view=previous_view;
         uint32_t focus=z7_pn_action(&view,row);
         z7_settings_view=view;
@@ -377,7 +380,7 @@ static uint32_t sm_render(uint32_t object)
 #endif
 #ifdef Z7_PIXEL_MENU
 #ifdef Z7_PIXEL_NIKON_MENU
-        && !(z7_settings_view>=7u && z7_settings_view<=17u)
+        && !(z7_settings_view>=7u && z7_settings_view<=18u)
 #else
         && z7_settings_view != 7
 #endif
@@ -458,7 +461,7 @@ static uint32_t sm_render(uint32_t object)
         }
 #ifdef Z7_PIXEL_MENU
 #ifdef Z7_PIXEL_NIKON_MENU
-        if (z7_settings_view>=7u && z7_settings_view<=17u) {
+        if (z7_settings_view>=7u && z7_settings_view<=18u) {
             sm_text_put(231+physical_row,z7_pn_label(z7_settings_view,row));
             sm_text_put(238+physical_row,z7_pn_value(z7_settings_view,row));
             continue;

@@ -16,7 +16,7 @@ AE bracketing, the automatic setup and J-cancel were finished.
 | Candidate | Value |
 | --- | --- |
 | Source | `z7-native-modules/plugins/lcd_pixel_nikon_checkpoint.c` (`--pixel-nikon-menu`) |
-| Module | 48,036 bytes, SHA-256 `a873f93affc3440451b4183de2073730617db3bdaef8fccdd2dd4b19f6e96ae4` |
+| Module | 53,352 bytes, SHA-256 `5d64a9636ce9e35af53d5f0734fb0d280ce8c271bc122efa63b230c4b1b77e5c` |
 | Host | Existing installed host; no firmware update |
 | Settings file | `A:\Z7PXL.DAT` (count, delay, interval, folder options, AE choices) |
 | Log | `A:\Z7PIX.DAT` (decode with `tools/decode_z7_pixel_menu_log.py`) |
@@ -173,6 +173,36 @@ the layout the merge reads. The Z7 stores the raw format in MakerNote `0x51`
 at offset 10: 10 for uncompressed and 3 for lossless, the same codes the Z7 II
 keeps in `0x93`. The sensor-position tag `0x54` is present. The camera's NEF
 compression and bit depth came back afterwards.
+
+## In-camera merge, step 2: first merge to TIF (`5d64a963`, prepared)
+
+**MENU → Photo shooting → Pixel shift shooting → In-camera merge.** After a
+4-shot group, the row reads **Ready**. Opening it names the group's exact files
+(for example `DSC_8678-8681`); choose it to merge. The row then counts up
+(`37%`) and ends **Saved** or **Err n**. The result is
+`A:\PS_8678.TIF`, an 8256 x 5504 16-bit sRGB TIF of about 273 MB.
+
+- The module records the group's own files when the group finishes, using
+  each file key (`((folder<<14)|number)<<5`). Nothing searches the card, so
+  later shots don't confuse it. Version 1 offers 4-shot groups only (with AE
+  bracketing, the last group).
+- It uses only file calls already proven on the camera (open, read, create,
+  write, close). It reads each NEF straight through with no seek, in 256 KB
+  pieces, so Nikon's cache helpers never switch to whole-cache maintenance
+  (they do above `0x45000` bytes). It needs about 1.4 MB of the native heap,
+  only while merging.
+- The merge core (`pixel_merge_core.h`) is bit-exact with an independent
+  numpy/LibRaw reference on four camera NEFs. In the simulator, the camera
+  build's first output band equals the PC core's byte for byte.
+- Not in version 1: alignment (expect faint colour fringes on sharp edges),
+  EXIF, 8/16/32 shots, NEFX, cancel, and the automatic "Merge?" prompt.
+
+Error codes: 1-5 NEF header (5 = colour data), 3 = not uncompressed, 10 = file
+not found, 11 = read, 12 = create, 13 = write (card full?), 14 = not enough
+memory.
+
+**Camera check:** after a 4-shot group, open In-camera merge, choose the
+group and wait for Saved, timing it if you can. Then bring the card back.
 
 ## Open: blank Photo shooting row label
 

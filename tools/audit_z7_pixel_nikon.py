@@ -27,6 +27,10 @@ def preference(word,version=4):
     return struct.pack('<4I',0x4e50375a,version,word,(0x4e50375a^(version<<8)^word*0x9e3779b1)&0xffffffff)
 
 
+HEAP,HEAP_SIZE=0xb4000000,0x400000
+NEF_DIR='A:'+chr(92)+'DCIM'+chr(92)+'114NCZ_7'+chr(92)
+
+
 class NikonUnit(MenuUnit):
     def __init__(self,*a,**kw):
         super().__init__(*a,**kw);self.fire_times=[];self.off_after=None;self.input_forwarded=[]
@@ -39,8 +43,11 @@ class NikonUnit(MenuUnit):
         self.effective_bias={}
         self.external_exposure=None;self.reject_property_value=None;self.j_after=None
         self.capture_latency_ms=0;self.remaining_capture_ms=0
+        self.extra_prefixes=('A:'+chr(92)+'DCIM'+chr(92),'A:'+chr(92)+'PS_')
+        self.heap_next=HEAP;self.heap_live={};self.heap_peak=0
         self.reject_log=False;self.short_log=False;self.centre_noise=False;self.noise_reads=0;self.hold_noise=0;self.hold_reads=0;self.ok_after=None
         self.u.mem_write(0xa238c1b4,struct.pack('<I',0x1005f757))
+        self.u.mem_map(HEAP,HEAP_SIZE)
         self.u.mem_write(0xa1829b0c,struct.pack('<I',0x1030da57))
         self.u.mem_write(0xa238c140,struct.pack('<4I',*self.shutter_callbacks()))
         self.quality_writes=[];self.quality_reject=None;self.quality_partial=False
@@ -79,6 +86,13 @@ class NikonUnit(MenuUnit):
             if flags&8:held=False
         return held
     def hook(self,u,address,size,context):
+        if address==0x1016fe38:      # native heap: simple bump allocator, 64-aligned
+            n=(u.reg_read(UC_ARM_REG_R0)+63)&~63
+            if self.heap_next+n>HEAP+HEAP_SIZE:self.ret(0);return
+            p=self.heap_next;self.heap_next+=n;self.heap_live[p]=n
+            self.heap_peak=max(self.heap_peak,sum(self.heap_live.values()));self.ret(p);return
+        if address==0x1016fe4a:
+            self.heap_live.pop(u.reg_read(UC_ARM_REG_R0),None);self.ret(0);return
         self.ok_press(address)
         pending_any=self.pending_frame if address==DELAY and self.sym else None
         pending=self.pending_frame if address==DELAY and self.sym and self.complete not in ('none','fail') else None
@@ -156,7 +170,9 @@ class NikonUnit(MenuUnit):
             # wrapper/owned hook. Replace the legacy fixture's direct counter
             # increment; return via the original Delay caller (a void boundary).
             self.w('z7_vs_photos',previous_photos)
-            u.mem_write(0xa18d8400,struct.pack('<I',(1000+pending)<<5)) # Native file key reserves low5 flag bits.
+            # Native file key ((folder<<14)|number)<<5, as on the camera: 114/8678 is
+            # A:\\DCIM\\114NCZ_7\\DSC_8678.NEF (low 5 bits are flags).
+            u.mem_write(0xa18d8400,struct.pack('<I',((114<<14)|(8677+pending))<<5))
             for reg,value in ((UC_ARM_REG_R0,0x041e0002),(UC_ARM_REG_R1,0xa18d8400),(UC_ARM_REG_R2,0),(UC_ARM_REG_R3,0)):
                 u.reg_write(reg,value)
             u.reg_write(UC_ARM_REG_PC,self.base+self.symbols['z7_ip_still'])
@@ -181,6 +197,8 @@ def snapshot(f):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     for n in ('host','module','output','clip'):p.add_argument('--'+n,type=Path,required=True)
+    p.add_argument('--merge-nefs',type=Path,nargs=4,required=True,help='Four uncompressed camera NEFs (private)')
+    p.add_argument('--merge-tif',type=Path,required=True,help='PC core output for the same NEFs (check_z7_pixel_merge.py)')
     p.add_argument('--warm-only',action='store_true',help='Development run omitting cold preference reloads; report scope records this')
     a=p.parse_args();out=require_private_output(a.output)
     h=json.loads((a.host/'module-host.emulator.json').read_text());raw=(a.host/'module-host.emulator.main.bin').read_bytes()
@@ -413,6 +431,51 @@ def main():
     log=decode(f.sound_files[LOG])
     check('AE-nine-by-thirty-two-captures-288-files',len(f.fires)==288 and len(log['file_keys'])==288 and len(set(log['file_keys']))==288 and len(log['groups'])==9)
     check('AE-largest-log-retains-final-frame-beyond-byte-index',any(e['phase']==7 and e['poll']==288 for e in log['entries']) and log['entries_used']<4608)
+    # In-camera merge v1: exact files recorded per group, menu, worker job.
+    f=restore();choose(f,0,1);trigger(f);tick(f,3)
+    check('merge-records-the-completed-4-shot-group-files',word(f,'z7_pmg_ready')==1 and
+          [word(f,'z7_pmg_keys')] and all(f.read(f.base+symbols['z7_pmg_keys']+4*i)==((114<<14)|(8678+i))<<5 for i in range(4)))
+    put(f,'z7_settings_view',7);lab=labels(f)
+    check('root-row-7-is-In-camera-merge-showing-Ready','In-camera merge' in lab.values() and 'Ready' in lab.values())
+    press(f,6)
+    check('merge-page-names-the-exact-files',word(f,'z7_settings_view')==18 and 'DSC_8678-8681' in labels(f).values())
+    merge_ready=snapshot(f);heap_before=dict(f.heap_live)
+    press(f,0);tick(f)
+    check('merge-with-missing-files-fails-cleanly-without-output',word(f,'z7_pmg_state')==3 and word(f,'z7_pmg_error')==10 and
+          not any(k.startswith('A:'+chr(92)+'PS_') for k in f.sound_files) and f.heap_live==heap_before and not f.sound_handles)
+    f=merge_ready()
+    for i,nef in enumerate(a.merge_nefs):
+        # Keep exactly the header plus the first band each frame needs; every
+        # NEF's strip offset differs with its preview sizes.
+        data=nef.read_bytes()
+        u16=lambda o:struct.unpack_from('<H',data,o)[0];u32=lambda o:struct.unpack_from('<I',data,o)[0]
+        def entry(ifd,tag):
+            return next(ifd+2+12*j for j in range(u16(ifd)) if u16(ifd+2+12*j)==tag)
+        raw_ifd=u32(u32(entry(u32(4),0x14a)+8)+4);strip=u32(entry(raw_ifd,0x111)+8)
+        f.sound_files[NEF_DIR+'DSC_%04d.NEF'%(8678+i)]=data[:strip+(8+(0,0,1,1)[i]+8)*14512]
+    press(f,0)
+    check('merge-start-shows-running',word(f,'z7_pmg_state')==1 and word(f,'z7_pmg_request')==1)
+    try:tick(f)
+    except Exception:
+        from unicorn.arm_const import UC_ARM_REG_PC,UC_ARM_REG_LR
+        pc,lr=f.u.reg_read(UC_ARM_REG_PC),f.u.reg_read(UC_ARM_REG_LR)
+        near=lambda a:min(((a-(f.base+v)),k) for k,v in symbols.items() if 0<=a-(f.base+v)<0x4000) if f.base<=a<f.base+0x10000 else hex(a)
+        print('MERGE-CRASH pc',hex(pc),near(pc),'lr',hex(lr),near(lr),'state',word(f,'z7_pmg_state'),'pct',word(f,'z7_pmg_percent'),
+              [e for e in f.sound_events if 'PS_' in str(e) or 'DCIM' in str(e)][-4:],flush=True);raise
+    tif=f.sound_files.get('A:'+chr(92)+'PS_8678.TIF',b'')
+    expected=a.merge_tif.read_bytes()[:512+8*8256*6]
+    if tif!=expected:
+        diff=next((i for i in range(min(len(tif),len(expected))) if tif[i]!=expected[i]),None)
+        print('MERGE-BAND',len(tif),len(expected),'first-diff',diff,'state',word(f,'z7_pmg_state'),'error',word(f,'z7_pmg_error'),
+              'events',[e for e in f.sound_events if 'DCIM' in str(e) or 'PS_' in str(e)][-10:],flush=True)
+    check('camera-build-first-band-equals-PC-core-byte-for-byte',len(tif)==len(expected) and tif==expected)
+    check('merge-stops-cleanly-at-truncated-input-and-frees-everything',word(f,'z7_pmg_state')==3 and word(f,'z7_pmg_error')==11 and
+          f.heap_live==heap_before and not f.sound_handles and f.heap_peak-sum(heap_before.values())<1600*1024)
+    check('merge-reads-sequentially-without-seek',all(e[0]!='seek' for e in f.sound_events))
+    f=restore();choose(f,1,1);choose(f,0,1);trigger(f);tick(f,3)
+    check('8-shot-group-is-not-offered-in-v1',word(f,'z7_pmg_ready')==0)
+    put(f,'z7_settings_view',7)
+    check('no-group-shows-dashes',('--' in labels(f).values()))
     for mode in (0,1,2):
         f=restore();f.properties.update({0x136f:mode,0x508:1,0xb08:168});choose(f,0,1);trigger(f)
         check(f'dial-mode-{mode}-refused-before-any-write-or-move',not f.fires and not f.exposures and word(f,'z7_pn_job_error')==6 and

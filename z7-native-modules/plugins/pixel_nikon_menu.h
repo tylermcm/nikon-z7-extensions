@@ -71,6 +71,7 @@ static void z7_pn_set_mode(uint32_t mode)
     }
 }
 #include "pixel_nikon_quality.h"
+#include "pixel_merge_job.h"
 #include "pixel_nikon_exposure.h"
 static const char *z7_pn_title(uint32_t view)
 {
@@ -79,6 +80,7 @@ static const char *z7_pn_title(uint32_t view)
     if (view==15u) return "AE bracketing";
     if (view==16u) return "Number of shots";
     if (view==17u) return "Increment";
+    if (view==18u) return "In-camera merge";
     return view>=7u && view<=14u ? text[view-7u] : "Pixel shift shooting";
 }
 static uint32_t z7_pn_entry_row(uint32_t view)
@@ -91,12 +93,13 @@ static uint32_t z7_pn_entry_row(uint32_t view)
 }
 static const char *z7_pn_label(uint32_t view,uint32_t row)
 {
-    static const char *const root[]={"Pixel shift shooting mode","Number of shots","Delay","Interval until next shot","Options","Starting storage folder","Back"};
+    static const char *const root[]={"Pixel shift shooting mode","Number of shots","Delay","Interval until next shot","Options","Starting storage folder","In-camera merge"};
     static const char *const mode[]={"On (series)","On (single photo)","Off"};
     static const char *const counts[]={"4","8","16","32"};
     static const char *const delays[]={"10 s","5 s","3 s","2 s","1 s","Off"};
-    if (row==6u) return "Back";
     if (view==7u) return row<7u ? root[row] : "";
+    if (row==6u) return "Back";
+    if (view==18u) return row==0u ? z7_pmg_label_text() : "";
     if (view==8u) return row<3u ? mode[row] : "";
     if (view==9u) return row<4u ? counts[row] : "";
     if (view==10u) return row<6u ? delays[row] : "";
@@ -120,7 +123,9 @@ static const char *z7_pn_value(uint32_t view,uint32_t row)
         if (row==3u) return z7_pn_interval_text();
         if (row==4u) return z7_pn_ae_enabled ? "AE" : "Off";
         if (row==5u) return z7_pn_new_folder ? "On" : "Off";
+        if (row==6u) return z7_pmg_status_text();
     }
+    if (view==18u && row==0u) return z7_pmg_status_text();
     if (view==8u && row<3u) return z7_pn_mode==(row==0u ? PN_SERIES : row==1u ? PN_SINGLE : PN_OFF) ? "*" : "";
     if (view==9u && row<4u) return row==z7_pm_count_index ? "*" : "";
     if (view==10u) return row<6u && 5u-row==z7_pn_delay_index ? "*" : "";
@@ -136,7 +141,8 @@ static const char *z7_pn_value(uint32_t view,uint32_t row)
 static uint32_t z7_pn_action(uint32_t *view,uint32_t row)
 {
     uint32_t old=*view;
-    if (old==7u) { if (row<6u) { *view=8u+row;if (row==3u) z7_pn_interval_draft=z7_pn_interval_index; } else *view=5u; return 2u; }
+    if (old==7u) { if (row<6u) { *view=8u+row;if (row==3u) z7_pn_interval_draft=z7_pn_interval_index; } else *view=18u; return 2u; }
+    if (old==18u) { if (row==0u) { z7_pmg_start();return 0; } *view=7u;return 6u; }
     if (old==8u && row<3u) { z7_pn_set_mode(row==0u ? PN_SERIES : row==1u ? PN_SINGLE : PN_OFF); *view=7u; return 0; }
     if (old==9u && row<4u) { if (!z7_pn_busy()) z7_pm_count_index=row; *view=7u; return 1; }
     if (old==10u && row<6u) { if (!z7_pn_busy()) z7_pn_delay_index=5u-row; *view=7u; return 2; }
@@ -181,6 +187,7 @@ static void z7_pn_after_worker(void)
     if ((z7_vm_stage==2u || z7_vm_stage==3u || !z7_pn_mode) && !z7_pm_running && z7_pn_job_active && z7_pn_job_error!=2u) {
         uint32_t complete=!!(z7_vm_log.flags&VS_SERIES_COMPLETE);
         z7_pn_job_finish();
+        if (complete) z7_pmg_record(z7_pn_job_shots,z7_vm_log.groups_complete,__atomic_load_n(&z7_vs_photos,__ATOMIC_ACQUIRE));
         z7_pn_cleanup_log_pending=1;
         if (!complete || z7_pn_mode==PN_SINGLE || z7_pn_exposure_owned) z7_pn_set_mode(PN_OFF);
     }

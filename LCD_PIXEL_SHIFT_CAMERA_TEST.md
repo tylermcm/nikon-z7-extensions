@@ -232,7 +232,7 @@ row still showed **Saved**, and the record held the group, state Saved, error
 0, and a **merge time of 43.4 s** for 4 shots. Upstream measured about 75 s on
 the Z7 II for TIF with alignment and lens correction.
 
-## In-camera merge, step 4: alignment and brightness matching (`de08429d`, prepared)
+## In-camera merge, step 4: alignment and brightness matching (`de08429d`, works on the camera)
 
 The merge now measures how each frame really moved before merging:
 - 36 tiles across the middle of the frame are compared through a green proxy,
@@ -261,8 +261,12 @@ simulator, the camera build's aligned first band equals the PC's byte for
 byte on real data (pass 1's plans supplied from the PC run), and Err 21
 writes nothing.
 
-**Camera check:** merge a 4-shot group as before and note the time (expect
-about a minute). Bring the card back.
+**Camera result (Nov 28):** re-merging DSC_8686-8689 on the camera produced
+`PS_8686.TIF` **byte-for-byte identical** to the PC's aligned merge (same
+SHA-256). So the camera's own measuring pass found exactly the PC's offsets
+and brightness gains; the simulator does not cover that pass. The flicker
+stripes are gone. The merge took **75.2 s**, against 43.4 s unaligned and
+upstream's ~75 s on the Z7 II.
 
 ## Open: blank Photo shooting row label
 

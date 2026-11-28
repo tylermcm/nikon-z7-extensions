@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "date": "2026-11-28",
+  "feature": "pixel-shift-merge-alignment-camera",
+  "module_sha256": "de08429d69afa1e0d03762a928dffc5cab6e977e074965212aa64841f252b6cc",
+  "camera_access": true,
+  "inputs": [
+    "DSC_8686.NEF",
+    "DSC_8687.NEF",
+    "DSC_8688.NEF",
+    "DSC_8689.NEF"
+  ],
+  "output": "PS_8686.TIF",
+  "output_sha256": "4e8fe10aa791dc325833616c02281566bb6f6d472cecfd6638276f1e70e2196b",
+  "byte_identical_to_pc_aligned_merge": true,
+  "meaning": "the camera pass-1 correlation search produced the same plans and brightness gains as the PC (not covered by the simulator)",
+  "merge_ms": 75210,
+  "record": {
+    "state": "Saved",
+    "error": 0
+  },
+  "owner_report": "it said saved",
+  "photos_kept_private": true,
+  "visual": "flicker stripes of the unaligned merge are gone"
+}

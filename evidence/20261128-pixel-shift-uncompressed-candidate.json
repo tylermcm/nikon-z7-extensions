@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "date": "2026-11-28",
+  "feature": "pixel-shift-uncompressed-capture-candidate",
+  "module_sha256": "a873f93affc3440451b4183de2073730617db3bdaef8fccdd2dd4b19f6e96ae4",
+  "module_bytes": 48036,
+  "change": "group setup also forces 0x507=1 (14-bit) and 0x506=0 (uncompressed), restored after the group",
+  "derivation": "Photo menu NEF rows: control 0x12EC renders 0x506 with three values (0,1,2); control 0x12F0 renders 0x507 (0,1); renderer 104966BA",
+  "z7_nef_geometry": {
+    "width": 8288,
+    "height": 5520,
+    "bits": 14,
+    "cfa": "RGGB",
+    "thumbnail": "160x120 RGB",
+    "model": "NIKON Z 7",
+    "current_compression": 34713
+  },
+  "offline": {
+    "capture_settings": 136,
+    "display": 277,
+    "native_menu": 59
+  },
+  "camera_tested": false,
+  "staged": false
+}

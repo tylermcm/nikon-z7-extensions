@@ -4,11 +4,17 @@
  * camera properties. JPEG preferences 502/503 and RAW depth/compression stay
  * untouched. A later user quality change wins over our saved value.
  */
+/* In-camera merge needs 14-bit uncompressed NEFs, as upstream forces on the
+ * Z7 II. On the Z7 the Photo menu's NEF rows render 0x507 (control 12F0, two
+ * values) and 0x506 (control 12EC, three values: 0 plus the menu's lossless=1
+ * and compressed=2), see 104966BA. Nikon's menu does not offer value 0; the
+ * setter's verify-and-refuse path stops the group safely if it is rejected. */
 #ifndef Z7_PIXEL_NIKON_QUALITY_H
 #define Z7_PIXEL_NIKON_QUALITY_H
 volatile uint32_t z7_pn_raw_ready,z7_pn_raw_owned,z7_pn_raw_saved,z7_pn_raw_error;
-static const uint16_t z7_pn_setup_keys[]={0x209,0x008,0x576,0x568,0x567};
-static uint32_t z7_pn_setup_saved[5],z7_pn_setup_target[5],z7_pn_setup_owned,z7_pn_setup_ready;
+#define PN_SETUP_COUNT 7u
+static const uint16_t z7_pn_setup_keys[PN_SETUP_COUNT]={0x209,0x008,0x576,0x568,0x567,0x507,0x506};
+static uint32_t z7_pn_setup_saved[PN_SETUP_COUNT],z7_pn_setup_target[PN_SETUP_COUNT],z7_pn_setup_owned,z7_pn_setup_ready;
 static uint32_t z7_pn_quality_matches(void)
 {
     return VM_W(0x104065a4u)==0xbf03f5ceu && VM_W(0x104065b0u)==0xbe1df5cfu &&
@@ -46,13 +52,13 @@ static uint32_t z7_pn_native_bracket_off(void)
 static uint32_t z7_pn_capture_settings_match(void)
 {
     if (!z7_pn_setup_ready || z7_pn_quality()!=1u || !z7_pn_native_bracket_off()) return 0;
-    for (uint32_t n=0;n<5u;++n)
+    for (uint32_t n=0;n<PN_SETUP_COUNT;++n)
         if (VM_F(0x104065a5u,uint32_t,uint32_t)(z7_pn_setup_keys[n])!=z7_pn_setup_target[n]) return 0;
     return 1;
 }
 static uint32_t z7_pn_setup_restore(void)
 {
-    for (uint32_t n=5u;n--;) if (z7_pn_setup_owned&(1u<<n)) {
+    for (uint32_t n=PN_SETUP_COUNT;n--;) if (z7_pn_setup_owned&(1u<<n)) {
         if (VM_F(0x104065a5u,uint32_t,uint32_t)(z7_pn_setup_keys[n])!=z7_pn_setup_target[n] ||
             z7_pn_setup_set(n,z7_pn_setup_saved[n])) z7_pn_setup_owned&=~(1u<<n);
         else return 0;
@@ -62,21 +68,22 @@ static uint32_t z7_pn_setup_restore(void)
 static uint32_t z7_pn_setup_prepare(void)
 {
     if (z7_pn_setup_ready) {
-        for (uint32_t n=0;n<5u;++n)
+        for (uint32_t n=0;n<PN_SETUP_COUNT;++n)
             if (VM_F(0x104065a5u,uint32_t,uint32_t)(z7_pn_setup_keys[n])!=z7_pn_setup_target[n]) return 0;
         return 1;
     }
-    for (uint32_t n=0;n<5u;++n) z7_pn_setup_saved[n]=z7_pn_setup_target[n]=VM_F(0x104065a5u,uint32_t,uint32_t)(z7_pn_setup_keys[n]);
+    for (uint32_t n=0;n<PN_SETUP_COUNT;++n) z7_pn_setup_saved[n]=z7_pn_setup_target[n]=VM_F(0x104065a5u,uint32_t,uint32_t)(z7_pn_setup_keys[n]);
     if (z7_pn_setup_saved[0]>7u || z7_pn_setup_saved[1]>10u || z7_pn_setup_saved[2]>1u ||
-        z7_pn_setup_saved[3]>6u || z7_pn_setup_saved[4]>3u) return 0;
+        z7_pn_setup_saved[3]>6u || z7_pn_setup_saved[4]>3u || z7_pn_setup_saved[5]>1u || z7_pn_setup_saved[6]>2u) return 0;
     /* Native ordinary AE/WB/ADL bracketing must not advance inside a group. */
     if (!z7_pn_native_bracket_off()) return 0;
     z7_pn_setup_target[0]=0;z7_pn_setup_target[1]=0;z7_pn_setup_target[2]=1;
+    z7_pn_setup_target[5]=1;z7_pn_setup_target[6]=0;   /* 14-bit, uncompressed */
     if (z7_pn_setup_saved[4]==2u) {
         z7_pn_setup_target[4]=1;
         if (z7_pn_setup_saved[3]==2u) z7_pn_setup_target[3]=1;
     }
-    for (uint32_t n=0;n<5u;++n) if (z7_pn_setup_saved[n]!=z7_pn_setup_target[n]) {
+    for (uint32_t n=0;n<PN_SETUP_COUNT;++n) if (z7_pn_setup_saved[n]!=z7_pn_setup_target[n]) {
         z7_pn_setup_owned|=1u<<n;
         if (!z7_pn_setup_set(n,z7_pn_setup_target[n])) return 0;
     }

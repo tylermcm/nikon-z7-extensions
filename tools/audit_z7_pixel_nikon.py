@@ -33,7 +33,7 @@ class NikonUnit(MenuUnit):
         self.clock_offset=0;self.processing_ms=0;self.processing_per_frame=0
         self.folder_calls=[];self.folder_admission=1;self.folder_code=0x04390080
         self.properties[0x501]=0
-        self.properties.update({0x136f:3,0x508:0,0x207:120,0xb08:120,0x205:48,0x204:72,0x20d:0,0x567:0,0x568:1})
+        self.properties.update({0x136f:3,0x508:0,0x207:120,0xb08:120,0x205:48,0x204:72,0x20d:0,0x567:0,0x568:1,0x506:1,0x507:1})
         self.property_writes=[];self.exposures=[];self.reject_property=None
         self.metered_tv=96;self.metered_av=72
         self.effective_bias={}
@@ -114,7 +114,7 @@ class NikonUnit(MenuUnit):
             rejected=value==self.quality_reject
             if not rejected or self.quality_partial:self.properties[key]=value
             self.ret(0 if rejected else 1);return
-        if address==0x104065b0 and u.reg_read(UC_ARM_REG_R0) in (1,0x508,0x207,0x205,0x20d,0x204,0x209,0x008,0x576,0x568,0x567):
+        if address==0x104065b0 and u.reg_read(UC_ARM_REG_R0) in (1,0x508,0x207,0x205,0x20d,0x204,0x209,0x008,0x576,0x568,0x567,0x506,0x507):
             key=u.reg_read(UC_ARM_REG_R0);value=u.reg_read(UC_ARM_REG_R1)
             self.property_writes.append((key,value))
             if key==self.reject_property or (key,value)==self.reject_property_value:self.ret(0);return
@@ -419,6 +419,15 @@ def main():
               not getattr(f,'mode_write_refusals',0) and not any(k in (1,0x508,0x207,0x205,0x20d,0x204) for k,_ in f.property_writes))
         check(f'dial-mode-{mode}-leaves-settings-and-shows-Use-M',all(f.properties[k]==v for k,v in {0x136f:mode,0x508:1,0x207:120,0x205:48,0x204:72}.items()) and
               not word(f,'z7_pn_exposure_owned') and word(f,'z7_pn_mode')==0)
+    f=restore();choose(f,0,1);trigger(f)
+    writes=[w for w in f.property_writes if w[0]==0x506]
+    check('lossless-NEF-switched-to-uncompressed-for-group-then-restored',writes==[(0x506,0),(0x506,1)] and f.properties[0x506]==1 and len(f.fires)==4)
+    f=restore();f.properties.update({0x507:0,0x506:2});choose(f,0,1);trigger(f)
+    check('12-bit-compressed-forced-14-bit-uncompressed-then-restored',(0x507,1) in f.property_writes and f.properties[0x507]==0 and f.properties[0x506]==2 and len(f.fires)==4)
+    f=restore();f.properties[0x506]=0;choose(f,0,1);trigger(f)
+    check('already-uncompressed-is-never-rewritten',not any(k==0x506 for k,_ in f.property_writes) and len(f.fires)==4)
+    f=restore();f.reject_property_value=(0x506,0);choose(f,0,1);trigger(f)
+    check('camera-refusing-uncompressed-stops-before-any-frame',not f.fires and f.properties[0x506]==1 and word(f,'z7_pn_mode')==0)
     f=restore();f.properties.update({0x567:2,0x568:2,0x209:2,0x008:1,0x576:0});choose(f,0,1);trigger(f)
     check('AF-C-dynamic-and-release-setup-restored-after-group',len(f.fires)==4 and all(f.properties[k]==v for k,v in {0x567:2,0x568:2,0x209:2,0x008:1,0x576:0}.items()))
     f=restore();f.external_exposure={0x204:60};choose(f,0,1);trigger(f)

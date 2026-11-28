@@ -16,7 +16,7 @@ AE bracketing, the automatic setup and J-cancel were finished.
 | Candidate | Value |
 | --- | --- |
 | Source | `z7-native-modules/plugins/lcd_pixel_nikon_checkpoint.c` (`--pixel-nikon-menu`) |
-| Module | 48,036 bytes, SHA-256 `d7efbd2159d4c6bf9527172d543a6eb9183f18f0b4a14c2d32edb39ebe363857` |
+| Module | 48,036 bytes, SHA-256 `a873f93affc3440451b4183de2073730617db3bdaef8fccdd2dd4b19f6e96ae4` |
 | Host | Existing installed host; no firmware update |
 | Settings file | `A:\Z7PXL.DAT` (count, delay, interval, folder options, AE choices) |
 | Log | `A:\Z7PIX.DAT` (decode with `tools/decode_z7_pixel_menu_log.py`) |
@@ -146,6 +146,29 @@ centring is noisy. The simulator now does what the camera does: it hands VR
 back after every capture, and centring reads up to 19 units off. Run against
 `13e0ce7d`, it stops after the first frame, as the camera did. The older
 builds still rebuild byte for byte.
+
+## In-camera merge, step 1: uncompressed NEFs (`a873f93a`, prepared)
+
+The in-camera merge (ported from JKWTCN's Z7 II design) reads 14-bit
+**uncompressed** NEFs. The Z7 has been writing lossless-compressed ones
+(compression 34713). Each group now also switches, temporarily:
+- RAW bit depth `0x507` to 1 (14-bit);
+- RAW compression `0x506` to 0 (uncompressed).
+
+Both are restored afterwards, like the other temporary settings. On the Z7,
+`0x506` and `0x507` are the NEF compression and bit-depth rows of the Photo
+shooting menu (controls `0x12EC` and `0x12F0`, rendered by `104966BA`). The
+compression row handles three values; Nikon's menu offers only lossless (1)
+and compressed (2). If the camera refuses value 0, the group stops before any
+shot and everything is restored.
+
+The real Z7 NEF geometry matches what the merge expects: 8288 x 5520, 14-bit,
+RGGB, with a 160 x 120 RGB thumbnail. Only the model string differs from the
+Z7 II.
+
+**Camera check:** one 4-shot group. Expect four NEFs of about 91 MB each
+(uncompressed) instead of about 57 MB, and your NEF compression and bit depth
+back as they were afterwards.
 
 ## Open: blank Photo shooting row label
 

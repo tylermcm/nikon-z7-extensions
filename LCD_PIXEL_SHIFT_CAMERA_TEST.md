@@ -211,7 +211,7 @@ because the group record lives in module memory and does not survive the
 camera's standby or restart. The merge time wasn't measured (the TIF timestamp
 is its creation time).
 
-## In-camera merge, step 3: the group survives standby (`31f5407b`, prepared)
+## In-camera merge, step 3: the group survives standby (`31f5407b`, works on the camera)
 
 The merge group is now saved to `A:\Z7PSM.DAT` when a group finishes, with
 a check value. After the camera sleeps or restarts, In-camera merge still
@@ -226,9 +226,11 @@ and the automatic prompt. These need a safe way to run code on Nikon's GUI
 task. The Z7's `103FAC5B`, which looks like upstream's "schedule GUI job",
 actually refreshes synchronously on the calling task, so it is not that.
 
-**Camera check:** shoot a 4-shot group, merge it, then turn the camera off and
-on. In-camera merge should still name the group and show Saved. Bring the
-card back for the timing.
+**Camera result (Nov 28):** DSC_8686-8689 merged into `PS_8686.TIF`, again
+byte-for-byte identical to the PC core's output. After a power cycle, the merge
+row still showed **Saved**, and the record held the group, state Saved, error
+0, and a **merge time of 43.4 s** for 4 shots. Upstream measured about 75 s on
+the Z7 II for TIF with alignment and lens correction.
 
 ## Open: blank Photo shooting row label
 

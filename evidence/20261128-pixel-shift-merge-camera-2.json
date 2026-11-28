@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "date": "2026-11-28",
+  "feature": "pixel-shift-merge-camera-run-2",
+  "module_sha256": "31f5407b56876886f7387cb757978f740de97272c215756bb3d9e2f0607ace0f",
+  "camera_access": true,
+  "inputs": [
+    "DSC_8686.NEF",
+    "DSC_8687.NEF",
+    "DSC_8688.NEF",
+    "DSC_8689.NEF"
+  ],
+  "output": "PS_8686.TIF",
+  "output_bytes": 272646656,
+  "output_sha256": "74fc183631b9de067ac6bb7938b7882a8f82c67f46be82ca26a3bf3d29e79a8e",
+  "byte_identical_to_pc_core": true,
+  "record_after_power_cycle": {
+    "version": 2,
+    "state": "Saved",
+    "error": 0,
+    "group": "114/8686-8689"
+  },
+  "merge_ms": 43435,
+  "owner_report": "Saved showed on the merge row after restarting",
+  "photos_kept_private": true
+}

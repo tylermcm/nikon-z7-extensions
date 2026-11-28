@@ -19,6 +19,7 @@ enum { PMG_IDLE=0, PMG_RUNNING=1, PMG_SAVED=2, PMG_FAILED=3,
 volatile uint32_t z7_pmg_keys[4],z7_pmg_ready,z7_pmg_request,z7_pmg_state,z7_pmg_error,z7_pmg_percent,
     z7_pmg_bytes_written,z7_pmg_ms;
 static char z7_pmg_label[24],z7_pmg_value[8];
+#define PMG_F(a,r,...) VM_F(a,r,__VA_ARGS__)
 
 static uint32_t z7_pmg_folder(uint32_t key) { return key>>19; }
 static uint32_t z7_pmg_number(uint32_t key) { return (key>>5)&0x3fffu; }
@@ -54,21 +55,70 @@ static void z7_pmg_out_path(char *path,uint32_t key)
     *p++='.';*p++='T';*p++='I';*p++='F';*p=0;
 }
 
+/* The record survives standby and power cycles in its own file (camera run
+ * 5d64a963: waking from standby restarted the module and lost it). */
+static const char z7_pmg_record_path[]="A:\\Z7PSM.DAT";
+static _Alignas(64) uint32_t z7_pmg_file[16];
+volatile uint32_t z7_pmg_loaded,z7_pmg_saves,z7_pmg_save_errors;
+static uint32_t z7_pmg_check(void)
+{
+    uint32_t c=0x4d50375au^z7_pmg_file[1];
+    for (uint32_t i=0;i<4u;++i) c=(c^z7_pmg_file[2u+i])*0x9e3779b1u;
+    return c;
+}
+/* Record v2 (40 bytes): magic, version, four keys, check, then the last
+ * merge's state, error and duration in ms, so Saved/Err and the timing are
+ * still known after the camera restarts. v1 records (28 bytes) still load. */
+static void z7_pmg_save(uint32_t valid)
+{
+    z7_pmg_file[0]=0x4d50375au;z7_pmg_file[1]=2;
+    for (uint32_t i=0;i<4u;++i) z7_pmg_file[2u+i]=valid ? z7_pmg_keys[i] : 0;
+    z7_pmg_file[6]=z7_pmg_check();
+    z7_pmg_file[7]=valid && z7_pmg_state!=PMG_RUNNING ? z7_pmg_state : PMG_IDLE;
+    z7_pmg_file[8]=z7_pmg_error;z7_pmg_file[9]=z7_pmg_ms;
+    PMG_F(0x101e9f39u,void,const void *,uint32_t)(z7_pmg_file,sizeof(z7_pmg_file));
+    uint32_t fd=PMG_F(0x1027c0dbu,uint32_t,const char *,uint32_t)(z7_pmg_record_path,0),actual=0,r=fd;
+    if ((int32_t)fd>=0) {
+        r=PMG_F(0x1027c049u,uint32_t,uint32_t,const void *,uint32_t,uint32_t *)(fd,z7_pmg_file,40u,&actual);
+        uint32_t closed=PMG_F(0x1027bfcdu,uint32_t,uint32_t)(fd);
+        if (!r && (closed || actual!=40u)) r=1;
+    }
+    if (r) ++z7_pmg_save_errors; else ++z7_pmg_saves;
+}
+static void z7_pmg_load(void)
+{
+    uint32_t fd=PMG_F(0x1027bfa3u,uint32_t,const char *,uint32_t,uint32_t)(z7_pmg_record_path,0,0),actual=0;
+    if ((int32_t)fd<0) return;
+    PMG_F(0x101e9f77u,void,void *,uint32_t)(z7_pmg_file,sizeof(z7_pmg_file));
+    uint32_t r=PMG_F(0x1027c019u,uint32_t,uint32_t,void *,uint32_t,uint32_t *)(fd,z7_pmg_file,44u,&actual);
+    PMG_F(0x101e9f77u,void,void *,uint32_t)(z7_pmg_file,sizeof(z7_pmg_file));
+    uint32_t closed=PMG_F(0x1027bfcdu,uint32_t,uint32_t)(fd);
+    uint32_t v=z7_pmg_file[1];
+    if (r || closed || z7_pmg_file[0]!=0x4d50375au || !((v==1u && actual==28u) || (v==2u && actual==40u)) ||
+        z7_pmg_file[6]!=z7_pmg_check()) return;
+    for (uint32_t i=0;i<4u;++i) if (!z7_pmg_key_valid(z7_pmg_file[2u+i])) return;
+    for (uint32_t i=0;i<4u;++i) z7_pmg_keys[i]=z7_pmg_file[2u+i];
+    if (v==2u && (z7_pmg_file[7]==PMG_SAVED || z7_pmg_file[7]==PMG_FAILED) && z7_pmg_file[8]<100u) {
+        z7_pmg_state=z7_pmg_file[7];z7_pmg_error=z7_pmg_file[8];z7_pmg_ms=z7_pmg_file[9];
+    }
+    __atomic_store_n(&z7_pmg_ready,1u,__ATOMIC_RELEASE);
+}
+
 /* Called by the worker when a group finishes. Only complete 4-shot groups are
  * mergeable in v1; with AE bracketing the last group is recorded. */
 static void z7_pmg_record(uint32_t shots,uint32_t groups,uint32_t photos)
 {
     if (z7_pmg_state==PMG_RUNNING) return;
-    z7_pmg_ready=0;
-    if (shots!=4u || !groups || photos<groups*4u) return;
-    uint32_t first=(groups-1u)*4u;
-    for (uint32_t i=0;i<4u;++i) {
+    z7_pmg_ready=0;z7_pmg_loaded=1;
+    uint32_t valid=shots==4u && groups && photos>=groups*4u;
+    uint32_t first=valid ? (groups-1u)*4u : 0;
+    for (uint32_t i=0;valid && i<4u;++i) {
         uint32_t key=z7_vm_log.keys[first+i];
-        if (!z7_pmg_key_valid(key)) return;
-        z7_pmg_keys[i]=key;
+        if (!z7_pmg_key_valid(key)) valid=0; else z7_pmg_keys[i]=key;
     }
     z7_pmg_state=PMG_IDLE;z7_pmg_error=0;z7_pmg_percent=0;
-    __atomic_store_n(&z7_pmg_ready,1u,__ATOMIC_RELEASE);
+    z7_pmg_save(valid);
+    if (valid) __atomic_store_n(&z7_pmg_ready,1u,__ATOMIC_RELEASE);
 }
 
 /* Menu text: "DSC_8678-8681" and a six-character status. */
@@ -105,7 +155,6 @@ static void z7_pmg_start(void)
     __atomic_store_n(&z7_pmg_request,1u,__ATOMIC_RELEASE);
 }
 
-#define PMG_F(a,r,...) VM_F(a,r,__VA_ARGS__)
 static void *z7_pmg_alloc(uint32_t bytes,void **raw)
 {
     *raw=PMG_F(0x1016fe39u,void *,uint32_t,uint32_t)(bytes+192u,0);
@@ -200,6 +249,7 @@ static uint32_t z7_pmg_run(uint8_t *header,uint8_t *packed,uint16_t *raw,uint8_t
 /* Worker task only. */
 static void z7_pmg_worker(void)
 {
+    if (!z7_pmg_loaded) { z7_pmg_loaded=1;z7_pmg_load(); }
     if (!__atomic_exchange_n(&z7_pmg_request,0u,__ATOMIC_ACQ_REL)) return;
     uint32_t started=z7_pn_now();
     void *m[4]={0,0,0,0};
@@ -216,5 +266,6 @@ static void z7_pmg_worker(void)
     z7_pmg_ms=z7_pn_now()-started;
     z7_pmg_error=e;
     __atomic_store_n(&z7_pmg_state,e ? PMG_FAILED : PMG_SAVED,__ATOMIC_RELEASE);
+    z7_pmg_save(1);
 }
 #endif

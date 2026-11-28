@@ -43,7 +43,7 @@ class NikonUnit(MenuUnit):
         self.effective_bias={}
         self.external_exposure=None;self.reject_property_value=None;self.j_after=None
         self.capture_latency_ms=0;self.remaining_capture_ms=0
-        self.extra_prefixes=('A:'+chr(92)+'DCIM'+chr(92),'A:'+chr(92)+'PS_')
+        self.extra_prefixes=('A:'+chr(92)+'DCIM'+chr(92),'A:'+chr(92)+'PS_','A:'+chr(92)+'Z7PSM.DAT')
         self.heap_next=HEAP;self.heap_live={};self.heap_peak=0
         self.reject_log=False;self.short_log=False;self.centre_noise=False;self.noise_reads=0;self.hold_noise=0;self.hold_reads=0;self.ok_after=None
         self.u.mem_write(0xa238c1b4,struct.pack('<I',0x1005f757))
@@ -472,8 +472,27 @@ def main():
     check('merge-stops-cleanly-at-truncated-input-and-frees-everything',word(f,'z7_pmg_state')==3 and word(f,'z7_pmg_error')==11 and
           f.heap_live==heap_before and not f.sound_handles and f.heap_peak-sum(heap_before.values())<1600*1024)
     check('merge-reads-sequentially-without-seek',all(e[0]!='seek' for e in f.sound_events))
+    record_path='A:'+chr(92)+'Z7PSM.DAT'
+    saved=f.sound_files.get(record_path,b'')
+    keys=[((114<<14)|(8678+i))<<5 for i in range(4)]
+    check('merge-group-record-saved-to-card-with-last-result',len(saved)==40 and struct.unpack('<6I',saved[:24])==(0x4d50375a,2,*keys) and
+          struct.unpack('<2I',saved[28:36])==(3,11))
+    f=load({record_path:saved});tick(f,2)
+    check('last-merge-result-survives-restart',word(f,'z7_pmg_state')==3 and word(f,'z7_pmg_error')==11)
+    v1=struct.pack('<6I',0x4d50375a,1,*keys);c=0x4d50375a^1
+    for k in keys:c=((c^k)*0x9e3779b1)&0xffffffff
+    f=load({record_path:v1+struct.pack('<I',c)});tick(f,2)
+    check('version-1-record-still-loads',word(f,'z7_pmg_ready')==1 and word(f,'z7_pmg_state')==0)
+    f=load({record_path:saved});tick(f,2)
+    check('saved-group-survives-restart-and-is-offered',word(f,'z7_pmg_ready')==1 and
+          all(f.read(f.base+symbols['z7_pmg_keys']+4*i)==keys[i] for i in range(4)))
+    bad=bytearray(saved);bad[10]^=1
+    f=load({record_path:bytes(bad)});tick(f,2)
+    check('corrupt-group-record-is-ignored',word(f,'z7_pmg_ready')==0)
     f=restore();choose(f,1,1);choose(f,0,1);trigger(f);tick(f,3)
     check('8-shot-group-is-not-offered-in-v1',word(f,'z7_pmg_ready')==0)
+    cleared=f.sound_files.get(record_path,b'')
+    check('8-shot-group-clears-the-saved-record',len(cleared)==40 and struct.unpack('<4I',cleared[8:24])==(0,0,0,0))
     put(f,'z7_settings_view',7)
     check('no-group-shows-dashes',('--' in labels(f).values()))
     for mode in (0,1,2):

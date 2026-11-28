@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "date": "2026-11-28",
+  "feature": "pixel-shift-merge-record-candidate",
+  "module_sha256": "31f5407b56876886f7387cb757978f740de97272c215756bb3d9e2f0607ace0f",
+  "module_bytes": 54056,
+  "record_file": "A:\\Z7PSM.DAT, v2 40 bytes: magic, version, 4 keys, check, last state, error, duration ms (v1 28 bytes still loads)",
+  "offline": {
+    "capture_and_merge": 152,
+    "display": 277,
+    "native_menu": 59,
+    "exposure_conversion": 34,
+    "native_folder": 12,
+    "repository_tests": 119
+  },
+  "gui_task_research": "103FAC5B(predicate,3,7) runs the predicate and refreshes synchronously on the caller, then posts 10332EC4(1,0x200); not a scheduler",
+  "camera_tested": false,
+  "staged": false
+}

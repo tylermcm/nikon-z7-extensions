@@ -16,7 +16,7 @@ AE bracketing, the automatic setup and J-cancel were finished.
 | Candidate | Value |
 | --- | --- |
 | Source | `z7-native-modules/plugins/lcd_pixel_nikon_checkpoint.c` (`--pixel-nikon-menu`) |
-| Module | 53,352 bytes, SHA-256 `5d64a9636ce9e35af53d5f0734fb0d280ce8c271bc122efa63b230c4b1b77e5c` |
+| Module | 54,056 bytes, SHA-256 `31f5407b56876886f7387cb757978f740de97272c215756bb3d9e2f0607ace0f` |
 | Host | Existing installed host; no firmware update |
 | Settings file | `A:\Z7PXL.DAT` (count, delay, interval, folder options, AE choices) |
 | Log | `A:\Z7PIX.DAT` (decode with `tools/decode_z7_pixel_menu_log.py`) |
@@ -210,6 +210,25 @@ screen; and after the screen timed out and woke, the page showed no group,
 because the group record lives in module memory and does not survive the
 camera's standby or restart. The merge time wasn't measured (the TIF timestamp
 is its creation time).
+
+## In-camera merge, step 3: the group survives standby (`31f5407b`, prepared)
+
+The merge group is now saved to `A:\Z7PSM.DAT` when a group finishes, with
+a check value. After the camera sleeps or restarts, In-camera merge still
+offers the group. The file also keeps the last merge's result (Saved or the
+error) and its **duration in milliseconds**, so the page shows the outcome
+after a restart and the merge time can be read from the card. A corrupt file
+is ignored. An 8+-shot group clears it, so the page and the file always
+agree.
+
+Not yet: live progress on screen, keeping the camera awake during a merge,
+and the automatic prompt. These need a safe way to run code on Nikon's GUI
+task. The Z7's `103FAC5B`, which looks like upstream's "schedule GUI job",
+actually refreshes synchronously on the calling task, so it is not that.
+
+**Camera check:** shoot a 4-shot group, merge it, then turn the camera off and
+on. In-camera merge should still name the group and show Saved. Bring the
+card back for the timing.
 
 ## Open: blank Photo shooting row label
 

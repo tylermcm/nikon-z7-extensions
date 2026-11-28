@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "date": "2026-11-28",
+  "feature": "pixel-shift-merge-alignment-candidate",
+  "module_sha256": "de08429d69afa1e0d03762a928dffc5cab6e977e074965212aa64841f252b6cc",
+  "module_bytes": 57512,
+  "alignment": "NCC over +/-6 px on 36 mid-frame tiles, 1/16 px, per-frame brightness gain; Err 20 out of range, Err 21 Bayer-phase overlap",
+  "passes": "pass 1 probe+align (two probes held), pass 2 merge with 2-row halo; sequential reads only",
+  "offline": {
+    "capture_and_merge": 153,
+    "display": 277,
+    "native_menu": 59,
+    "exposure_conversion": 34,
+    "native_folder": 12,
+    "repository_tests": 119
+  },
+  "pc_evidence": "evidence/20261128-pixel-shift-merge-alignment-core.json",
+  "simulator_scope": "pass 1 plans supplied from the PC run; pass 2 on real NEF data byte-identical to the PC first band",
+  "camera_tested": false,
+  "staged": false
+}

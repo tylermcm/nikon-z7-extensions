@@ -16,7 +16,7 @@ AE bracketing, the automatic setup and J-cancel were finished.
 | Candidate | Value |
 | --- | --- |
 | Source | `z7-native-modules/plugins/lcd_pixel_nikon_checkpoint.c` (`--pixel-nikon-menu`) |
-| Module | 54,056 bytes, SHA-256 `31f5407b56876886f7387cb757978f740de97272c215756bb3d9e2f0607ace0f` |
+| Module | 57,512 bytes, SHA-256 `de08429d69afa1e0d03762a928dffc5cab6e977e074965212aa64841f252b6cc` |
 | Host | Existing installed host; no firmware update |
 | Settings file | `A:\Z7PXL.DAT` (count, delay, interval, folder options, AE choices) |
 | Log | `A:\Z7PIX.DAT` (decode with `tools/decode_z7_pixel_menu_log.py`) |
@@ -231,6 +231,38 @@ byte-for-byte identical to the PC core's output. After a power cycle, the merge
 row still showed **Saved**, and the record held the group, state Saved, error
 0, and a **merge time of 43.4 s** for 4 shots. Upstream measured about 75 s on
 the Z7 II for TIF with alignment and lens correction.
+
+## In-camera merge, step 4: alignment and brightness matching (`de08429d`, prepared)
+
+The merge now measures how each frame really moved before merging:
+- 36 tiles across the middle of the frame are compared through a green proxy,
+  using normalised correlation over every whole-pixel shift within +/-6 px,
+  refined to 1/16 px. Each frame's brightness is matched to frame 1.
+- In camera group DSC_8686-8689, frames were up to 28% darker, with row
+  banding: LED flicker under the electronic shutter. Its unaligned in-camera
+  merge shows horizontal stripes; the aligned merge is clean. The measured
+  offsets agree with the independent raw-plane tool to about 0.2 px.
+- A move of more than 6 px is refused with **Err 20**. A slip that leaves two
+  frames on the same colour pattern is refused with **Err 21**, instead of
+  writing a bad file. Flat scenes fall back to the nominal offsets.
+- It works in two passes, still sequential with no seek. Pass 1 reads each
+  frame through the probe band, holding two probes (about 1.6 MB). Pass 2
+  reopens the files and merges, with a 2-row halo for the fractional blend.
+- The emulator caught a stack overflow. Inlining the merge into the module's
+  worker routine grew its stack frame from 504 to 592 bytes, which every
+  tick pays. The worker task's stack then overflowed inside Nikon's open
+  wrapper. The merge now runs out of line with static arrays; the worker
+  routine's frame is 144 bytes.
+
+Verified on the PC (same source): nominal mode reproduces version 1's TIF;
+both camera groups and simulated 2 px and (-4, +2) bumps are bit-exact with
+the numpy reference; a 7 px bump and a duplicate frame are refused. In the
+simulator, the camera build's aligned first band equals the PC's byte for
+byte on real data (pass 1's plans supplied from the PC run), and Err 21
+writes nothing.
+
+**Camera check:** merge a 4-shot group as before and note the time (expect
+about a minute). Bring the card back.
 
 ## Open: blank Photo shooting row label
 

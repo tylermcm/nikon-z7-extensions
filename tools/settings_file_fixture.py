@@ -17,7 +17,8 @@ class SettingsFileFixture:
     def __init__(self, packet, files=None, paths=PATHS):
         self.paths = tuple(paths)
         if self.paths not in (PATHS, PATHS + (b'A:\\Z7DSP0.DAT', b'A:\\Z7DSP1.DAT'),
-                              PATHS + (b'A:\\Z7DSP0.DAT', b'A:\\Z7DSP1.DAT', b'A:\\Z7PXL.DAT')):
+                              PATHS + (b'A:\\Z7DSP0.DAT', b'A:\\Z7DSP1.DAT', b'A:\\Z7PXL.DAT'),
+                              PATHS + (b'A:\\Z7DSP0.DAT', b'A:\\Z7DSP1.DAT', b'A:\\Z7PXL.DAT', b'A:\\Z7PSM.DAT')):
             raise ValueError('Only selected display journals and the optional pixel preferences are allowed')
         self.module = ModuleFileFixture(packet)
         self.events = self.module.events
@@ -102,7 +103,9 @@ class SettingsFileFixture:
         if operation not in (8, 9) or handle['writable'] != (operation == 9):
             raise AssertionError('Unexpected journal operation or handle permission')
         buffer, capacity, actual = words[10:13]
-        expected=(64 if operation==8 else 16) if self.paths[slot]==b'A:\\Z7PXL.DAT' else (81 if operation==8 else 80)
+        # Pixel preferences (64/16) and the in-camera merge record (44/40) are owned
+        # files too: serving them avoids stepping Nikon's dispatcher on two cores.
+        expected={b'A:\\Z7PXL.DAT':(64,16),b'A:\\Z7PSM.DAT':(44,40)}.get(self.paths[slot],(81,80))[0 if operation==8 else 1]
         if buffer % 64 or not self.ram(buffer, capacity) or actual % 4 or not self.ram(actual, 4) or capacity != expected:
             raise AssertionError('Unexpected journal buffer, length or count pointer')
         if operation == 8:

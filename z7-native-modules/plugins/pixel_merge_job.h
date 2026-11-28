@@ -69,7 +69,7 @@ static uint32_t z7_pmg_check(void)
 /* Record v2 (40 bytes): magic, version, four keys, check, then the last
  * merge's state, error and duration in ms, so Saved/Err and the timing are
  * still known after the camera restarts. v1 records (28 bytes) still load. */
-static void z7_pmg_save(uint32_t valid)
+__attribute__((noinline)) static void z7_pmg_save(uint32_t valid)
 {
     z7_pmg_file[0]=0x4d50375au;z7_pmg_file[1]=2;
     for (uint32_t i=0;i<4u;++i) z7_pmg_file[2u+i]=valid ? z7_pmg_keys[i] : 0;
@@ -204,68 +204,154 @@ static uint32_t z7_pmg_open(uint32_t key)
     return UINT32_MAX;
 }
 
-static uint32_t z7_pmg_run(uint8_t *header,uint8_t *packed,uint16_t *raw,uint8_t *out,uint32_t *fd,uint32_t *out_fd)
+/* Sequential skip from *position to target, using scratch (<= PMG_CHUNK per read). */
+static uint32_t z7_pmg_skip(uint32_t fd,uint32_t *position,uint32_t target,uint8_t *scratch,uint32_t scratch_bytes)
 {
-    struct pmg_frame frame[4];
-    uint32_t position[4];
-    for (uint32_t k=0;k<4u;++k) {
-        fd[k]=z7_pmg_open(z7_pmg_keys[k]);
-        if ((int32_t)fd[k]<0) return PMG_E_OPEN;
-        if (!z7_pmg_read(fd[k],header,PMG_HEADER_BYTES)) return PMG_E_READ;
-        uint32_t e=pmg_parse(header,PMG_HEADER_BYTES,&frame[k]);
-        if (e) return e;
-        position[k]=PMG_HEADER_BYTES;
-        /* Sequential skip to this frame's first needed row. */
-        uint32_t target=frame[k].strip+(PMG_TOP+pmg_dy[k])*(uint32_t)PMG_STRIDE;
-        while (position[k]<target) {
-            uint32_t n=target-position[k];
-            if (n>PMG_CHUNK) n=PMG_CHUNK;
-            if (!z7_pmg_read(fd[k],header,n)) return PMG_E_READ;
-            position[k]+=n;
-        }
-        z7_vm_sleep(1);
+    while (*position<target) {
+        uint32_t n=target-*position;
+        if (n>scratch_bytes) n=scratch_bytes;
+        if (!z7_pmg_read(fd,scratch,n)) return 0;
+        *position+=n;
     }
-    char path[24];
-    z7_pmg_out_path(path,z7_pmg_keys[0]);
-    *out_fd=PMG_F(0x1027c0dbu,uint32_t,const char *,uint32_t)(path,0);
-    if ((int32_t)*out_fd<0) return PMG_E_CREATE;
-    pmg_tif_header(out);
-    if (!z7_pmg_write(*out_fd,out,PMG_TIF_HEADER)) return PMG_E_WRITE;
-    uint16_t *rows[4]={raw,raw+PMG_RAW_W,raw+2*PMG_RAW_W,raw+3*PMG_RAW_W};
-    for (uint32_t y=0;y<PMG_H;y+=PMG_BAND) {
-        for (uint32_t k=0;k<4u;++k)
-            if (!z7_pmg_read(fd[k],packed+k*PMG_PACKED_BAND,PMG_PACKED_BAND)) return PMG_E_READ;
-        for (uint32_t r=0;r<PMG_BAND;++r) {
-            for (uint32_t k=0;k<4u;++k) pmg_unpack(rows[k],packed+k*PMG_PACKED_BAND+r*PMG_STRIDE);
-            pmg_row((uint16_t *)(out+r*PMG_OUT_ROW),rows,y+r,&frame[0]);
-        }
-        if (!z7_pmg_write(*out_fd,out,PMG_OUT_BAND)) return PMG_E_WRITE;
-        z7_pmg_percent=(y+PMG_BAND)*100u/PMG_H;
-        z7_vm_sleep(1);
-    }
-    return PMG_OK;
+    return 1;
 }
 
-/* Worker task only. */
-static void z7_pmg_worker(void)
+/* Pass 1: measure. Every frame is read down through the probe region (rows
+ * PMG_PROBE_TOP-1 .. +PMG_PROBE_ROWS) into a green proxy; frames 1-3 are
+ * placed against frame 0 one at a time, so only two probes are held.
+ * Kept out of line so the simulator can supply plans for this pass (its
+ * correlation search is verified on the PC with the same source). */
+enum { PMG_PROBE_READ=PMG_PROBE_ROWS+2u };
+volatile uint32_t z7_pmg_measured,z7_pmg_plan_words[4][5];
+__attribute__((noinline)) static uint32_t z7_pmg_measure(struct pmg_frame frame[4],struct pmg_plan plan[4])
 {
-    if (!z7_pmg_loaded) { z7_pmg_loaded=1;z7_pmg_load(); }
-    if (!__atomic_exchange_n(&z7_pmg_request,0u,__ATOMIC_ACQ_REL)) return;
-    uint32_t started=z7_pn_now();
-    void *m[4]={0,0,0,0};
+    void *m[5]={0,0,0,0,0};
     uint8_t *header=z7_pmg_alloc(PMG_HEADER_BYTES,&m[0]);
-    uint8_t *packed=z7_pmg_alloc(4u*PMG_PACKED_BAND,&m[1]);
-    uint16_t *raw=z7_pmg_alloc(4u*PMG_RAW_W*2u,&m[2]);
-    uint8_t *out=z7_pmg_alloc(PMG_OUT_BAND,&m[3]);
-    uint32_t fd[4]={UINT32_MAX,UINT32_MAX,UINT32_MAX,UINT32_MAX},out_fd=UINT32_MAX;
-    z7_pmg_bytes_written=0;
-    uint32_t e=header && packed && raw && out ? z7_pmg_run(header,packed,raw,out,fd,&out_fd) : PMG_E_MEMORY;
+    uint8_t *packed=z7_pmg_alloc(PMG_PACKED_BAND,&m[1]);
+    uint16_t *ring=z7_pmg_alloc(3u*PMG_RAW_W*2u,&m[2]);
+    struct pmg_probe *probe0=z7_pmg_alloc(sizeof(struct pmg_probe),&m[3]);
+    struct pmg_probe *probek=z7_pmg_alloc(sizeof(struct pmg_probe),&m[4]);
+    static int64_t surface[(2*PMG_SEARCH+1)*(2*PMG_SEARCH+1)];
+    uint32_t e=header && packed && ring && probe0 && probek ? PMG_OK : PMG_E_MEMORY;
+    z7_pmg_measured=0;
+    plan[0]=pmg_nominal(0);
+    for (uint32_t k=0;!e && k<4u;++k) {
+        uint32_t fd=z7_pmg_open(z7_pmg_keys[k]),position=0;
+        if ((int32_t)fd<0) { e=PMG_E_OPEN;break; }
+        struct pmg_probe *probe=k ? probek : probe0;
+        if (!z7_pmg_read(fd,header,PMG_HEADER_BYTES)) e=PMG_E_READ;
+        else e=pmg_parse(header,PMG_HEADER_BYTES,&frame[k]);
+        position=PMG_HEADER_BYTES;
+        if (!e && !z7_pmg_skip(fd,&position,frame[k].strip+(PMG_PROBE_TOP-1u)*(uint32_t)PMG_STRIDE,header,PMG_CHUNK)) e=PMG_E_READ;
+        /* Rows PROBE_TOP-1 .. PROBE_TOP+PROBE_ROWS; proxy row r needs r-1..r+1. */
+        for (uint32_t j=0;!e && j<PMG_PROBE_READ;j+=PMG_BAND) {
+            uint32_t rows=PMG_PROBE_READ-j>PMG_BAND ? PMG_BAND : PMG_PROBE_READ-j;
+            if (!z7_pmg_read(fd,packed,rows*PMG_STRIDE)) { e=PMG_E_READ;break; }
+            for (uint32_t r=0;r<rows;++r) {
+                uint32_t n=j+r;   /* raw row PROBE_TOP-1+n */
+                pmg_unpack(ring+(n%3u)*PMG_RAW_W,packed+r*PMG_STRIDE);
+                if (n>=2u) pmg_probe_row(probe,ring+((n-2u)%3u)*PMG_RAW_W,ring+((n-1u)%3u)*PMG_RAW_W,ring+(n%3u)*PMG_RAW_W,
+                                         PMG_PROBE_TOP+n-2u);
+            }
+        }
+        z7_pmg_close(&fd);
+        if (!e && k) {
+            uint32_t measured=0;int32_t shift16[2];
+            e=pmg_align_frame(probe0,probek,k,&plan[k],&measured,shift16,surface);
+            z7_pmg_measured|=measured<<k;
+        }
+        z7_pmg_percent=4u+4u*k;
+        z7_vm_sleep(1);
+    }
+    for (uint32_t i=5u;i--;) z7_pmg_free(m[i]);
+    if (!e) e=pmg_phases(plan);
+    for (uint32_t k=0;k<4u;++k) {
+        z7_pmg_plan_words[k][0]=(uint32_t)plan[k].ix;z7_pmg_plan_words[k][1]=(uint32_t)plan[k].iy;
+        z7_pmg_plan_words[k][2]=(uint32_t)plan[k].fx;z7_pmg_plan_words[k][3]=(uint32_t)plan[k].fy;
+        z7_pmg_plan_words[k][4]=plan[k].gain;
+    }
+    return e;
+}
+
+/* Pass 2: merge with the plans. Each frame keeps a ring of PMG_BAND+4
+ * unpacked rows (two-row halo for the fractional blend), filled
+ * sequentially from raw row TOP+iy-2. */
+__attribute__((noinline)) static uint32_t z7_pmg_merge(const struct pmg_frame frame[4],const struct pmg_plan plan[4],uint32_t *out_fd)
+{
+    enum { RING=PMG_BAND+4u };
+    void *m[3]={0,0,0};
+    uint8_t *packed=z7_pmg_alloc(PMG_PACKED_BAND,&m[0]);
+    uint16_t *ring=z7_pmg_alloc(4u*RING*PMG_RAW_W*2u,&m[1]);
+    uint8_t *out=z7_pmg_alloc(PMG_OUT_BAND,&m[2]);
+    uint32_t fd[4]={UINT32_MAX,UINT32_MAX,UINT32_MAX,UINT32_MAX};
+    uint32_t e=packed && ring && out ? PMG_OK : PMG_E_MEMORY;
+    for (uint32_t k=0;!e && k<4u;++k) {
+        uint32_t position=0;
+        fd[k]=z7_pmg_open(z7_pmg_keys[k]);
+        if ((int32_t)fd[k]<0) { e=PMG_E_OPEN;break; }
+        uint32_t first=(uint32_t)((int32_t)PMG_TOP+plan[k].iy-2);
+        if (!z7_pmg_skip(fd[k],&position,frame[k].strip+first*(uint32_t)PMG_STRIDE,out,PMG_OUT_BAND & ~63u)) { e=PMG_E_READ;break; }
+        uint16_t *base=ring+k*RING*PMG_RAW_W;
+        for (uint32_t r=0;r<RING;r+=4u) {          /* 12 rows in reads of 4 */
+            if (!z7_pmg_read(fd[k],packed,4u*PMG_STRIDE)) { e=PMG_E_READ;break; }
+            for (uint32_t i=0;i<4u;++i) pmg_unpack(base+(r+i)*PMG_RAW_W,packed+i*PMG_STRIDE);
+        }
+        z7_vm_sleep(1);
+    }
+    if (!e) {
+        char path[24];
+        z7_pmg_out_path(path,z7_pmg_keys[0]);
+        *out_fd=PMG_F(0x1027c0dbu,uint32_t,const char *,uint32_t)(path,0);
+        if ((int32_t)*out_fd<0) e=PMG_E_CREATE;
+        else { pmg_tif_header(out);if (!z7_pmg_write(*out_fd,out,PMG_TIF_HEADER)) e=PMG_E_WRITE; }
+    }
+    for (uint32_t y=0;!e && y<PMG_H;y+=PMG_BAND) {
+        for (uint32_t r=0;r<PMG_BAND;++r) {
+            const uint16_t *centre[4];
+            for (uint32_t k=0;k<4u;++k) centre[k]=ring+(k*RING+r+2u)*PMG_RAW_W;
+            pmg_row((uint16_t *)(out+r*PMG_OUT_ROW),centre,y+r,&frame[0],plan);
+        }
+        if (!z7_pmg_write(*out_fd,out,PMG_OUT_BAND)) { e=PMG_E_WRITE;break; }
+        z7_pmg_percent=16u+(y+PMG_BAND)*84u/PMG_H;
+        if (y+PMG_BAND<PMG_H)
+            for (uint32_t k=0;k<4u;++k) {
+                uint16_t *base=ring+k*RING*PMG_RAW_W;
+                /* Keep the last four rows as the next band's halo, read eight new. */
+                for (uint32_t i=0;i<4u*PMG_RAW_W;++i) base[i]=base[PMG_BAND*PMG_RAW_W+i];
+                if (!z7_pmg_read(fd[k],packed,PMG_PACKED_BAND)) { e=PMG_E_READ;break; }
+                for (uint32_t i=0;i<PMG_BAND;++i) pmg_unpack(base+(4u+i)*PMG_RAW_W,packed+i*PMG_STRIDE);
+            }
+        z7_vm_sleep(1);
+    }
     for (uint32_t k=0;k<4u;++k) z7_pmg_close(&fd[k]);
+    for (uint32_t i=3u;i--;) z7_pmg_free(m[i]);
+    return e;
+}
+
+/* Worker task only. The worker shares the resident loader task's small stack:
+ * keeping the merge out of line (and its arrays static) leaves the routine
+ * the worker always runs at its previous frame size. Inlining it grew that
+ * frame by 88 bytes and the emulator's stack overflowed inside Nikon's open
+ * wrapper (172 bytes of its own). */
+static struct pmg_frame z7_pmg_frames[4];
+static struct pmg_plan z7_pmg_plans[4];
+__attribute__((noinline)) static void z7_pmg_run_request(void)
+{
+    uint32_t started=z7_pn_now(),out_fd=UINT32_MAX;
+    struct pmg_frame *frame=z7_pmg_frames;struct pmg_plan *plan=z7_pmg_plans;
+    z7_pmg_bytes_written=0;
+    uint32_t e=z7_pmg_measure(frame,plan);
+    if (!e) e=z7_pmg_merge(frame,plan,&out_fd);
     z7_pmg_close(&out_fd);
-    for (uint32_t i=4u;i--;) z7_pmg_free(m[i]);
     z7_pmg_ms=z7_pn_now()-started;
     z7_pmg_error=e;
     __atomic_store_n(&z7_pmg_state,e ? PMG_FAILED : PMG_SAVED,__ATOMIC_RELEASE);
     z7_pmg_save(1);
+}
+__attribute__((noinline)) static void z7_pmg_load_once(void) { z7_pmg_loaded=1;z7_pmg_load(); }
+static void z7_pmg_worker(void)
+{
+    if (!z7_pmg_loaded) z7_pmg_load_once();
+    if (__atomic_exchange_n(&z7_pmg_request,0u,__ATOMIC_ACQ_REL)) z7_pmg_run_request();
 }
 #endif

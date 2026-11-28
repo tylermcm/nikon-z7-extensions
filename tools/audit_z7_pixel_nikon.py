@@ -45,6 +45,7 @@ class NikonUnit(MenuUnit):
         self.capture_latency_ms=0;self.remaining_capture_ms=0
         self.extra_prefixes=('A:'+chr(92)+'DCIM'+chr(92),'A:'+chr(92)+'PS_','A:'+chr(92)+'Z7PSM.DAT')
         self.heap_next=HEAP;self.heap_live={};self.heap_peak=0
+        self.measure=None   # (error, frames[4][7], plans[4][5]) supplied for pass 1
         self.reject_log=False;self.short_log=False;self.centre_noise=False;self.noise_reads=0;self.hold_noise=0;self.hold_reads=0;self.ok_after=None
         self.u.mem_write(0xa238c1b4,struct.pack('<I',0x1005f757))
         self.u.mem_map(HEAP,HEAP_SIZE)
@@ -86,6 +87,17 @@ class NikonUnit(MenuUnit):
             if flags&8:held=False
         return held
     def hook(self,u,address,size,context):
+        if self.measure is not None and self.sym and address==(self.base+self.symbols['z7_pmg_measure'])&~1:
+            # Pass 1's correlation search is verified on the PC with the same source;
+            # here it is supplied so pass 2 runs on real data in reasonable time.
+            error,frames,plans=self.measure
+            # Pass 1 fills the static z7_pmg_frames/z7_pmg_plans (the compiler may drop the
+            # pointer arguments of this internal function).
+            for k in range(4):
+                u.mem_write(self.base+self.symbols['z7_pmg_frames']+28*k,struct.pack('<7I',*frames[k]))
+                u.mem_write(self.base+self.symbols['z7_pmg_plans']+20*k,struct.pack('<4iI',*plans[k]))
+            self.measure_calls=getattr(self,'measure_calls',0)+1
+            self.ret(error);return
         if address==0x1016fe38:      # native heap: simple bump allocator, 64-aligned
             n=(u.reg_read(UC_ARM_REG_R0)+63)&~63
             if self.heap_next+n>HEAP+HEAP_SIZE:self.ret(0);return
@@ -198,7 +210,8 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for n in ('host','module','output','clip'):p.add_argument('--'+n,type=Path,required=True)
     p.add_argument('--merge-nefs',type=Path,nargs=4,required=True,help='Four uncompressed camera NEFs (private)')
-    p.add_argument('--merge-tif',type=Path,required=True,help='PC core output for the same NEFs (check_z7_pixel_merge.py)')
+    p.add_argument('--merge-tif',type=Path,required=True,help='PC core aligned output for the same NEFs (check_z7_pixel_merge.py)')
+    p.add_argument('--merge-result',type=Path,required=True,help='check_z7_pixel_merge.py result.json for the same run (plans, colour)')
     p.add_argument('--warm-only',action='store_true',help='Development run omitting cold preference reloads; report scope records this')
     a=p.parse_args();out=require_private_output(a.output)
     h=json.loads((a.host/'module-host.emulator.json').read_text());raw=(a.host/'module-host.emulator.main.bin').read_bytes()
@@ -444,15 +457,19 @@ def main():
     check('merge-with-missing-files-fails-cleanly-without-output',word(f,'z7_pmg_state')==3 and word(f,'z7_pmg_error')==10 and
           not any(k.startswith('A:'+chr(92)+'PS_') for k in f.sound_files) and f.heap_live==heap_before and not f.sound_handles)
     f=merge_ready()
+    pc=json.loads(a.merge_result.read_text())['core'];plans=pc['plans'];frames=[]
     for i,nef in enumerate(a.merge_nefs):
-        # Keep exactly the header plus the first band each frame needs; every
-        # NEF's strip offset differs with its preview sizes.
+        # Keep the header plus the rows pass 2 needs for its first band (a
+        # two-row halo above, the band, two below); every NEF's strip offset
+        # differs with its preview sizes.
         data=nef.read_bytes()
         u16=lambda o:struct.unpack_from('<H',data,o)[0];u32=lambda o:struct.unpack_from('<I',data,o)[0]
         def entry(ifd,tag):
             return next(ifd+2+12*j for j in range(u16(ifd)) if u16(ifd+2+12*j)==tag)
         raw_ifd=u32(u32(entry(u32(4),0x14a)+8)+4);strip=u32(entry(raw_ifd,0x111)+8)
-        f.sound_files[NEF_DIR+'DSC_%04d.NEF'%(8678+i)]=data[:strip+(8+(0,0,1,1)[i]+8)*14512]
+        f.sound_files[NEF_DIR+'DSC_%04d.NEF'%(8678+i)]=data[:strip+(8+plans[i][1]-2+12)*14512]
+        frames.append([strip,*pc['black'],*pc['gain']])
+    f.measure=(0,frames,plans)
     press(f,0)
     check('merge-start-shows-running',word(f,'z7_pmg_state')==1 and word(f,'z7_pmg_request')==1)
     try:tick(f)
@@ -468,17 +485,22 @@ def main():
         diff=next((i for i in range(min(len(tif),len(expected))) if tif[i]!=expected[i]),None)
         print('MERGE-BAND',len(tif),len(expected),'first-diff',diff,'state',word(f,'z7_pmg_state'),'error',word(f,'z7_pmg_error'),
               'events',[e for e in f.sound_events if 'DCIM' in str(e) or 'PS_' in str(e)][-10:],flush=True)
-    check('camera-build-first-band-equals-PC-core-byte-for-byte',len(tif)==len(expected) and tif==expected)
+    check('camera-build-aligned-first-band-equals-PC-core-byte-for-byte',len(tif)==len(expected) and tif==expected and
+          getattr(f,'measure_calls',0)==1 and any(p_[2] or p_[3] for p_ in plans))
     check('merge-stops-cleanly-at-truncated-input-and-frees-everything',word(f,'z7_pmg_state')==3 and word(f,'z7_pmg_error')==11 and
           f.heap_live==heap_before and not f.sound_handles and f.heap_peak-sum(heap_before.values())<1600*1024)
     check('merge-reads-sequentially-without-seek',all(e[0]!='seek' for e in f.sound_events))
+    f=merge_ready();f.measure=(21,[[0]*7]*4,[[0,0,0,0,1024]]*4)
+    press(f,0);tick(f)
+    check('alignment-refusal-shows-Err-21-and-writes-nothing',word(f,'z7_pmg_state')==3 and word(f,'z7_pmg_error')==21 and
+          not any(k.startswith('A:'+chr(92)+'PS_') for k in f.sound_files) and f.heap_live==heap_before and not f.sound_handles)
     record_path='A:'+chr(92)+'Z7PSM.DAT'
     saved=f.sound_files.get(record_path,b'')
     keys=[((114<<14)|(8678+i))<<5 for i in range(4)]
     check('merge-group-record-saved-to-card-with-last-result',len(saved)==40 and struct.unpack('<6I',saved[:24])==(0x4d50375a,2,*keys) and
-          struct.unpack('<2I',saved[28:36])==(3,11))
+          struct.unpack('<2I',saved[28:36])==(3,21))
     f=load({record_path:saved});tick(f,2)
-    check('last-merge-result-survives-restart',word(f,'z7_pmg_state')==3 and word(f,'z7_pmg_error')==11)
+    check('last-merge-result-survives-restart',word(f,'z7_pmg_state')==3 and word(f,'z7_pmg_error')==21)
     v1=struct.pack('<6I',0x4d50375a,1,*keys);c=0x4d50375a^1
     for k in keys:c=((c^k)*0x9e3779b1)&0xffffffff
     f=load({record_path:v1+struct.pack('<I',c)});tick(f,2)

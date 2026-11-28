@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "date": "2026-11-28",
+  "feature": "pixel-shift-merge-core",
+  "core": "z7-native-modules/plugins/pixel_merge_core.h",
+  "core_sha256": "01c6322c4b85e085b11db30f58f1c6d267bfc07c3b078d378160510e0e2ac65f",
+  "inputs": "four uncompressed camera NEFs from a873f93a (kept private)",
+  "checks": {
+    "core-matches-numpy-reference-bit-for-bit": true,
+    "black-level-matches-libraw": true,
+    "white-balance-ratio-matches-libraw-within-0.2pct": true,
+    "tif-size-exact": true
+  },
+  "mismatched_pixels": 0,
+  "output": "8256x5504 16-bit sRGB TIF, 272,646,656 bytes",
+  "colour": {
+    "black": [
+      1008,
+      1008,
+      1008
+    ],
+    "gain_q10": [
+      1562,
+      1091,
+      1566
+    ]
+  },
+  "scope": "portable core run on a PC; four shots, nominal offsets, no alignment/EXIF/CA; not yet on the camera"
+}

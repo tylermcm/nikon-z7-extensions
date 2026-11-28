@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "date": "2026-11-28",
+  "feature": "pixel-shift-merge-alignment-core",
+  "core": "z7-native-modules/plugins/pixel_merge_core.h",
+  "method": "36 tiles (12x3, 64x64) mid-frame; green proxy; row-mean-removed normalised cross-correlation over every whole-pixel shift within +/-6 px; tiles vote when their own peak > 0.5; pooled peak + parabola to 1/16 px; per-frame brightness gain to frame 0; refusal on edge-of-range (20) or Bayer-phase overlap (21); flat scenes fall back to nominal",
+  "why": [
+    "plain squared differences failed on a camera group: LED flicker under the electronic shutter made frames up to 28% darker with row banding",
+    "per-tile votes on a dark scene scattered by +/-10/16 px; pooling textured tiles is stable"
+  ],
+  "pc_checks": {
+    "nominal_mode_reproduces_v1_tif": true,
+    "group_8678_aligned": true,
+    "group_8686_aligned": true,
+    "simulated_2px_bump_measured_exactly_and_merged": true,
+    "simulated_minus4_plus2_bump_measured_exactly_and_merged": true,
+    "simulated_7px_bump_refused_error": 20,
+    "duplicate_frame_refused_error": 21
+  },
+  "group_8686_plans": [
+    [
+      0,
+      0,
+      0,
+      0,
+      1024
+    ],
+    [
+      -1,
+      0,
+      0,
+      0,
+      1057
+    ],
+    [
+      -1,
+      1,
+      -2,
+      -4,
+      1312
+    ],
+    [
+      0,
+      1,
+      -2,
+      -6,
+      1297
+    ]
+  ],
+  "independent_measure_tool_group_8686_G": [
+    [
+      -0.76,
+      -0.04
+    ],
+    [
+      -0.64,
+      0.58
+    ],
+    [
+      0.02,
+      0.54
+    ]
+  ],
+  "visual": "stripes from brightness mismatch and edge fringes in the unaligned camera merge are gone in the aligned merge",
+  "camera_tested": false
+}

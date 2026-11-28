@@ -169,19 +169,45 @@ static uint16_t pmg_encode(int linear)
     return (uint16_t)(lo+((hi-lo)*(v&255u)+128u)/256u);
 }
 
-/* One output row. raw[k] is frame k's unpacked raw row TOP+Y+pmg_dy[k];
- * colour comes from frame 0. Output: little-endian 16-bit sRGB, R G B. */
-static void pmg_row(uint16_t *out,uint16_t *const raw[4],uint32_t y,const struct pmg_frame *c)
+/* Per-frame placement. Scene content at frame-0 raw position p appears in
+ * frame k at p + (ix,iy) + (fx,fy)/16. The whole-pixel part picks the sample
+ * (and so its Bayer colour); the fraction blends same-colour neighbours two
+ * raw pixels apart, as upstream's merge_accumulate does. Nominal plans are
+ * (0,0), (-1,0), (-1,+1), (0,+1) with no fraction (camera-measured on the Z7). */
+struct pmg_plan { int32_t ix,iy,fx,fy; uint32_t gain; };
+static struct pmg_plan pmg_nominal(uint32_t k)
+{
+    return (struct pmg_plan){-(int32_t)pmg_dx[k],(int32_t)pmg_dy[k],0,0,1024u};
+}
+static uint32_t pmg_sample(const uint16_t *p,const struct pmg_plan *q)
+{
+    if (!q->fx && !q->fy) return *p;
+    uint32_t wx=(uint32_t)(q->fx<0 ? -q->fx : q->fx),wy=(uint32_t)(q->fy<0 ? -q->fy : q->fy);
+    int32_t sx=q->fx<0 ? -2 : 2,sy=(q->fy<0 ? -2 : 2)*PMG_RAW_W;
+    uint32_t a=(32u-wx)*(32u-wy),b=wx*(32u-wy),c=(32u-wx)*wy,d=wx*wy;
+    return (a*p[0]+b*p[sx]+c*p[sy]+d*p[sy+sx]+512u)>>10;
+}
+
+/* One output row. centre[k] points at frame k's unpacked raw row TOP+Y+iy,
+ * with the rows two above and below at -/+2*PMG_RAW_W. Colour comes from
+ * frame 0. Output: little-endian 16-bit sRGB, R G B. */
+static void pmg_row(uint16_t *out,const uint16_t *const centre[4],uint32_t y,const struct pmg_frame *c,
+                    const struct pmg_plan plan[4])
 {
     /* Linear sRGB from white-balanced camera RGB, Q12 (x4 maps 14 to 16 bits). */
     static const int16_t m[3][3]={{5220,-354,-770},{-444,5823,-1283},{22,-1445,5519}};
     for (uint32_t x=0;x<PMG_W;++x,out+=3) {
         uint32_t s[3]={0,0,0};
         for (uint32_t k=0;k<4u;++k) {
-            uint32_t rx=PMG_LEFT+x-pmg_dx[k],ry=PMG_TOP+y+pmg_dy[k];
+            uint32_t rx=(uint32_t)((int32_t)(PMG_LEFT+x)+plan[k].ix),ry=(uint32_t)((int32_t)(PMG_TOP+y)+plan[k].iy);
             /* RGGB: (even,even)=R, (odd,odd)=B, else G. */
-            uint32_t ch=(ry&1u)+(rx&1u);
-            s[ch]+=raw[k][rx];
+            uint32_t ch=(ry&1u)+(rx&1u),v=pmg_sample(centre[k]+rx,&plan[k]);
+            if (plan[k].gain!=1024u) {
+                /* Brightness match to frame 0 (LED flicker under the electronic shutter). */
+                uint32_t bl=c->black[ch];
+                v=v>bl ? bl+(((v-bl)*plan[k].gain+512u)>>10) : v;
+            }
+            s[ch]+=v;
         }
         int r=(int)s[0]-(int)c->black[0],g=(int)(s[1]>>1)-(int)c->black[1],b=(int)s[2]-(int)c->black[2];
         r=r>0 ? (int)(((uint32_t)r*c->gain[0])>>10) : 0;
@@ -189,6 +215,155 @@ static void pmg_row(uint16_t *out,uint16_t *const raw[4],uint32_t y,const struct
         b=b>0 ? (int)(((uint32_t)b*c->gain[2])>>10) : 0;
         for (uint32_t i=0;i<3u;++i) out[i]=pmg_encode((m[i][0]*r+m[i][1]*g+m[i][2]*b)>>10);
     }
+}
+
+/* ---- Alignment -------------------------------------------------------
+ * A probe region in the middle of every frame, 36 tiles (12 across, 3 down)
+ * of 64x64. Each tile holds a green proxy (green samples as-is, red and blue
+ * sites from their four green neighbours) so frames compare on equal terms.
+ * For frames 1-3 the squared-difference surfaces of all tiles are summed over
+ * every whole-pixel shift within +/-PMG_SEARCH (wider than upstream's
+ * +/-0.5 px, so a bumped tripod is measured rather than ignored). A tripod
+ * error moves the whole image, so the pooled minimum is far steadier than
+ * per-tile votes on low-contrast scenes (first try on camera NEFs: per-tile
+ * estimates scattered by +/-10/16 px). A parabola through the pooled surface
+ * refines to 1/16 px. Vertical range is limited by the 8-row margin above the
+ * crop and the 2-row interpolation halo, hence 6 px. */
+enum { PMG_SEARCH=6, PMG_TILE=64, PMG_WIN=PMG_TILE+2*PMG_SEARCH+2,
+       PMG_TILES_X=12, PMG_TILES_Y=3, PMG_TILES=PMG_TILES_X*PMG_TILES_Y,
+       PMG_PROBE_TOP=2640, PMG_PROBE_ROWS=PMG_TILES_Y*PMG_WIN,
+       PMG_E_ALIGN=20, PMG_E_PHASE=21 };
+struct pmg_probe { uint16_t g[PMG_TILES][PMG_WIN][PMG_WIN]; };
+static uint32_t pmg_tile_left(uint32_t t)
+{
+    /* Even raw columns, evenly spread inside the crop. */
+    uint32_t span=PMG_W-128u-PMG_WIN;
+    return (PMG_LEFT+64u+(t%PMG_TILES_X)*(span/(PMG_TILES_X-1u)))&~1u;
+}
+/* Proxy row ry from three consecutive unpacked raw rows (ry-1, ry, ry+1).
+ * Called for every raw row in [PMG_PROBE_TOP, PMG_PROBE_TOP+PMG_PROBE_ROWS). */
+static void pmg_probe_row(struct pmg_probe *pr,const uint16_t *up,const uint16_t *row,const uint16_t *down,uint32_t ry)
+{
+    if (ry<PMG_PROBE_TOP || ry>=PMG_PROBE_TOP+PMG_PROBE_ROWS) return;
+    uint32_t j=ry-PMG_PROBE_TOP,band=j/PMG_WIN,y=j%PMG_WIN;
+    for (uint32_t c=0;c<PMG_TILES_X;++c) {
+        uint32_t t=band*PMG_TILES_X+c,x0=pmg_tile_left(t);
+        uint16_t *dst=pr->g[t][y];
+        for (uint32_t x=0;x<PMG_WIN;++x) {
+            uint32_t rx=x0+x;
+            if ((rx^ry)&1u) dst[x]=row[rx];
+            else dst[x]=(uint16_t)((up[rx]+down[rx]+row[rx-1u]+row[rx+1u]+2u)>>2);
+        }
+    }
+}
+static uint32_t pmg_isqrt(uint64_t v)
+{
+    uint64_t r=0,bit=(uint64_t)1<<62;
+    while (bit>v) bit>>=2;
+    while (bit) {
+        if (v>=r+bit) { v-=r+bit;r=(r>>1)+bit; } else r>>=1;
+        bit>>=2;
+    }
+    return (uint32_t)r;
+}
+/* Normalised cross-correlation of one tile at shift (dx,dy), Q15 in [-32768,32768].
+ * Each row's mean is removed first: under LED flicker the electronic shutter
+ * records frames up to 18% apart in brightness, with row banding (camera group
+ * DSC_8686-8689), which broke a plain squared-difference match. */
+static int32_t pmg_ncc(const struct pmg_probe *a,const struct pmg_probe *b,uint32_t t,int32_t dx,int32_t dy)
+{
+    int64_t ab=0,aa=0,bb=0;
+    for (uint32_t y=0;y<PMG_TILE;++y) {
+        const uint16_t *pa=&a->g[t][y+PMG_SEARCH+1u][PMG_SEARCH+1u];
+        const uint16_t *pb=&b->g[t][(uint32_t)((int32_t)(y+PMG_SEARCH+1u)+dy)][(uint32_t)((int32_t)(PMG_SEARCH+1u)+dx)];
+        int32_t sa=0,sb=0;
+        for (uint32_t x=0;x<PMG_TILE;++x) { sa+=pa[x];sb+=pb[x]; }
+        int32_t ma=sa/(int32_t)PMG_TILE,mb=sb/(int32_t)PMG_TILE;   /* constant divisor: a shift */
+        for (uint32_t x=0;x<PMG_TILE;++x) {
+            int32_t da=((int32_t)pa[x]-ma)>>1,db=((int32_t)pb[x]-mb)>>1;
+            ab+=da*db;aa+=da*da;bb+=db*db;
+        }
+    }
+    if (aa<=0 || bb<=0) return 0;
+    uint64_t den=(uint64_t)pmg_isqrt((uint64_t)aa)*pmg_isqrt((uint64_t)bb);
+    if (!den) return 0;
+    uint64_t mag=(uint64_t)(ab<0 ? -ab : ab);
+    uint32_t q=pmg_div(mag<<15,den);
+    if (q>32768u) q=32768u;
+    return ab<0 ? -(int32_t)q : (int32_t)q;
+}
+/* Parabola vertex through (-1,a), (0,b), (+1,c) around a maximum, sixteenths. */
+static int32_t pmg_vertex(int64_t a,int64_t b,int64_t c)
+{
+    int64_t den=2*b-a-c;
+    if (den<=0 || a>b || c>b) return 0;
+    int64_t num=c-a;   /* vertex = (c-a)/(2*den) */
+    uint32_t v=pmg_div((uint64_t)(num<0 ? -num : num)*8u,(uint64_t)den);
+    if (v>8u) v=8u;
+    return num<0 ? -(int32_t)v : (int32_t)v;
+}
+/* Plans for frames 0-3. surface is caller scratch of (2*PMG_SEARCH+1)^2
+ * entries. Tiles vote only when their own correlation peak is clear (above
+ * 0.5), and the votes are pooled into one surface whose maximum gives the
+ * whole-pixel shift; a parabola refines it to 1/16 px. Then each frame's
+ * brightness is matched to frame 0 over the voting tiles. Returns PMG_OK or an
+ * alignment error; *measured has one bit per frame placed by measurement
+ * (otherwise nominal: too little detail to measure). */
+static uint32_t pmg_align(const struct pmg_probe pr[4],struct pmg_plan plan[4],uint32_t *measured,int32_t shift16[4][2],
+                          int64_t *surface)
+{
+    enum { N=2*PMG_SEARCH+1 };
+    static int32_t tile_surface[N*N];
+    *measured=0;
+    plan[0]=pmg_nominal(0);shift16[0][0]=shift16[0][1]=0;
+    for (uint32_t k=1;k<4u;++k) {
+        uint32_t used=0;uint64_t used_mask[1]={0};
+        for (uint32_t i=0;i<N*N;++i) surface[i]=0;
+        for (uint32_t t=0;t<PMG_TILES;++t) {
+            int32_t peak=-32768;
+            for (int32_t dy=-PMG_SEARCH;dy<=PMG_SEARCH;++dy)
+                for (int32_t dx=-PMG_SEARCH;dx<=PMG_SEARCH;++dx) {
+                    int32_t v=pmg_ncc(&pr[0],&pr[k],t,dx,dy);
+                    tile_surface[(dy+PMG_SEARCH)*N+dx+PMG_SEARCH]=v;
+                    if (v>peak) peak=v;
+                }
+            if (peak<16384) continue;
+            for (uint32_t i=0;i<N*N;++i) surface[i]+=tile_surface[i];
+            ++used;used_mask[0]|=(uint64_t)1<<t;
+        }
+        struct pmg_plan nominal=pmg_nominal(k);
+        int32_t ox=nominal.ix*16,oy=nominal.iy*16;
+        uint32_t gain=1024u;
+        if (used>=3u) {
+            uint32_t best=0;
+            for (uint32_t i=1;i<N*N;++i) if (surface[i]>surface[best]) best=i;
+            int32_t bx=(int32_t)(best%N)-PMG_SEARCH,by=(int32_t)(best/N)-PMG_SEARCH;
+            if (bx<=-PMG_SEARCH || bx>=PMG_SEARCH || by<=-PMG_SEARCH || by>=PMG_SEARCH)
+                return PMG_E_ALIGN;         /* best match at the edge: moved more than 6 px */
+            ox=bx*16+pmg_vertex(surface[best-1u],surface[best],surface[best+1u]);
+            oy=by*16+pmg_vertex(surface[best-N],surface[best],surface[best+N]);
+            *measured|=1u<<k;
+            /* Brightness ratio over the voting tiles at the whole-pixel shift. */
+            uint64_t s0=0,sk=0;
+            for (uint32_t t=0;t<PMG_TILES;++t) if (used_mask[0]>>t&1u)
+                for (uint32_t y=0;y<PMG_TILE;++y)
+                    for (uint32_t x=0;x<PMG_TILE;++x) {
+                        s0+=pr[0].g[t][y+PMG_SEARCH+1u][x+PMG_SEARCH+1u];
+                        sk+=pr[k].g[t][(uint32_t)((int32_t)(y+PMG_SEARCH+1u)+by)][(uint32_t)((int32_t)(x+PMG_SEARCH+1u)+bx)];
+                    }
+            if (sk) {
+                gain=pmg_div(s0*1024u,sk);
+                if (gain<512u || gain>2048u) return PMG_E_ALIGN;   /* frames differ by more than 2x */
+            }
+        }
+        shift16[k][0]=ox;shift16[k][1]=oy;
+        int32_t ix=(ox+8)>>4,iy=(oy+8)>>4;  /* nearest whole pixel; fraction in [-8,7] */
+        plan[k]=(struct pmg_plan){ix,iy,ox-16*ix,oy-16*iy,gain};
+    }
+    /* Every output pixel needs all four Bayer phases: the whole-pixel parts must differ in parity. */
+    uint32_t seen=0;
+    for (uint32_t k=0;k<4u;++k) seen|=1u<<(((uint32_t)plan[k].ix&1u)|(((uint32_t)plan[k].iy&1u)<<1));
+    return seen==15u ? PMG_OK : PMG_E_PHASE;
 }
 
 /* Baseline uncompressed RGB TIFF header, PMG_TIF_HEADER bytes, data follows. */

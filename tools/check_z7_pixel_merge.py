@@ -29,15 +29,24 @@ def load(paths):
     return raws, black, wb
 
 
-def reference_rows(raws, y0, y1):
+def reference_rows(raws, y0, y1, plans, black3):
     out_sum = np.zeros((y1 - y0, W, 3), np.int64)
     ys = np.arange(y0, y1)[:, None]; xs = np.arange(W)[None, :]
     for k in range(4):
-        rx = LEFT + xs - DX[k]; ry = TOP + ys + DY[k]
-        v = raws[k][ry, rx].astype(np.int64)
+        ix, iy, fx, fy = plans[k][:4]; gain = plans[k][4] if len(plans[k]) > 4 else 1024
+        rx = LEFT + xs + ix; ry = TOP + ys + iy
+        raw = raws[k].astype(np.int64)
+        v = raw[ry, rx]
+        if fx or fy:
+            wx, wy = abs(fx), abs(fy); sx = -2 if fx < 0 else 2; sy = -2 if fy < 0 else 2
+            a, b, c, d = (32 - wx) * (32 - wy), wx * (32 - wy), (32 - wx) * wy, wx * wy
+            v = (a * v + b * raw[ry, rx + sx] + c * raw[ry + sy, rx] + d * raw[ry + sy, rx + sx] + 512) >> 10
         ch = (ry & 1) + (rx & 1)
-        for c in range(3):
-            out_sum[..., c] += np.where(ch == c, v, 0)
+        if gain != 1024:
+            bl = np.asarray(black3)[ch]
+            v = np.where(v > bl, bl + (((v - bl) * gain + 512) >> 10), v)
+        for c_ in range(3):
+            out_sum[..., c_] += np.where(ch == c_, v, 0)
     return out_sum
 
 
@@ -53,6 +62,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('nefs', nargs=4, type=Path)
     ap.add_argument('--output', type=Path, required=True)
+    ap.add_argument('--harness-args', default='', help='extra harness options, e.g. "--nominal" or "--bump 2 3 -2"')
     a = ap.parse_args()
     out = a.output.resolve()
     assert out.is_relative_to(ROOT / '.private') and not out.exists(), 'choose a new .private directory'
@@ -61,20 +71,33 @@ def main():
     subprocess.run([str(ZIG), 'cc', '-O2', '-std=c11', '-Wall', '-Wextra', '-Werror', '-I',
                     str(ROOT / 'z7-native-modules/plugins'), str(ROOT / 'tools/z7_pixel_merge_host.c'), '-o', str(exe)], check=True)
     tif = out / 'merge.tif'
-    run = subprocess.run([str(exe), str(tif)] + [str(p) for p in a.nefs], capture_output=True, text=True)
+    run = subprocess.run([str(exe), str(tif)] + [str(p) for p in a.nefs] + a.harness_args.split(), capture_output=True, text=True)
     if run.returncode:
         print(run.stderr); sys.exit(run.returncode)
     meta = json.loads(run.stdout)
+    if meta['error']:
+        (out / 'result.json').write_text(json.dumps(dict(passed=None, alignment_error=meta['error'], core=meta), indent=2) + chr(10))
+        print(json.dumps(dict(alignment_error=meta['error'], plans=meta['plans'], shift16=meta['shift16']))); return
     data = np.frombuffer(tif.read_bytes()[512:], '<u2').reshape(H, W, 3).astype(np.int64)
 
     # Independent reference: same maths, raw samples and colour from LibRaw.
     core = (ROOT / 'z7-native-modules/plugins/pixel_merge_core.h').read_text()
     table = np.array([int(t) for t in core.split('pmg_srgb[257]={')[1].split('}')[0].replace('\n', '').split(',') if t.strip()], np.int64)
     raws, black, wb = load(a.nefs)
+    if '--bump' in a.harness_args:
+        # Same simulated bump as the harness: content moves by (dx,dy), edges stepped by 2.
+        _, k, dx, dy = a.harness_args.split()[:4]; k, dx, dy = int(k), int(dx), int(dy)
+        hh, ww = raws[k].shape
+        sy = np.arange(hh) - dy; sx = np.arange(ww) - dx
+        while (sy < 0).any(): sy = np.where(sy < 0, sy + 2, sy)
+        while (sy >= hh).any(): sy = np.where(sy >= hh, sy - 2, sy)
+        while (sx < 0).any(): sx = np.where(sx < 0, sx + 2, sx)
+        while (sx >= ww).any(): sx = np.where(sx >= ww, sx - 2, sx)
+        raws[k] = raws[k][sy[:, None], sx[None, :]]
     mismatch = 0
     for y0 in range(0, H, 344):
         y1 = min(H, y0 + 344)
-        s = reference_rows(raws, y0, y1)
+        s = reference_rows(raws, y0, y1, meta['plans'], meta['black'])
         r = s[..., 0] - meta['black'][0]; g = (s[..., 1] >> 1) - meta['black'][1]; b = s[..., 2] - meta['black'][2]
         r = np.where(r > 0, (r * meta['gain'][0]) >> 10, 0); g = np.where(g > 0, (g * meta['gain'][1]) >> 10, 0)
         b = np.where(b > 0, (b * meta['gain'][2]) >> 10, 0)

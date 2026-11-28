@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "date": "2026-11-28",
+  "feature": "pixel-shift-uncompressed-capture-camera",
+  "module_sha256": "a873f93affc3440451b4183de2073730617db3bdaef8fccdd2dd4b19f6e96ae4",
+  "camera_access": true,
+  "owner_report": "seemingly worked",
+  "photos": [
+    "DSC_8678.NEF",
+    "DSC_8679.NEF",
+    "DSC_8680.NEF",
+    "DSC_8681.NEF"
+  ],
+  "photos_kept_private": true,
+  "log": {
+    "frames": 4,
+    "flags_include": [
+      "series_complete",
+      "restored",
+      "done"
+    ],
+    "job_error": 0
+  },
+  "nef": {
+    "bytes_each": [
+      88229632,
+      88226560,
+      88237824,
+      88218880
+    ],
+    "previous_lossless_bytes": "about 56.6 MB",
+    "raw": {
+      "width": 8288,
+      "height": 5520,
+      "bits": 14,
+      "strip_bytes": 80106240,
+      "row_stride": 14512,
+      "tiff_compression_tag": 34713
+    },
+    "makernote_0x51_offset10_format": {
+      "uncompressed": 10,
+      "lossless": 3
+    },
+    "makernote_0x54_present": true
+  },
+  "conclusion": "0x506=0 records packed 14-bit uncompressed NEFs on the original Z7, the layout the upstream merge reads; the Z7 stores the raw format in MakerNote 0x51 (+10) where the Z7 II uses 0x93"
+}

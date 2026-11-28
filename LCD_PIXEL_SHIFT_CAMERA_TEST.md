@@ -147,7 +147,7 @@ back after every capture, and centring reads up to 19 units off. Run against
 `13e0ce7d`, it stops after the first frame, as the camera did. The older
 builds still rebuild byte for byte.
 
-## In-camera merge, step 1: uncompressed NEFs (`a873f93a`, prepared)
+## In-camera merge, step 1: uncompressed NEFs (`a873f93a`, works on the camera)
 
 The in-camera merge (ported from JKWTCN's Z7 II design) reads 14-bit
 **uncompressed** NEFs. The Z7 has been writing lossless-compressed ones
@@ -166,9 +166,13 @@ The real Z7 NEF geometry matches what the merge expects: 8288 x 5520, 14-bit,
 RGGB, with a 160 x 120 RGB thumbnail. Only the model string differs from the
 Z7 II.
 
-**Camera check:** one 4-shot group. Expect four NEFs of about 91 MB each
-(uncompressed) instead of about 57 MB, and your NEF compression and bit depth
-back as they were afterwards.
+**Camera result (Nov 28):** one 4-shot group; the log is clean. The four NEFs
+(DSC_8678-8681) are about 88 MB each, against about 57 MB before. Their raw
+strip is exactly 80,106,240 bytes: packed 14-bit, 14,512 bytes per row,
+the layout the merge reads. The Z7 stores the raw format in MakerNote `0x51`
+at offset 10: 10 for uncompressed and 3 for lossless, the same codes the Z7 II
+keeps in `0x93`. The sensor-position tag `0x54` is present. The camera's NEF
+compression and bit depth came back afterwards.
 
 ## Open: blank Photo shooting row label
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Decode A:\\Z7CLR.BIN, the read-only colour-table log (MIT).
+"""Decode A:\\Z7CLR.DAT, the read-only colour-table log (MIT).
 
 Each entry is one upload-worker message with an ISP root: the 53 root words,
 the 176-byte matrix block (root[21]), six RGB tables of 66 u16 (root[25]) and

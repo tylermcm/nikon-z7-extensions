@@ -13,7 +13,8 @@
  * own worker task, never from an upload task: after three quiet seconds, at
  * most every ten seconds, and at most forty times per power-on.
  *
- * Version 2 file (A:\Z7CLR.BIN), fixed size: struct clr_log as laid out
+ * Version 2 file (A:\Z7CLR.DAT; not .BIN, so Z7APP.BIN stays the card's only
+ * .BIN file), fixed size: struct clr_log as laid out
  * below. entries[w] says how many of worker w's 16 slots are valid (first
  * four, then a ring of the latest twelve).
  */
@@ -45,7 +46,7 @@ struct clr_log { struct clr_header h; struct clr_entry entry[2][CLR_ENTRIES]; };
 static _Alignas(64) struct clr_log z7_clr_log;
 volatile uint32_t z7_clr_events[2],z7_clr_others,z7_clr_installed,z7_clr_last_ms,z7_clr_written,
     z7_clr_saves,z7_clr_save_errors,z7_clr_save_ms;
-static const char z7_clr_path[]="A:\\Z7CLR.BIN";
+static const char z7_clr_path[]="A:\\Z7CLR.DAT";
 
 static uint32_t clr_ram(uint32_t p,uint32_t bytes)
 {

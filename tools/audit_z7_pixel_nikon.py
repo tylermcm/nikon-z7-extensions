@@ -43,7 +43,7 @@ class NikonUnit(MenuUnit):
         self.effective_bias={}
         self.external_exposure=None;self.reject_property_value=None;self.j_after=None
         self.capture_latency_ms=0;self.remaining_capture_ms=0
-        self.extra_prefixes=('A:'+chr(92)+'DCIM'+chr(92),'A:'+chr(92)+'PS_','A:'+chr(92)+'Z7PSM.DAT','A:'+chr(92)+'Z7CLR.BIN')
+        self.extra_prefixes=('A:'+chr(92)+'DCIM'+chr(92),'A:'+chr(92)+'PS_','A:'+chr(92)+'Z7PSM.DAT','A:'+chr(92)+'Z7CLR.DAT')
         self.clr_native=[]   # (r0..r3) each time the stock upload worker 0x100D6130 is entered
         # The upload workers' task objects (0xA1D87FD0, 0xA1D8813C) live in RAM the base
         # fixture does not map; zero means "not the stock entry", so nothing installs by default.
@@ -215,7 +215,7 @@ def snapshot(f):
     return restore
 
 
-CLR_PATH='A:'+chr(92)+'Z7CLR.BIN'
+CLR_PATH='A:'+chr(92)+'Z7CLR.DAT'
 CLR_SLOTS,CLR_NATIVES=(0xa1d87ffc,0xa1d88168),(0x100d6131,0x100d6025)
 CLR_HEADER,CLR_ENTRY,CLR_OTHER=1480,2044,44
 CLR_FILE=CLR_HEADER+32*CLR_ENTRY

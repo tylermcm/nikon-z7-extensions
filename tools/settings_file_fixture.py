@@ -19,7 +19,7 @@ class SettingsFileFixture:
         if self.paths not in (PATHS, PATHS + (b'A:\\Z7DSP0.DAT', b'A:\\Z7DSP1.DAT'),
                               PATHS + (b'A:\\Z7DSP0.DAT', b'A:\\Z7DSP1.DAT', b'A:\\Z7PXL.DAT'),
                               PATHS + (b'A:\\Z7DSP0.DAT', b'A:\\Z7DSP1.DAT', b'A:\\Z7PXL.DAT', b'A:\\Z7PSM.DAT'),
-                              PATHS + (b'A:\\Z7DSP0.DAT', b'A:\\Z7DSP1.DAT', b'A:\\Z7PXL.DAT', b'A:\\Z7PSM.DAT', b'A:\\Z7CLR.BIN')):
+                              PATHS + (b'A:\\Z7DSP0.DAT', b'A:\\Z7DSP1.DAT', b'A:\\Z7PXL.DAT', b'A:\\Z7PSM.DAT', b'A:\\Z7CLR.DAT')):
             raise ValueError('Only selected display journals and the optional pixel preferences are allowed')
         self.module = ModuleFileFixture(packet)
         self.events = self.module.events
@@ -108,7 +108,7 @@ class SettingsFileFixture:
         # files too: serving them avoids stepping Nikon's dispatcher on two cores.
         expected={b'A:\\Z7PXL.DAT':(64,16),b'A:\\Z7PSM.DAT':(44,40)}.get(self.paths[slot],(81,80))[0 if operation==8 else 1]
         # The colour-table log (v2) is write-only and a fixed 66,888 bytes.
-        if self.paths[slot] == b'A:\\Z7CLR.BIN':
+        if self.paths[slot] == b'A:\\Z7CLR.DAT':
             expected = 66888 if operation == 9 else -1
         if buffer % 64 or not self.ram(buffer, capacity) or actual % 4 or not self.ram(actual, 4) or capacity != expected:
             raise AssertionError('Unexpected journal buffer, length or count pointer')

@@ -47,6 +47,8 @@ static _Alignas(64) struct clr_log z7_clr_log;
 volatile uint32_t z7_clr_events[2],z7_clr_others,z7_clr_installed,z7_clr_last_ms,z7_clr_written,
     z7_clr_saves,z7_clr_save_errors,z7_clr_save_ms;
 static const char z7_clr_path[]="A:\\Z7CLR.DAT";
+/* Where worker B's hook continues: the stock worker, or its relocated copy. */
+__attribute__((used)) volatile uint32_t z7_clr_target_b=CLR_NATIVE_B;
 
 static uint32_t clr_ram(uint32_t p,uint32_t bytes)
 {
@@ -114,10 +116,14 @@ __attribute__((naked,used)) void z7_clr_hook_b(void)
         "movs r1, #1\n"
         "bl z7_clr_record\n"
         "pop {r0, r1, r2, r3, r12, lr}\n"
-        "ldr r12, =0x100d6025\n"
+        "ldr r12, =z7_clr_target_b\n"
+        "ldr r12, [r12]\n"
         "bx r12\n"
         ".ltorg\n");
 }
+#ifdef Z7_COLOR_TINT
+#include "color_tint.h"
+#endif
 static uint32_t clr_total(void) { return z7_clr_events[0]+z7_clr_events[1]+z7_clr_others; }
 __attribute__((noinline)) static void z7_clr_save(void)
 {
@@ -129,6 +135,9 @@ __attribute__((noinline)) static void z7_clr_save(void)
         l->h.events[w]=n;l->h.entries[w]=n<CLR_ENTRIES ? n : CLR_ENTRIES;
     }
     l->h.installed=z7_clr_installed;l->h.others=z7_clr_others;l->h.saves=z7_clr_saves;
+#ifdef Z7_COLOR_TINT
+    l->h.pad=z7_tint_applied;      /* tint builds: photo uploads that were tinted */
+#endif
     uint32_t bytes=(uint32_t)sizeof(*l);
     VM_F(0x101e9f39u,void,const void *,uint32_t)(l,bytes);
     uint32_t fd=VM_F(0x1027c0dbu,uint32_t,const char *,uint32_t)(z7_clr_path,0),actual=0,r=fd;
@@ -149,6 +158,9 @@ __attribute__((noinline)) static void z7_clr_worker(void)
         CLR_W(CLR_SLOT_A)=(uint32_t)(uintptr_t)z7_clr_hook_a|1u;
     }
     if (!(z7_clr_installed&2u) && CLR_W(CLR_SLOT_B)==CLR_NATIVE_B) {
+#ifdef Z7_COLOR_TINT
+        if (!z7_tint_prepared) z7_clr_target_b=z7_tint_prepare();
+#endif
         z7_clr_installed|=2u;
         __asm__ volatile("dmb sy" ::: "memory");
         CLR_W(CLR_SLOT_B)=(uint32_t)(uintptr_t)z7_clr_hook_b|1u;

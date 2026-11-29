@@ -45,6 +45,7 @@ class NikonUnit(MenuUnit):
         self.capture_latency_ms=0;self.remaining_capture_ms=0
         self.extra_prefixes=('A:'+chr(92)+'DCIM'+chr(92),'A:'+chr(92)+'PS_','A:'+chr(92)+'Z7PSM.DAT','A:'+chr(92)+'Z7CLR.DAT')
         self.clr_native=[]   # (r0..r3) each time the stock upload worker 0x100D6130 is entered
+        self.tint_stubs=None;self.tint_calls=[]
         # The upload workers' task objects (0xA1D87FD0, 0xA1D8813C) live in RAM the base
         # fixture does not map; zero means "not the stock entry", so nothing installs by default.
         try:self.u.mem_read(0xa1d87ffc,4)
@@ -92,6 +93,11 @@ class NikonUnit(MenuUnit):
             if flags&8:held=False
         return held
     def hook(self,u,address,size,context):
+        if self.tint_stubs and address in self.tint_stubs:
+            # Native calls the relocated worker B makes (state, reply, events):
+            # answered here so the worker's own flow runs; the uploader records.
+            self.tint_calls.append((address,)+tuple(u.reg_read(r) for r in (UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3)))
+            self.ret(0);return
         if address in (0x100d6130,0x100d6024):
             # Stock upload workers: record the hand-over and return a marker.
             self.clr_native.append((address,)+tuple(u.reg_read(r) for r in (UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3)))
@@ -258,6 +264,10 @@ def colour_log_checks(f,restore,check,tick,word,symbols):
     for slot,native in zip(CLR_SLOTS,CLR_NATIVES):f.u.mem_write(slot,struct.pack('<I',native))
     tick(f)
     check('colour-log-installs-both-upload-workers',[f.read(s) for s in CLR_SLOTS]==hooks and word(f,'z7_clr_installed')==3)
+    if 'z7_clr_target_b' in symbols:
+        # Tint builds continue worker B in a relocated copy (tint_checks); the
+        # logger checks keep the stock hand-over they were written for.
+        f.write(f.base+symbols['z7_clr_target_b'],CLR_NATIVES[1])
     message,words,rgb,cpxs=clr_fixture(f)
     ra=f.call(hooks[0],message(1),0x11,0x22,0x33);rb=f.call(hooks[1],message(0),0x44,0x55,0x66)
     check('colour-log-hands-every-argument-to-each-stock-worker-unchanged',
@@ -286,6 +296,98 @@ def colour_log_checks(f,restore,check,tick,word,symbols):
     seqs=[struct.unpack_from('<I',data,CLR_HEADER+CLR_ENTRY*k)[0] for k in range(16)] if len(data)==CLR_FILE else []
     check('colour-log-keeps-first-four-and-latest-twelve-per-worker',sorted(seqs)==[0,1,2,3]+list(range(19,31)) and
           struct.unpack_from('<I',data,24)[0]==31)
+
+
+TINT_SPAN,TINT_BYTES=0x100d6024,0x310
+TINT_CALLS=((0x2c,0x100d56ec),(0x34,0x100d685e),(0x40,0x100d59c6),(0x54,0x100d5f22),(0x5a,0x100d685e),
+            (0x62,0x100d685e),(0x72,0x10104d8c),(0x7c,0x10104d94),(0x94,0x100d59c6))
+REPLY=0x10021000   # a code address only used as the message's reply callback here
+
+
+def tint_fixture(f,capture=True,base=0xa3e00000):
+    try:f.u.mem_write(base,bytes(16))
+    except Exception:f.u.mem_map(base,0x100000)
+    msg,rootp,matrix,rgbv,cpxsv=base,base+0x100,base+0x400,base+0x500,base+0x600
+    rgb=[base+0x1000+0x100*i for i in range(6)]
+    words=[0x2000+i for i in range(53)];words[21]=matrix;words[25]=rgbv;words[26]=cpxsv
+    mat=bytearray(range(176));mat[0x3a]=0 if capture else 1
+    f.u.mem_write(rootp,struct.pack('<53I',*words));f.u.mem_write(matrix,bytes(mat))
+    ptrs=rgb if capture else [0,rgb[1],0,rgb[3],0,rgb[5]]
+    f.u.mem_write(rgbv,struct.pack('<6I',*ptrs))
+    tables=[]
+    for i,t in enumerate(rgb):
+        n=63 if i&1 else 66
+        vals=[min(4095,32*(j+(64 if i&1 else 0))) if j<n else 0 for j in range(66)]
+        tables.append(vals);f.u.mem_write(t,struct.pack('<66H',*vals))
+    def message(code):
+        f.u.mem_write(msg,struct.pack('<6I',0,0,0,REPLY|1,0x42170801+code,rootp))
+        return msg
+    return message,rootp,words,rgb,tables
+
+
+def tint_expected(tables):
+    out=[]
+    for i,vals in enumerate(tables):
+        n=63 if i&1 else 66;c=i>>1
+        scale=lambda v:min(4095,(v*1126)>>10) if c==0 else min(4095,(v*901)>>10) if c==2 else v
+        out.append([scale(v) if j<n else v for j,v in enumerate(vals)])
+    return out
+
+
+def tint_checks(f,restore,check,tick,word,symbols):
+    """Photo tint test: relocated worker B, copied root, Nikon's tables untouched."""
+    hook_b=(f.base+symbols['z7_clr_hook_b'])|1
+    f=restore()
+    for slot,native in zip(CLR_SLOTS,CLR_NATIVES):f.u.mem_write(slot,struct.pack('<I',native))
+    tick(f)
+    code=f.base+symbols['tint_code'];image=bytes(f.u.mem_read(code,TINT_BYTES));stock=bytes(f.u.mem_read(TINT_SPAN,TINT_BYTES))
+    sites={o for o,_ in TINT_CALLS}
+    same=all(image[i]==stock[i] for i in range(TINT_BYTES) if not any(o<=i<o+4 for o in sites))
+    def bl_target(site):
+        h1,h2=struct.unpack_from('<HH',image,site);s_=(h1>>10)&1;j1=(h2>>13)&1;j2=(h2>>11)&1
+        off=(s_<<24)|((1^(j1^s_))<<23)|((1^(j2^s_))<<22)|((h1&0x3ff)<<12)|((h2&0x7ff)<<1)
+        if s_:off-=1<<25
+        stub=code+site+4+off
+        return struct.unpack_from('<HHI',bytes(f.u.mem_read(stub,8)))
+    upload=(f.base+symbols['z7_tint_upload'])|1
+    stubs=[bl_target(o) for o,_ in TINT_CALLS]
+    check('tint-relocates-worker-B-span-and-repoints-all-nine-calls',
+          word(f,'z7_tint_prepared')==1 and f.read(CLR_SLOTS[1])==hook_b and word(f,'z7_clr_target_b')==code|1 and same and
+          all(st[:2]==(0xf8df,0xf000) and st[2]==(upload if t==0x100d59c6 else t|1) for st,(_,t) in zip(stubs,TINT_CALLS)))
+    f.tint_stubs={0x100d56ec,0x100d685e,0x100d5f22,0x10104d8c,0x10104d94,0x100d59c6,REPLY};f.tint_calls=[]
+    message,rootp,words,rgb,tables=tint_fixture(f)
+    before=[bytes(f.u.mem_read(t,132)) for t in rgb]+[bytes(f.u.mem_read(rootp,212))]
+    f.call(hook_b,message(0),0,0,0)
+    ups=[c for c in f.tint_calls if c[0]==0x100d59c6]
+    # Code 0 finishes through Nikon's completion routine 0x100D5F22 with the message.
+    ok=len(ups)==1 and ups[0][3:5]==(1,0) and ups[0][2]!=rootp and any(c[0]==0x100d5f22 and c[2]==message(0) for c in f.tint_calls)
+    if ok:
+        copy=list(struct.unpack('<53I',bytes(f.u.mem_read(ups[0][2],212))))
+        ptrs=struct.unpack('<6I',bytes(f.u.mem_read(copy[25],24)))
+        got=[list(struct.unpack('<66H',bytes(f.u.mem_read(p_,132)))) for p_ in ptrs]
+        ok=all(copy[i]==words[i] for i in range(53) if i!=25) and got==tint_expected(tables)
+    after=[bytes(f.u.mem_read(t,132)) for t in rgb]+[bytes(f.u.mem_read(rootp,212))]
+    if not ok:
+        print('TINT-DEBUG',[tuple(hex(x) for x in c) for c in f.tint_calls],'applied',word(f,'z7_tint_applied'),'passed',word(f,'z7_tint_passed'),'root',hex(rootp),flush=True)
+        if ups and ups[0][2]!=rootp:
+            copy=list(struct.unpack('<53I',bytes(f.u.mem_read(ups[0][2],212))))
+            print('TINT-DEBUG words-diff',[i for i in range(53) if copy[i]!=words[i]],flush=True)
+            ptrs=struct.unpack('<6I',bytes(f.u.mem_read(copy[25],24)))
+            got=[list(struct.unpack('<66H',bytes(f.u.mem_read(p_,132)))) for p_ in ptrs];exp=tint_expected(tables)
+            print('TINT-DEBUG tables',[(i,[j for j in range(66) if got[i][j]!=exp[i][j]][:5],got[i][:4],exp[i][:4]) for i in range(6)],flush=True)
+    check('tint-photo-upload-gets-a-warm-copy-and-every-other-root-word-unchanged',ok)
+    check('tint-never-writes-Nikon-tables-or-root',before==after)
+    check('tint-logger-still-records-Nikon-root-for-the-photo',word(f,'z7_clr_events')==0 and f.read(f.base+symbols['z7_clr_events']+4)==1)
+    f.tint_calls=[];message,rootp,words,rgb,tables=tint_fixture(f,capture=False);f.call(hook_b,message(0),0,0,0)
+    ups=[c for c in f.tint_calls if c[0]==0x100d59c6]
+    check('tint-leaves-live-view-layout-uploads-unchanged',len(ups)==1 and ups[0][2]==rootp)
+    f.tint_calls=[];message,rootp,words,rgb,tables=tint_fixture(f);f.call(hook_b,message(1),0,0,0)
+    ups=[c for c in f.tint_calls if c[0]==0x100d59c6]
+    check('tint-second-upload-call-site-also-tints',len(ups)==1 and ups[0][2]!=rootp and word(f,'z7_tint_applied')==2)
+    f.clock_offset+=100000;f.tint_calls=[];message,rootp,words,rgb,tables=tint_fixture(f);f.call(hook_b,message(0),0,0,0)
+    ups=[c for c in f.tint_calls if c[0]==0x100d59c6]
+    check('tint-stops-after-90-seconds-and-Nikon-root-goes-through',len(ups)==1 and ups[0][2]==rootp and word(f,'z7_tint_applied')==2)
+    f.tint_stubs=None
 
 
 def main():
@@ -355,6 +457,7 @@ def main():
     f=load();restore=snapshot(f)
     if a.colour_only:
         colour_log_checks(f,restore,check,tick,word,symbols)
+        if 'z7_tint_root' in symbols:tint_checks(f,restore,check,tick,word,symbols)
         print(json.dumps(dict(passed=True,checks=len(checks),scope='colour logger only')));return
     f.call(0x1049d133)
     check('original-NEF-row-writes-quality-501-to-one',f.properties[0x501]==1 and f.quality_writes==[1])
@@ -633,6 +736,8 @@ def main():
     check('SW0-previous-word-is-not-OK-and-never-cancels',len(f.fires)==4 and not word(f,'z7_pn_ok_cancels'))
     if 'z7_clr_hook_a' in symbols:
         colour_log_checks(f,restore,check,tick,word,symbols)
+    if 'z7_tint_root' in symbols:
+        tint_checks(f,restore,check,tick,word,symbols)
     if a.warm_only:
         out.write_text(json.dumps(dict(passed=True,count=len(checks),checks=checks,module_sha256=m['module_sha256'],cold_preferences_tested=False,camera_access=False),indent=2)+'\n')
         print(json.dumps(dict(passed=True,checks=len(checks),cold_preferences_tested=False)));return

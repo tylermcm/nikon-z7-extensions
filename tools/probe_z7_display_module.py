@@ -1853,6 +1853,10 @@ def main():
             result['colour_log']['events'] = [read(base + module['symbols']['z7_clr_events'] + 4 * w) for w in (0, 1)]
             result['colour_log']['slots'] = ['%#x' % read(a) for a in (0xa1d87ffc, 0xa1d88168)]
             result['colour_log']['hooks'] = ['%#x' % ((base + module['symbols'][n]) | 1) for n in ('z7_clr_hook_a', 'z7_clr_hook_b')]
+            if 'z7_tint_root' in module['symbols']:
+                result['colour_log']['tint_prepared'] = read(base + module['symbols']['z7_tint_prepared'])
+                result['colour_log']['worker_b_target'] = '%#x' % read(base + module['symbols']['z7_clr_target_b'])
+                result['colour_log']['tint_code'] = '%#x' % ((base + module['symbols']['tint_code']) | 1)
             save()
         camera.close_guest()
         save()

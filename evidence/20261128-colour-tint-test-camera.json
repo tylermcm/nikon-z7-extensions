@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "date": "2026-11-28",
+  "feature": "colour-tint-test-camera",
+  "module_sha256": "2e76de2996284f97e789702d0a79d63af86c9247887529b7e9295d178c50c95b",
+  "camera_tested": true,
+  "camera_behaviour": "normal",
+  "photo_uploads": {"tinted": 2, "passed_through": 2, "tinted_ms": [6382, 7529], "passed_ms": [278348, 278986]},
+  "embedded_preview_colour": {
+    "DSC_8701_tinted": {"R_over_G": 2.047, "B_over_G": 0.802},
+    "DSC_8702_tinted": {"R_over_G": 2.056, "B_over_G": 0.799},
+    "DSC_8703_normal": {"R_over_G": 2.009, "B_over_G": 1.029},
+    "DSC_8704_normal": {"R_over_G": 2.007, "B_over_G": 1.027}
+  },
+  "result": "module-written photo tone tables reach the camera's own processing; Nikon tables restored on the next upload",
+  "raw_data_changed": false
+}

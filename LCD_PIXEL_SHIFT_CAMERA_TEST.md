@@ -16,7 +16,7 @@ AE bracketing, the automatic setup and J-cancel were finished.
 | Candidate | Value |
 | --- | --- |
 | Source | `z7-native-modules/plugins/lcd_pixel_nikon_checkpoint.c` (`--pixel-nikon-menu`) |
-| Module | 59,820 bytes, SHA-256 `2e76de2996284f97e789702d0a79d63af86c9247887529b7e9295d178c50c95b` |
+| Module | 61,484 bytes, SHA-256 `5980173f550932def7fc6cfb45e9f3ced2629f6c5ca54586de2af0c02ed8921a` |
 | Host | Existing installed host; no firmware update |
 | Settings file | `A:\Z7PXL.DAT` (count, delay, interval, folder options, AE choices) |
 | Log | `A:\Z7PIX.DAT` (decode with `tools/decode_z7_pixel_menu_log.py`) |
@@ -342,6 +342,27 @@ fingerprint matched and worker B continues into the copy.
 **Camera check:** turn on and take two photos of one scene within the first
 minute. Wait until two minutes after power-on, take two more of the same
 scene, turn off and bring the card back. Expect the first two warmer.
+
+## In-camera colour, step 3: Portra 800 on photos (`5980173f`, prepared)
+
+Tint test (`2e76de29`) worked: the two photos inside the window came out warm
+in the camera's own processing (embedded previews B/G 0.80 vs 1.03), the two
+after it normal.
+
+This build applies a real Flexible Color recipe, Armitage Portra 800, to
+photos. The z7ii-extensions colour model (z72_cloud_prepare) turns the preset
+into three 129-node tone curves and colour-table deltas on the PC
+(color_style_preset.h). On each photo upload Nikon's own curves go through
+those curves and the deltas are added to all twelve colour tables, exactly as
+z72_style_prepare does: the emulator compares the result byte for byte on the
+real Z7 tables from camera run 2. Nikon's tables are never written. Only
+photos in the **first 90 seconds after power-on** get the style. The model was
+fitted on the Z7II, so expect the look to be in the right direction but too
+strong; calibration against NX Studio comes next.
+
+**Camera check:** Picture Control Standard, fixed white balance, NEF or
+NEF+JPEG. Two photos of one scene in the first minute, two more after two
+minutes, then bring the card back.
 
 ## Open: blank Photo shooting row label
 

@@ -5,7 +5,7 @@
   "module_sha256": "510e07383cae2f994bf6481b77aa47b02a6b65ea193d10eed86dcd26592c50bf",
   "module_bytes": 58792,
   "hook": "upload workers A 0x100D6130 (slot 0xA1D87FFC) and B 0x100D6024 (slot 0xA1D88168); naked stubs record then jump to the stock workers",
-  "log_file": "A:\\\\Z7CLR.BIN: 40-byte header + up to 16 entries of 2044 bytes; first 4 + latest 12; written by the module task",
+  "log_file": "A:\\Z7CLR.BIN v2: fixed 66,888 bytes; both workers, first 4 + latest 12 each, 32 other-message summaries",
   "offline": {
     "capture_and_merge_and_colour_log": 160,
     "display": 277,
@@ -35,5 +35,6 @@
   },
   "derivation": ".private/research/20261128-color-port/COLOR_PORT_MAP.md (private)",
   "camera_tested": false,
-  "staged": false
+  "staged": false,
+  "superseded_by": "af175076 (same logger writing Z7CLR.DAT); never staged"
 }

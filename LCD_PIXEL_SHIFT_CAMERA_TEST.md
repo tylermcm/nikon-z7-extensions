@@ -16,7 +16,7 @@ AE bracketing, the automatic setup and J-cancel were finished.
 | Candidate | Value |
 | --- | --- |
 | Source | `z7-native-modules/plugins/lcd_pixel_nikon_checkpoint.c` (`--pixel-nikon-menu`) |
-| Module | 58,792 bytes, SHA-256 `510e07383cae2f994bf6481b77aa47b02a6b65ea193d10eed86dcd26592c50bf` |
+| Module | 58,792 bytes, SHA-256 `af175076159130c76ae660a6e82a327e3785694e5bd50baf789867844f717791` |
 | Host | Existing installed host; no firmware update |
 | Settings file | `A:\Z7PXL.DAT` (count, delay, interval, folder options, AE choices) |
 | Log | `A:\Z7PIX.DAT` (decode with `tools/decode_z7_pixel_menu_log.py`) |
@@ -305,6 +305,17 @@ No photo tables were seen. v2 also hooks worker B (0x100D6024, slot
 0xA1D88168), which uploads to the second publish target, and summarises every
 other message (first eight words). Still read-only; the file is a fixed
 66,888 bytes. QEMU: both slots held Nikon's workers and both hooks installed.
+
+**Camera check:** live view on, take three or four photos, wait five seconds,
+turn off and bring the card back.
+
+## In-camera colour, step 1c: logger v2 writes Z7CLR.DAT (`af175076`, prepared)
+
+`510e0738` was never staged: restoring after run 1 tripped the card guard that
+Z7APP.BIN is the only .BIN file, because v1 wrote its log as Z7CLR.BIN. The swap
+itself had completed; the v1 log was kept on the card as Z7CLR-RUN1.DAT
+(identical to the PC copy). This build is the same logger writing Z7CLR.DAT.
+Capture 160, display 277 and QEMU (59, twice, both hooks installed) pass again.
 
 **Camera check:** live view on, take three or four photos, wait five seconds,
 turn off and bring the card back.

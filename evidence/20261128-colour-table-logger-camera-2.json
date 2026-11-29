@@ -6,9 +6,16 @@
   "camera_tested": true,
   "camera_behaviour": "normal; live view and photos",
   "hooks_installed": "both upload workers",
-  "worker_a": {"live_view_uploads": 9, "other_messages": {"0x42170803": 9}},
-  "worker_b": {"capture_uploads": 4},
+  "worker_a": {
+    "live_view_uploads": 9,
+    "other_messages": {
+      "0x42170803": 9
+    }
+  },
+  "worker_b": {
+    "capture_uploads": 4
+  },
   "capture_layout": "matrix selector 0, RGB pointer mask 0x3f: per channel a 66-node table plus the first 63 nodes of a second, 129 nodes at 32-code spacing; same as the Z7II split129 form",
-  "capture_tables": "three shots identity; one shot per-channel non-identity curves (lifted blacks R 571, G 481, B 441) with different CPXS",
+  "capture_tables": "three shots identity; the fourth, with the stock Creative Picture Control Dream, had per-channel curves (lifted blacks R 571, G 481, B 441) and different CPXS",
   "per_channel_tone_in_hardware": true
 }

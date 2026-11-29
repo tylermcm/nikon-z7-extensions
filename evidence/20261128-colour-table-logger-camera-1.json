@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "date": "2026-11-28",
+  "feature": "colour-table-logger-camera-1",
+  "module_sha256": "1e018f0458df49af6ec75d02115ca14167dedb42a4adf1534cc53061a58d3c45",
+  "camera_tested": true,
+  "camera_behaviour": "normal; live view and photos",
+  "hook_installed": true,
+  "messages": {"code_0": 0, "code_1": 46, "other": 46},
+  "live_view_layout": "matrix selector 1, RGB pointer mask 0x2a (one 65-node table per channel), 12 CPXS tables; same as the Z7II alternating65 form",
+  "live_view_rgb_tables": "identity 0..4095",
+  "capture_tables_seen": false
+}

@@ -72,6 +72,9 @@ static void z7_pn_set_mode(uint32_t mode)
 }
 #include "pixel_nikon_quality.h"
 #include "pixel_merge_job.h"
+#ifdef Z7_COLOR_LOG
+#include "color_table_log.h"
+#endif
 #include "pixel_nikon_exposure.h"
 static const char *z7_pn_title(uint32_t view)
 {

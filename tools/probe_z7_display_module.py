@@ -142,7 +142,8 @@ def main():
     fixture = bind_module_fixture(output, packet, host, settings=lcd_release,
         settings_paths=(b'A:\\Z7CFG0.DAT', b'A:\\Z7CFG1.DAT', b'A:\\Z7DSP0.DAT', b'A:\\Z7DSP1.DAT')+
             ((b'A:\\Z7PXL.DAT',) if module['configuration'].get('pixel_nikon_menu') else ())+
-            ((b'A:\\Z7PSM.DAT',) if 'z7_pmg_record_path' in module['symbols'] else ()) if settings_root else None)
+            ((b'A:\\Z7PSM.DAT',) if 'z7_pmg_record_path' in module['symbols'] else ())+
+            ((b'A:\\Z7CLR.BIN',) if 'z7_clr_hook' in module['symbols'] else ()) if settings_root else None)
     bar_fixture = None
     if args.battery_source_fixture:
         if not lcd_release:

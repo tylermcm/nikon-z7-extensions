@@ -43,7 +43,12 @@ class NikonUnit(MenuUnit):
         self.effective_bias={}
         self.external_exposure=None;self.reject_property_value=None;self.j_after=None
         self.capture_latency_ms=0;self.remaining_capture_ms=0
-        self.extra_prefixes=('A:'+chr(92)+'DCIM'+chr(92),'A:'+chr(92)+'PS_','A:'+chr(92)+'Z7PSM.DAT')
+        self.extra_prefixes=('A:'+chr(92)+'DCIM'+chr(92),'A:'+chr(92)+'PS_','A:'+chr(92)+'Z7PSM.DAT','A:'+chr(92)+'Z7CLR.BIN')
+        self.clr_native=[]   # (r0..r3) each time the stock upload worker 0x100D6130 is entered
+        # The upload worker's task object (0xA1D87FD0) lives in RAM the base fixture
+        # does not map; zero means "not the stock entry", so nothing installs by default.
+        try:self.u.mem_read(0xa1d87ffc,4)
+        except Exception:self.u.mem_map(0xa1d80000,0x10000)
         self.heap_next=HEAP;self.heap_live={};self.heap_peak=0
         self.measure=None   # (error, frames[4][7], plans[4][5]) supplied for pass 1
         self.reject_log=False;self.short_log=False;self.centre_noise=False;self.noise_reads=0;self.hold_noise=0;self.hold_reads=0;self.ok_after=None
@@ -87,6 +92,10 @@ class NikonUnit(MenuUnit):
             if flags&8:held=False
         return held
     def hook(self,u,address,size,context):
+        if address==0x100d6130:
+            # Stock upload worker: record the hand-over and return a marker.
+            self.clr_native.append(tuple(u.reg_read(r) for r in (UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3)))
+            self.ret(0x5a5a);return
         if self.measure is not None and self.sym and address==(self.base+self.symbols['z7_pmg_measure'])&~1:
             # Pass 1's correlation search is verified on the PC with the same source;
             # here it is supplied so pass 2 runs on real data in reasonable time.
@@ -206,12 +215,76 @@ def snapshot(f):
     return restore
 
 
+CLR_SLOT,CLR_NATIVE,CLR_PATH='0xa1d87ffc','0x100d6131','A:'+chr(92)+'Z7CLR.BIN'
+CLR_HEADER,CLR_ENTRY=40,2044
+
+
+def clr_fixture(f,base=0xa3f00000):
+    """A message, a 53-word ISP root and its matrix, 6 RGB and 12 CPXS tables in RAM."""
+    try:f.u.mem_write(base,bytes(16))
+    except Exception:f.u.mem_map(base,0x100000)
+    msg,rootp,matrix,rgbv,cpxsv=base,base+0x100,base+0x400,base+0x500,base+0x600
+    rgb=[base+0x1000+0x100*i for i in range(6)];cpxs=[base+0x2000+0x40*i for i in range(12)]
+    words=[0x1000+i for i in range(53)];words[21]=matrix;words[25]=rgbv;words[26]=cpxsv;words[51]=0
+    f.u.mem_write(rootp,struct.pack('<53I',*words))
+    f.u.mem_write(matrix,bytes(range(176)))
+    f.u.mem_write(rgbv,struct.pack('<6I',*rgb));f.u.mem_write(cpxsv,struct.pack('<12I',*cpxs)+bytes(40))
+    for i,t in enumerate(rgb):f.u.mem_write(t,struct.pack('<66H',*[(32*j+i)&0xfff for j in range(66)]))
+    for i,t in enumerate(cpxs):f.u.mem_write(t,struct.pack('<32h',*[i*100-j for j in range(32)]))
+    def message(code,root=rootp):
+        f.u.mem_write(msg,struct.pack('<6I',0,0,0,0,0x42170801+code,root))
+        return msg
+    return message,words,rgb,cpxs
+
+
+def colour_log_checks(f,restore,check,tick,word,symbols):
+    """Read-only colour-table logger: install, hand-over, capture, file."""
+    slot,native=int(CLR_SLOT,16),int(CLR_NATIVE,16)
+    hook=(f.base+symbols['z7_clr_hook'])|1
+    f=restore();f.u.mem_write(slot,struct.pack('<I',0x10123457));tick(f,2)
+    check('colour-log-does-not-install-over-a-foreign-entry',f.read(slot)==0x10123457 and not word(f,'z7_clr_installed'))
+    f=restore();f.u.mem_write(slot,struct.pack('<I',native));tick(f)
+    check('colour-log-installs-only-over-the-stock-upload-worker',f.read(slot)==hook and word(f,'z7_clr_installed')==1)
+    message,words,rgb,cpxs=clr_fixture(f)
+    r=f.call(hook,message(0),0x11,0x22,0x33)
+    check('colour-log-hands-every-argument-to-the-stock-worker-unchanged',
+          r==0x5a5a and f.clr_native==[(message(0),0x11,0x22,0x33)])
+    r=f.call(hook,message(5),1,2,3);r2=f.call(hook,message(1,root=0x40000000),4,5,6)
+    check('colour-log-passes-other-messages-and-bad-roots-without-recording',
+          r==0x5a5a and r2==0x5a5a and len(f.clr_native)==3 and word(f,'z7_clr_events')==1)
+    tick(f)
+    check('colour-log-waits-for-quiet-before-writing',CLR_PATH not in f.sound_files)
+    f.clock_offset+=4000;tick(f)
+    data=f.sound_files.get(CLR_PATH,b'')
+    head=struct.unpack_from('<10I',data) if len(data)>=CLR_HEADER else ()
+    ok=len(data)==CLR_HEADER+CLR_ENTRY and head[:5]==(0x4c43375a,1,CLR_ENTRY,1,1) and head[5:8]==(1,1,1) and head[8]==1
+    if ok:
+        e=data[CLR_HEADER:]
+        seq,ms,code,msg,rootp,flags=struct.unpack_from('<6I',e)
+        got_words=list(struct.unpack_from('<53I',e,24));ptrs=struct.unpack_from('<18I',e,236)
+        m0=308;r0=m0+176;c0=r0+6*132
+        ok=(seq,code,flags)==(0,0,0x0fff3f01) and got_words==words and list(ptrs)==rgb+cpxs and e[m0:m0+176]==bytes(range(176)) and \
+           all(e[r0+132*i:r0+132*i+132]==struct.pack('<66H',*[(32*j+i)&0xfff for j in range(66)]) for i in range(6)) and \
+           all(e[c0+64*i:c0+64*i+64]==struct.pack('<32h',*[i*100-j for j in range(32)]) for i in range(12))
+    if not ok:
+        print('CLR-DEBUG',len(data),head,data[CLR_HEADER:CLR_HEADER+24].hex() if len(data)>CLR_HEADER else '',flush=True)
+        Path(r'.private/tmp/clr-debug.bin').write_bytes(data)
+    check('colour-log-file-holds-root-matrix-and-every-table-byte-for-byte',ok)
+    for i in range(30):f.call(hook,message(i&1),0,0,0)
+    f.clock_offset+=4000;tick(f)
+    data=f.sound_files.get(CLR_PATH,b'')
+    seqs=[struct.unpack_from('<I',data,CLR_HEADER+CLR_ENTRY*k)[0] for k in range(16)] if len(data)==CLR_HEADER+16*CLR_ENTRY else []
+    check('colour-log-keeps-first-four-and-latest-twelve',sorted(seqs)==[0,1,2,3]+list(range(19,31)) and
+          struct.unpack_from('<I',data,16)[0]==31)
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     for n in ('host','module','output','clip'):p.add_argument('--'+n,type=Path,required=True)
     p.add_argument('--merge-nefs',type=Path,nargs=4,required=True,help='Four uncompressed camera NEFs (private)')
     p.add_argument('--merge-tif',type=Path,required=True,help='PC core aligned output for the same NEFs (check_z7_pixel_merge.py)')
     p.add_argument('--merge-result',type=Path,required=True,help='check_z7_pixel_merge.py result.json for the same run (plans, colour)')
+    p.add_argument('--colour-only',action='store_true',help='Development run of the colour-table logger checks only')
     p.add_argument('--warm-only',action='store_true',help='Development run omitting cold preference reloads; report scope records this')
     a=p.parse_args();out=require_private_output(a.output)
     h=json.loads((a.host/'module-host.emulator.json').read_text());raw=(a.host/'module-host.emulator.main.bin').read_bytes()
@@ -270,6 +343,9 @@ def main():
         tick(f)
     def moves(f):return [r['payload'] for r in f.requests if r['opcode']==0xf1f1]
     f=load();restore=snapshot(f)
+    if a.colour_only:
+        colour_log_checks(f,restore,check,tick,word,symbols)
+        print(json.dumps(dict(passed=True,checks=len(checks),scope='colour logger only')));return
     f.call(0x1049d133)
     check('original-NEF-row-writes-quality-501-to-one',f.properties[0x501]==1 and f.quality_writes==[1])
     check('original-quality-converter-identifies-NEF-only',f.call(0x104a6443,0,1,0)==13)
@@ -545,6 +621,8 @@ def main():
     check('physical-J-key-callback-latches-cancellation',word(f,'z7_pm_cancel')==1 and word(f,'z7_pn_j_cancels')==1)
     f=restore();f.u.mem_write(SW0+4,struct.pack('<I',1));choose(f,0,1);trigger(f);f.u.mem_write(SW0+4,bytes(4));tick(f,5)
     check('SW0-previous-word-is-not-OK-and-never-cancels',len(f.fires)==4 and not word(f,'z7_pn_ok_cancels'))
+    if 'z7_clr_hook' in symbols:
+        colour_log_checks(f,restore,check,tick,word,symbols)
     if a.warm_only:
         out.write_text(json.dumps(dict(passed=True,count=len(checks),checks=checks,module_sha256=m['module_sha256'],cold_preferences_tested=False,camera_access=False),indent=2)+'\n')
         print(json.dumps(dict(passed=True,checks=len(checks),cold_preferences_tested=False)));return

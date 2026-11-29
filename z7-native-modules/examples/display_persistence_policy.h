@@ -163,6 +163,9 @@ static void persistence_worker(void)
         z7_pn_quality_worker();
         z7_pn_cleanup_log();
         z7_pmg_worker();
+#ifdef Z7_COLOR_LOG
+        z7_clr_worker();
+#endif
 #endif
         __atomic_store_n(&z7_pm_lock,0u,__ATOMIC_RELEASE);
     }

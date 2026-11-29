@@ -1843,6 +1843,15 @@ def main():
             result['histogram_sample_fixture'] = dict(sample_sha256=sample_fixture.sha256,
                 events=sample_fixture.events, scope='Exact owned module buffer/caller only; getter return and bins supplied; no event completion')
         result.update(session=camera.stamp, filesystem_events=fixture.events)
+        if 'z7_clr_hook' in module['symbols'] and 'module_base' in result:
+            # Read-only colour-table logger: did the guest's upload task reach it?
+            base = int(result['module_base'], 16)
+            if camera.running: camera.pause()
+            result['colour_log'] = {n: int.from_bytes(camera.remote.memory(base + module['symbols'][n], 4), 'little')
+                                    for n in ('z7_clr_installed', 'z7_clr_events', 'z7_clr_saves', 'z7_clr_save_errors')}
+            result['colour_log']['slot'] = '%#x' % int.from_bytes(camera.remote.memory(0xa1d87ffc, 4), 'little')
+            result['colour_log']['hook'] = '%#x' % ((base + module['symbols']['z7_clr_hook']) | 1)
+            save()
         camera.close_guest()
         save()
     print(json.dumps(dict(passed=True, checks=len(result['checks']), frames=len(result['steps']))))

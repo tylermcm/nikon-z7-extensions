@@ -128,6 +128,11 @@ class ModuleFileRemote(Remote):
             raise RuntimeError('Unexpected diagnostic ARM register packet')
         pc = struct.unpack_from('<I', registers, 60)[0]
         if pc != DISPATCH:
+            # Any non-filesystem stop satisfies an outstanding pause request.
+            # Leaving the flag set made a later filesystem stop (while waiting
+            # for an unrelated breakpoint) return as a pause, at the request's
+            # return address 0x1027BFCA: intermittent "Unexpected stop".
+            self.fixture_stop_requested = False
             return packet
         self.dispatch_stops += 1
         if self.dispatch_stops > 4096:
@@ -158,6 +163,7 @@ class ModuleFileRemote(Remote):
                     raise RuntimeError('Cannot retire diagnostic filesystem breakpoint')
                 self.fixture_enabled = False
         if self.fixture_stop_requested:
+            self.fixture_stop_requested = False
             return packet
         self.send('c')
         return None

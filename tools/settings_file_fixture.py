@@ -107,9 +107,9 @@ class SettingsFileFixture:
         # Pixel preferences (64/16) and the in-camera merge record (44/40) are owned
         # files too: serving them avoids stepping Nikon's dispatcher on two cores.
         expected={b'A:\\Z7PXL.DAT':(64,16),b'A:\\Z7PSM.DAT':(44,40)}.get(self.paths[slot],(81,80))[0 if operation==8 else 1]
-        # The colour-table log is write-only: a 40-byte header and 0-16 entries of 2044 bytes.
+        # The colour-table log (v2) is write-only and a fixed 66,888 bytes.
         if self.paths[slot] == b'A:\\Z7CLR.BIN':
-            expected = capacity if operation == 9 and capacity >= 40 and (capacity - 40) % 2044 == 0 and capacity <= 40 + 16 * 2044 else -1
+            expected = 66888 if operation == 9 else -1
         if buffer % 64 or not self.ram(buffer, capacity) or actual % 4 or not self.ram(actual, 4) or capacity != expected:
             raise AssertionError('Unexpected journal buffer, length or count pointer')
         if operation == 8:

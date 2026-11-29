@@ -45,8 +45,8 @@ class NikonUnit(MenuUnit):
         self.capture_latency_ms=0;self.remaining_capture_ms=0
         self.extra_prefixes=('A:'+chr(92)+'DCIM'+chr(92),'A:'+chr(92)+'PS_','A:'+chr(92)+'Z7PSM.DAT','A:'+chr(92)+'Z7CLR.BIN')
         self.clr_native=[]   # (r0..r3) each time the stock upload worker 0x100D6130 is entered
-        # The upload worker's task object (0xA1D87FD0) lives in RAM the base fixture
-        # does not map; zero means "not the stock entry", so nothing installs by default.
+        # The upload workers' task objects (0xA1D87FD0, 0xA1D8813C) live in RAM the base
+        # fixture does not map; zero means "not the stock entry", so nothing installs by default.
         try:self.u.mem_read(0xa1d87ffc,4)
         except Exception:self.u.mem_map(0xa1d80000,0x10000)
         self.heap_next=HEAP;self.heap_live={};self.heap_peak=0
@@ -92,9 +92,9 @@ class NikonUnit(MenuUnit):
             if flags&8:held=False
         return held
     def hook(self,u,address,size,context):
-        if address==0x100d6130:
-            # Stock upload worker: record the hand-over and return a marker.
-            self.clr_native.append(tuple(u.reg_read(r) for r in (UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3)))
+        if address in (0x100d6130,0x100d6024):
+            # Stock upload workers: record the hand-over and return a marker.
+            self.clr_native.append((address,)+tuple(u.reg_read(r) for r in (UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3)))
             self.ret(0x5a5a);return
         if self.measure is not None and self.sym and address==(self.base+self.symbols['z7_pmg_measure'])&~1:
             # Pass 1's correlation search is verified on the PC with the same source;
@@ -215,8 +215,10 @@ def snapshot(f):
     return restore
 
 
-CLR_SLOT,CLR_NATIVE,CLR_PATH='0xa1d87ffc','0x100d6131','A:'+chr(92)+'Z7CLR.BIN'
-CLR_HEADER,CLR_ENTRY=40,2044
+CLR_PATH='A:'+chr(92)+'Z7CLR.BIN'
+CLR_SLOTS,CLR_NATIVES=(0xa1d87ffc,0xa1d88168),(0x100d6131,0x100d6025)
+CLR_HEADER,CLR_ENTRY,CLR_OTHER=1480,2044,44
+CLR_FILE=CLR_HEADER+32*CLR_ENTRY
 
 
 def clr_fixture(f,base=0xa3f00000):
@@ -232,50 +234,58 @@ def clr_fixture(f,base=0xa3f00000):
     for i,t in enumerate(rgb):f.u.mem_write(t,struct.pack('<66H',*[(32*j+i)&0xfff for j in range(66)]))
     for i,t in enumerate(cpxs):f.u.mem_write(t,struct.pack('<32h',*[i*100-j for j in range(32)]))
     def message(code,root=rootp):
-        f.u.mem_write(msg,struct.pack('<6I',0,0,0,0,0x42170801+code,root))
+        f.u.mem_write(msg,struct.pack('<8I',0x11,0x22,0x33,0x44,0x42170801+code,root,0x77,0x88))
         return msg
     return message,words,rgb,cpxs
 
 
+def clr_entry_ok(e,words,rgb,cpxs,seq,code):
+    s,ms,c,msg,rootp,flags=struct.unpack_from('<6I',e)
+    m0=308;r0=m0+176;c0=r0+6*132
+    return ((s,c,flags)==(seq,code,0x0fff3f01) and list(struct.unpack_from('<53I',e,24))==words and
+            list(struct.unpack_from('<18I',e,236))==rgb+cpxs and e[m0:m0+176]==bytes(range(176)) and
+            all(e[r0+132*i:r0+132*i+132]==struct.pack('<66H',*[(32*j+i)&0xfff for j in range(66)]) for i in range(6)) and
+            all(e[c0+64*i:c0+64*i+64]==struct.pack('<32h',*[i*100-j for j in range(32)]) for i in range(12)))
+
+
 def colour_log_checks(f,restore,check,tick,word,symbols):
-    """Read-only colour-table logger: install, hand-over, capture, file."""
-    slot,native=int(CLR_SLOT,16),int(CLR_NATIVE,16)
-    hook=(f.base+symbols['z7_clr_hook'])|1
-    f=restore();f.u.mem_write(slot,struct.pack('<I',0x10123457));tick(f,2)
-    check('colour-log-does-not-install-over-a-foreign-entry',f.read(slot)==0x10123457 and not word(f,'z7_clr_installed'))
-    f=restore();f.u.mem_write(slot,struct.pack('<I',native));tick(f)
-    check('colour-log-installs-only-over-the-stock-upload-worker',f.read(slot)==hook and word(f,'z7_clr_installed')==1)
+    """Read-only colour-table logger v2: both upload workers, other messages, file."""
+    hooks=[(f.base+symbols[n])|1 for n in ('z7_clr_hook_a','z7_clr_hook_b')]
+    f=restore();f.u.mem_write(CLR_SLOTS[0],struct.pack('<I',0x10123457));f.u.mem_write(CLR_SLOTS[1],struct.pack('<I',CLR_NATIVES[1]));tick(f,2)
+    check('colour-log-installs-each-worker-only-over-its-stock-entry',f.read(CLR_SLOTS[0])==0x10123457 and f.read(CLR_SLOTS[1])==hooks[1] and
+          word(f,'z7_clr_installed')==2)
+    f=restore()
+    for slot,native in zip(CLR_SLOTS,CLR_NATIVES):f.u.mem_write(slot,struct.pack('<I',native))
+    tick(f)
+    check('colour-log-installs-both-upload-workers',[f.read(s) for s in CLR_SLOTS]==hooks and word(f,'z7_clr_installed')==3)
     message,words,rgb,cpxs=clr_fixture(f)
-    r=f.call(hook,message(0),0x11,0x22,0x33)
-    check('colour-log-hands-every-argument-to-the-stock-worker-unchanged',
-          r==0x5a5a and f.clr_native==[(message(0),0x11,0x22,0x33)])
-    r=f.call(hook,message(5),1,2,3);r2=f.call(hook,message(1,root=0x40000000),4,5,6)
-    check('colour-log-passes-other-messages-and-bad-roots-without-recording',
-          r==0x5a5a and r2==0x5a5a and len(f.clr_native)==3 and word(f,'z7_clr_events')==1)
+    ra=f.call(hooks[0],message(1),0x11,0x22,0x33);rb=f.call(hooks[1],message(0),0x44,0x55,0x66)
+    check('colour-log-hands-every-argument-to-each-stock-worker-unchanged',
+          ra==0x5a5a and rb==0x5a5a and f.clr_native==[(0x100d6130,message(1),0x11,0x22,0x33),(0x100d6024,message(0),0x44,0x55,0x66)])
+    r=f.call(hooks[1],message(14),1,2,3);r2=f.call(hooks[0],message(1,root=0x40000000),4,5,6)
+    check('colour-log-summarises-other-messages-and-bad-roots-and-passes-them-on',
+          r==0x5a5a and r2==0x5a5a and len(f.clr_native)==4 and word(f,'z7_clr_others')==2)
     tick(f)
     check('colour-log-waits-for-quiet-before-writing',CLR_PATH not in f.sound_files)
     f.clock_offset+=4000;tick(f)
     data=f.sound_files.get(CLR_PATH,b'')
-    head=struct.unpack_from('<10I',data) if len(data)>=CLR_HEADER else ()
-    ok=len(data)==CLR_HEADER+CLR_ENTRY and head[:5]==(0x4c43375a,1,CLR_ENTRY,1,1) and head[5:8]==(1,1,1) and head[8]==1
+    head=struct.unpack_from('<18I',data) if len(data)>=CLR_HEADER else ()
+    ok=len(data)==CLR_FILE and head[:4]==(0x4c43375a,2,CLR_ENTRY,CLR_OTHER) and head[4:8]==(1,1,1,1) and \
+       head[8:14]==(0,2,0,1,0,1) and head[14:16]==(3,2)
     if ok:
-        e=data[CLR_HEADER:]
-        seq,ms,code,msg,rootp,flags=struct.unpack_from('<6I',e)
-        got_words=list(struct.unpack_from('<53I',e,24));ptrs=struct.unpack_from('<18I',e,236)
-        m0=308;r0=m0+176;c0=r0+6*132
-        ok=(seq,code,flags)==(0,0,0x0fff3f01) and got_words==words and list(ptrs)==rgb+cpxs and e[m0:m0+176]==bytes(range(176)) and \
-           all(e[r0+132*i:r0+132*i+132]==struct.pack('<66H',*[(32*j+i)&0xfff for j in range(66)]) for i in range(6)) and \
-           all(e[c0+64*i:c0+64*i+64]==struct.pack('<32h',*[i*100-j for j in range(32)]) for i in range(12))
+        o0=struct.unpack_from('<11I',data,72);o1=struct.unpack_from('<11I',data,72+CLR_OTHER)
+        ok=o0[0]==(1<<31) and o0[3:11]==(0x11,0x22,0x33,0x44,0x42170801+14,0xa3f00100,0x77,0x88) and o1[0]==1
+        ok=ok and clr_entry_ok(data[CLR_HEADER:CLR_HEADER+CLR_ENTRY],words,rgb,cpxs,0,1) and \
+           clr_entry_ok(data[CLR_HEADER+16*CLR_ENTRY:CLR_HEADER+17*CLR_ENTRY],words,rgb,cpxs,0,0)
     if not ok:
-        print('CLR-DEBUG',len(data),head,data[CLR_HEADER:CLR_HEADER+24].hex() if len(data)>CLR_HEADER else '',flush=True)
-        Path(r'.private/tmp/clr-debug.bin').write_bytes(data)
-    check('colour-log-file-holds-root-matrix-and-every-table-byte-for-byte',ok)
-    for i in range(30):f.call(hook,message(i&1),0,0,0)
+        print('CLR-DEBUG',len(data),head,flush=True)
+    check('colour-log-file-holds-both-workers-tables-and-other-messages-byte-for-byte',ok)
+    for i in range(30):f.call(hooks[0],message(i&1),0,0,0)
     f.clock_offset+=4000;tick(f)
     data=f.sound_files.get(CLR_PATH,b'')
-    seqs=[struct.unpack_from('<I',data,CLR_HEADER+CLR_ENTRY*k)[0] for k in range(16)] if len(data)==CLR_HEADER+16*CLR_ENTRY else []
-    check('colour-log-keeps-first-four-and-latest-twelve',sorted(seqs)==[0,1,2,3]+list(range(19,31)) and
-          struct.unpack_from('<I',data,16)[0]==31)
+    seqs=[struct.unpack_from('<I',data,CLR_HEADER+CLR_ENTRY*k)[0] for k in range(16)] if len(data)==CLR_FILE else []
+    check('colour-log-keeps-first-four-and-latest-twelve-per-worker',sorted(seqs)==[0,1,2,3]+list(range(19,31)) and
+          struct.unpack_from('<I',data,24)[0]==31)
 
 
 def main():
@@ -621,7 +631,7 @@ def main():
     check('physical-J-key-callback-latches-cancellation',word(f,'z7_pm_cancel')==1 and word(f,'z7_pn_j_cancels')==1)
     f=restore();f.u.mem_write(SW0+4,struct.pack('<I',1));choose(f,0,1);trigger(f);f.u.mem_write(SW0+4,bytes(4));tick(f,5)
     check('SW0-previous-word-is-not-OK-and-never-cancels',len(f.fires)==4 and not word(f,'z7_pn_ok_cancels'))
-    if 'z7_clr_hook' in symbols:
+    if 'z7_clr_hook_a' in symbols:
         colour_log_checks(f,restore,check,tick,word,symbols)
     if a.warm_only:
         out.write_text(json.dumps(dict(passed=True,count=len(checks),checks=checks,module_sha256=m['module_sha256'],cold_preferences_tested=False,camera_access=False),indent=2)+'\n')

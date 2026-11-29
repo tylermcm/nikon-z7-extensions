@@ -1,24 +1,33 @@
 /* SPDX-License-Identifier: MIT. Read-only colour-table logger, original Z7 C 3.80.
- * Concept (ISP root / RGB / CPXS tables at the upload worker) follows JKWTCN's
+ * Concept (ISP root / RGB / CPXS tables at the upload workers) follows JKWTCN's
  * MIT z7ii-extensions; every Z7 address here was derived from the Z7 firmware:
- * the stock upload worker 0x100D6130 is the message entry of the task object
- * 0xA1D87FD0 (installer 0x100D6234), whose entry slot is object+0x2C
- * (0x101F242A). Messages 0x42170801/02 carry an ISP root at +0x14, which the
- * worker hands unchanged to the uploader 0x100D59C6.
+ * two upload workers, A 0x100D6130 (task object 0xA1D87FD0, installer
+ * 0x100D6234) and B 0x100D6024 (object 0xA1D8813C, installer 0x100D6244), are
+ * message entries whose slot is object+0x2C (0x101F242A). Messages
+ * 0x42170801/02 carry an ISP root at +0x14; A uploads it to target
+ * [0xA180B694+4] and/or [+8], B to [+8]. Other codes go on to 0x100D56EC.
  *
- * The hook only reads: it copies the root and the tables it points at, then
- * calls the stock worker with the same arguments. Files are written from the
- * module's own worker task, never from the upload task: after three quiet
- * seconds, at most every ten seconds, and at most forty times per power-on.
+ * The hooks only read: they copy the root and the tables it points at (or,
+ * for other codes, the first eight message words), then jump to the stock
+ * worker with every register restored. Files are written from the module's
+ * own worker task, never from an upload task: after three quiet seconds, at
+ * most every ten seconds, and at most forty times per power-on.
+ *
+ * Version 2 file (A:\Z7CLR.BIN), fixed size: struct clr_log as laid out
+ * below. entries[w] says how many of worker w's 16 slots are valid (first
+ * four, then a ring of the latest twelve).
  */
 #ifndef Z7_COLOR_TABLE_LOG_H
 #define Z7_COLOR_TABLE_LOG_H
 #define CLR_W(a) (*(volatile uint32_t *)(uintptr_t)(a))
-#define CLR_SLOT 0xa1d87ffcu
-#define CLR_NATIVE 0x100d6131u
+#define CLR_SLOT_A 0xa1d87ffcu
+#define CLR_NATIVE_A 0x100d6131u
+#define CLR_SLOT_B 0xa1d88168u
+#define CLR_NATIVE_B 0x100d6025u
 #define CLR_CODE 0x42170801u
 enum { CLR_FIRST=4u, CLR_RING=12u, CLR_ENTRIES=CLR_FIRST+CLR_RING, CLR_ROOT=53u, CLR_MATRIX=176u,
-       CLR_RGB=6u, CLR_RGB_BYTES=132u, CLR_CPXS=12u, CLR_CPXS_BYTES=64u, CLR_QUIET_MS=3000u, CLR_BUSY_MS=10000u, CLR_MAX_SAVES=40u };
+       CLR_RGB=6u, CLR_RGB_BYTES=132u, CLR_CPXS=12u, CLR_CPXS_BYTES=64u, CLR_OTHER=32u, CLR_OTHER_WORDS=8u,
+       CLR_QUIET_MS=3000u, CLR_BUSY_MS=10000u, CLR_MAX_SAVES=40u };
 struct clr_entry {
     uint32_t seq,ms,code,msg,root,flags;      /* flags: bit0 matrix, bits 8-13 RGB, bits 16-27 CPXS copied */
     uint32_t words[CLR_ROOT];
@@ -27,12 +36,15 @@ struct clr_entry {
     uint8_t rgb[CLR_RGB][CLR_RGB_BYTES];
     uint8_t cpxs[CLR_CPXS][CLR_CPXS_BYTES];
 };
-struct clr_log {
-    uint32_t magic,version,entry_bytes,entries,events,by_code[3],installed,last_seq;
-    struct clr_entry entry[CLR_ENTRIES];
+struct clr_other { uint32_t worker_seq,ms,msg,words[CLR_OTHER_WORDS]; };   /* worker in bit 31 */
+struct clr_header {
+    uint32_t magic,version,entry_bytes,other_bytes,entries[2],events[2],by_code[2][3],installed,others,saves,pad;
+    struct clr_other other[CLR_OTHER];
 };
+struct clr_log { struct clr_header h; struct clr_entry entry[2][CLR_ENTRIES]; };
 static _Alignas(64) struct clr_log z7_clr_log;
-volatile uint32_t z7_clr_events,z7_clr_installed,z7_clr_last_ms,z7_clr_written,z7_clr_saves,z7_clr_save_errors,z7_clr_save_ms;
+volatile uint32_t z7_clr_events[2],z7_clr_others,z7_clr_installed,z7_clr_last_ms,z7_clr_written,
+    z7_clr_saves,z7_clr_save_errors,z7_clr_save_ms;
 static const char z7_clr_path[]="A:\\Z7CLR.BIN";
 
 static uint32_t clr_ram(uint32_t p,uint32_t bytes)
@@ -63,40 +75,60 @@ __attribute__((noinline)) static void clr_capture(struct clr_entry *e,uint32_t s
         if (clr_ram(p,CLR_CPXS_BYTES)) { clr_copy(e->cpxs[i],p,CLR_CPXS_BYTES);e->flags|=1u<<(16u+i); }
     }
 }
-/* Runs on the upload task for every message. Read-only: it copies what the
- * root points at. Kept out of the hand-over path below. */
-__attribute__((used,noinline)) void z7_clr_record(uint32_t msg)
+/* Runs on an upload task for every message. Read-only. Worker 0 = A, 1 = B. */
+__attribute__((used,noinline)) void z7_clr_record(uint32_t msg,uint32_t worker)
 {
-    if (!clr_ram(msg,0x18u)) return;
-    uint32_t code=CLR_W(msg+0x10u)-CLR_CODE;
-    z7_clr_log.by_code[code<2u ? code : 2u]++;
-    uint32_t root=CLR_W(msg+0x14u);
+    if (worker>1u || !clr_ram(msg,4u*CLR_OTHER_WORDS)) return;
+    uint32_t code=CLR_W(msg+0x10u)-CLR_CODE,root=CLR_W(msg+0x14u);
+    z7_clr_log.h.by_code[worker][code<2u ? code : 2u]++;
     if (code<2u && clr_ram(root,4u*CLR_ROOT)) {
-        uint32_t seq=z7_clr_events++;
-        clr_capture(&z7_clr_log.entry[seq<CLR_FIRST ? seq : CLR_FIRST+(seq-CLR_FIRST)%CLR_RING],seq,code,msg,root);
-        z7_clr_last_ms=z7_pn_now();
+        uint32_t seq=z7_clr_events[worker]++;
+        clr_capture(&z7_clr_log.entry[worker][seq<CLR_FIRST ? seq : CLR_FIRST+(seq-CLR_FIRST)%CLR_RING],seq,code,msg,root);
+    } else {
+        uint32_t n=z7_clr_others++;
+        struct clr_other *o=&z7_clr_log.h.other[n%CLR_OTHER];
+        o->worker_seq=(worker<<31)|(n&0x7fffffffu);o->ms=z7_pn_now();o->msg=msg;
+        for (uint32_t i=0;i<CLR_OTHER_WORDS;++i) o->words[i]=CLR_W(msg+4u*i);
     }
+    z7_clr_last_ms=z7_pn_now();
 }
-/* Entry installed in the task slot. It records, restores every argument
- * register and jumps to the stock worker, so the stock code runs with the
- * same registers and no extra stack (the upload task's stack size is unknown). */
-__attribute__((naked,used)) void z7_clr_hook(void)
+/* Entries installed in the task slots. Each records, restores every argument
+ * register and jumps to its stock worker, so the stock code runs with the same
+ * registers and no extra stack (the upload tasks' stack sizes are unknown). */
+__attribute__((naked,used)) void z7_clr_hook_a(void)
 {
     __asm__ volatile(
         "push {r0, r1, r2, r3, r12, lr}\n"
+        "movs r1, #0\n"
         "bl z7_clr_record\n"
         "pop {r0, r1, r2, r3, r12, lr}\n"
         "ldr r12, =0x100d6131\n"
         "bx r12\n"
         ".ltorg\n");
 }
+__attribute__((naked,used)) void z7_clr_hook_b(void)
+{
+    __asm__ volatile(
+        "push {r0, r1, r2, r3, r12, lr}\n"
+        "movs r1, #1\n"
+        "bl z7_clr_record\n"
+        "pop {r0, r1, r2, r3, r12, lr}\n"
+        "ldr r12, =0x100d6025\n"
+        "bx r12\n"
+        ".ltorg\n");
+}
+static uint32_t clr_total(void) { return z7_clr_events[0]+z7_clr_events[1]+z7_clr_others; }
 __attribute__((noinline)) static void z7_clr_save(void)
 {
-    uint32_t n=z7_clr_events;
     struct clr_log *l=&z7_clr_log;
-    l->magic=0x4c43375au;l->version=1;l->entry_bytes=sizeof(struct clr_entry);
-    l->entries=n<CLR_ENTRIES ? n : CLR_ENTRIES;l->events=n;l->installed=z7_clr_installed;l->last_seq=n ? n-1u : 0;
-    uint32_t bytes=(uint32_t)(sizeof(*l)-sizeof(l->entry)+l->entries*sizeof(struct clr_entry));
+    uint32_t total=clr_total();
+    l->h.magic=0x4c43375au;l->h.version=2;l->h.entry_bytes=sizeof(struct clr_entry);l->h.other_bytes=sizeof(struct clr_other);
+    for (uint32_t w=0;w<2u;++w) {
+        uint32_t n=z7_clr_events[w];
+        l->h.events[w]=n;l->h.entries[w]=n<CLR_ENTRIES ? n : CLR_ENTRIES;
+    }
+    l->h.installed=z7_clr_installed;l->h.others=z7_clr_others;l->h.saves=z7_clr_saves;
+    uint32_t bytes=(uint32_t)sizeof(*l);
     VM_F(0x101e9f39u,void,const void *,uint32_t)(l,bytes);
     uint32_t fd=VM_F(0x1027c0dbu,uint32_t,const char *,uint32_t)(z7_clr_path,0),actual=0,r=fd;
     if ((int32_t)fd>=0) {
@@ -104,22 +136,23 @@ __attribute__((noinline)) static void z7_clr_save(void)
         uint32_t closed=VM_F(0x1027bfcdu,uint32_t,uint32_t)(fd);
         if (!r && (closed || actual!=bytes)) r=1;
     }
-    if (r) ++z7_clr_save_errors; else { ++z7_clr_saves;z7_clr_written=n; }
+    if (r) ++z7_clr_save_errors; else { ++z7_clr_saves;z7_clr_written=total; }
 }
-/* Module worker task: install once (only over the stock entry), then save the
- * log after uploads have been quiet for three seconds. */
+/* Module worker task: install each hook once, only over its stock entry,
+ * then save after uploads have been quiet for three seconds. */
 __attribute__((noinline)) static void z7_clr_worker(void)
 {
-    if (!z7_clr_installed) {
-        if (CLR_W(CLR_SLOT)!=CLR_NATIVE) return;
-        z7_clr_installed=1;
+    if (!(z7_clr_installed&1u) && CLR_W(CLR_SLOT_A)==CLR_NATIVE_A) {
+        z7_clr_installed|=1u;
         __asm__ volatile("dmb sy" ::: "memory");
-        CLR_W(CLR_SLOT)=(uint32_t)(uintptr_t)z7_clr_hook|1u;
-        return;
+        CLR_W(CLR_SLOT_A)=(uint32_t)(uintptr_t)z7_clr_hook_a|1u;
     }
-    /* At most one save per ten seconds while uploads keep coming, and at most
-     * CLR_MAX_SAVES in all, so a busy pipeline cannot keep the card writing. */
-    uint32_t n=z7_clr_events,now=z7_pn_now();
+    if (!(z7_clr_installed&2u) && CLR_W(CLR_SLOT_B)==CLR_NATIVE_B) {
+        z7_clr_installed|=2u;
+        __asm__ volatile("dmb sy" ::: "memory");
+        CLR_W(CLR_SLOT_B)=(uint32_t)(uintptr_t)z7_clr_hook_b|1u;
+    }
+    uint32_t n=clr_total(),now=z7_pn_now();
     if (n==z7_clr_written || z7_clr_saves+z7_clr_save_errors>=CLR_MAX_SAVES) return;
     if (now-z7_clr_last_ms>=CLR_QUIET_MS || now-z7_clr_save_ms>=CLR_BUSY_MS) { z7_clr_save_ms=now;z7_clr_save(); }
 }

@@ -143,7 +143,7 @@ def main():
         settings_paths=(b'A:\\Z7CFG0.DAT', b'A:\\Z7CFG1.DAT', b'A:\\Z7DSP0.DAT', b'A:\\Z7DSP1.DAT')+
             ((b'A:\\Z7PXL.DAT',) if module['configuration'].get('pixel_nikon_menu') else ())+
             ((b'A:\\Z7PSM.DAT',) if 'z7_pmg_record_path' in module['symbols'] else ())+
-            ((b'A:\\Z7CLR.BIN',) if 'z7_clr_hook' in module['symbols'] else ()) if settings_root else None)
+            ((b'A:\\Z7CLR.BIN',) if 'z7_clr_hook_a' in module['symbols'] else ()) if settings_root else None)
     bar_fixture = None
     if args.battery_source_fixture:
         if not lcd_release:
@@ -1843,14 +1843,16 @@ def main():
             result['histogram_sample_fixture'] = dict(sample_sha256=sample_fixture.sha256,
                 events=sample_fixture.events, scope='Exact owned module buffer/caller only; getter return and bins supplied; no event completion')
         result.update(session=camera.stamp, filesystem_events=fixture.events)
-        if 'z7_clr_hook' in module['symbols'] and 'module_base' in result:
-            # Read-only colour-table logger: did the guest's upload task reach it?
+        if 'z7_clr_hook_a' in module['symbols'] and 'module_base' in result:
+            # Read-only colour-table logger: did the guest's upload tasks reach it?
             base = int(result['module_base'], 16)
             if camera.running: camera.pause()
-            result['colour_log'] = {n: int.from_bytes(camera.remote.memory(base + module['symbols'][n], 4), 'little')
-                                    for n in ('z7_clr_installed', 'z7_clr_events', 'z7_clr_saves', 'z7_clr_save_errors')}
-            result['colour_log']['slot'] = '%#x' % int.from_bytes(camera.remote.memory(0xa1d87ffc, 4), 'little')
-            result['colour_log']['hook'] = '%#x' % ((base + module['symbols']['z7_clr_hook']) | 1)
+            read = lambda a, n=4: int.from_bytes(camera.remote.memory(a, n), 'little')
+            result['colour_log'] = {n: read(base + module['symbols'][n])
+                                    for n in ('z7_clr_installed', 'z7_clr_others', 'z7_clr_saves', 'z7_clr_save_errors')}
+            result['colour_log']['events'] = [read(base + module['symbols']['z7_clr_events'] + 4 * w) for w in (0, 1)]
+            result['colour_log']['slots'] = ['%#x' % read(a) for a in (0xa1d87ffc, 0xa1d88168)]
+            result['colour_log']['hooks'] = ['%#x' % ((base + module['symbols'][n]) | 1) for n in ('z7_clr_hook_a', 'z7_clr_hook_b')]
             save()
         camera.close_guest()
         save()

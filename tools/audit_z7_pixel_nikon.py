@@ -367,7 +367,7 @@ def tint_checks(f,restore,check,tick,word,symbols):
         got=[list(struct.unpack('<66H',bytes(f.u.mem_read(p_,132)))) for p_ in ptrs]
         ok=all(copy[i]==words[i] for i in range(53) if i!=25) and got==tint_expected(tables)
     after=[bytes(f.u.mem_read(t,132)) for t in rgb]+[bytes(f.u.mem_read(rootp,212))]
-    if not ok:
+    if not ok and 'z7_style_curve' not in symbols:
         print('TINT-DEBUG',[tuple(hex(x) for x in c) for c in f.tint_calls],'applied',word(f,'z7_tint_applied'),'passed',word(f,'z7_tint_passed'),'root',hex(rootp),flush=True)
         if ups and ups[0][2]!=rootp:
             copy=list(struct.unpack('<53I',bytes(f.u.mem_read(ups[0][2],212))))
@@ -375,6 +375,8 @@ def tint_checks(f,restore,check,tick,word,symbols):
             ptrs=struct.unpack('<6I',bytes(f.u.mem_read(copy[25],24)))
             got=[list(struct.unpack('<66H',bytes(f.u.mem_read(p_,132)))) for p_ in ptrs];exp=tint_expected(tables)
             print('TINT-DEBUG tables',[(i,[j for j in range(66) if got[i][j]!=exp[i][j]][:5],got[i][:4],exp[i][:4]) for i in range(6)],flush=True)
+    if 'z7_style_curve' in symbols:
+        style_checks(f,check,word,symbols,hook_b);f.tint_stubs=None;return
     check('tint-photo-upload-gets-a-warm-copy-and-every-other-root-word-unchanged',ok)
     check('tint-never-writes-Nikon-tables-or-root',before==after)
     check('tint-logger-still-records-Nikon-root-for-the-photo',word(f,'z7_clr_events')==0 and f.read(f.base+symbols['z7_clr_events']+4)==1)
@@ -388,6 +390,58 @@ def tint_checks(f,restore,check,tick,word,symbols):
     ups=[c for c in f.tint_calls if c[0]==0x100d59c6]
     check('tint-stops-after-90-seconds-and-Nikon-root-goes-through',len(ups)==1 and ups[0][2]==rootp and word(f,'z7_tint_applied')==2)
     f.tint_stubs=None
+
+
+STYLE_FIXTURES=Path(__file__).resolve().parents[1]/'.private/research/20261128-color-port/style-fixtures'
+
+
+def style_root(f,native,base=0xa3d00000):
+    """A photo root over real Z7 tables (camera run 2): 6 RGB, 12 CPXS, 22 CPXS pointers."""
+    try:f.u.mem_write(base,bytes(16))
+    except Exception:f.u.mem_map(base,0x100000)
+    msg,rootp,matrix,rgbv,cpxsv=base,base+0x100,base+0x400,base+0x500,base+0x600
+    rgb=[base+0x1000+0x100*i for i in range(6)];cpxs=[base+0x2000+0x40*i for i in range(12)]
+    for i,t in enumerate(rgb):f.u.mem_write(t,native[132*i:132*i+132])
+    for i,t in enumerate(cpxs):f.u.mem_write(t,native[792+64*i:792+64*i+64])
+    tail=[0x1000*i for i in range(12,22)]
+    words=[0x3000+i for i in range(53)];words[21]=matrix;words[25]=rgbv;words[26]=cpxsv
+    mat=bytearray(176);mat[0x3a]=0
+    f.u.mem_write(rootp,struct.pack('<53I',*words));f.u.mem_write(matrix,bytes(mat))
+    f.u.mem_write(rgbv,struct.pack('<6I',*rgb));f.u.mem_write(cpxsv,struct.pack('<22I',*cpxs,*tail))
+    f.u.mem_write(msg,struct.pack('<6I',0,0,0,REPLY|1,0x42170801,rootp))
+    return msg,rootp,words,rgb,cpxs,tail
+
+
+def style_checks(f,check,word,symbols,hook_b):
+    """Style build: the camera code must equal z72_style_prepare on the PC, byte for byte."""
+    for name in ('standard','dream'):
+        native=(STYLE_FIXTURES/f'native-{name}.bin').read_bytes();expected=(STYLE_FIXTURES/f'expected-{name}.bin').read_bytes()
+        assert len(native)==1560 and len(expected)==1564 and struct.unpack_from('<i',expected,1560)[0]==1
+        f.tint_calls=[];msg,rootp,words,rgb,cpxs,tail=style_root(f,native)
+        before=bytes(f.u.mem_read(0xa3d00100,0x2400))
+        f.call(hook_b,msg,0,0,0)
+        ups=[c for c in f.tint_calls if c[0]==0x100d59c6]
+        ok=len(ups)==1 and ups[0][2]!=rootp
+        if ok:
+            copy=list(struct.unpack('<53I',bytes(f.u.mem_read(ups[0][2],212))))
+            rp=struct.unpack('<6I',bytes(f.u.mem_read(copy[25],24)));cp=struct.unpack('<22I',bytes(f.u.mem_read(copy[26],88)))
+            got=b''.join(bytes(f.u.mem_read(x,132)) for x in rp)+b''.join(bytes(f.u.mem_read(x,64)) for x in cp[:12])
+            ok=got==expected[:1560] and list(cp[12:])==tail and all(copy[i]==words[i] for i in range(53) if i not in (25,26))
+        check(f'style-{name}-photo-tables-equal-z72_style_prepare-byte-for-byte',ok)
+        check(f'style-{name}-never-writes-Nikon-tables',bytes(f.u.mem_read(0xa3d00100,0x2400))==before)
+    # A colour table outside Nikon's range defers: Nikon's root goes through unchanged.
+    native=bytearray((STYLE_FIXTURES/'native-standard.bin').read_bytes());struct.pack_into('<h',native,792+64*3+10,600)
+    f.tint_calls=[];msg,rootp,words,rgb,cpxs,tail=style_root(f,bytes(native));f.call(hook_b,msg,0,0,0)
+    ups=[c for c in f.tint_calls if c[0]==0x100d59c6]
+    check('style-out-of-range-colour-table-passes-Nikon-root-through',len(ups)==1 and ups[0][2]==rootp)
+    native=(STYLE_FIXTURES/'native-standard.bin').read_bytes()
+    f.tint_calls=[];msg,rootp,words,rgb,cpxs,tail=style_root(f,native)
+    f.u.mem_write(msg+16,struct.pack('<I',0x42170802));f.call(hook_b,msg,0,0,0)
+    ups=[c for c in f.tint_calls if c[0]==0x100d59c6]
+    check('style-second-upload-call-site-also-applies',len(ups)==1 and ups[0][2]!=rootp)
+    f.clock_offset+=100000;f.tint_calls=[];msg,rootp,words,rgb,cpxs,tail=style_root(f,native);f.call(hook_b,msg,0,0,0)
+    ups=[c for c in f.tint_calls if c[0]==0x100d59c6]
+    check('style-stops-after-90-seconds-and-Nikon-root-goes-through',len(ups)==1 and ups[0][2]==rootp)
 
 
 def main():

@@ -16,7 +16,7 @@ AE bracketing, the automatic setup and J-cancel were finished.
 | Candidate | Value |
 | --- | --- |
 | Source | `z7-native-modules/plugins/lcd_pixel_nikon_checkpoint.c` (`--pixel-nikon-menu`) |
-| Module | 57,512 bytes, SHA-256 `de08429d69afa1e0d03762a928dffc5cab6e977e074965212aa64841f252b6cc` |
+| Module | 58,600 bytes, SHA-256 `1e018f0458df49af6ec75d02115ca14167dedb42a4adf1534cc53061a58d3c45` |
 | Host | Existing installed host; no firmware update |
 | Settings file | `A:\Z7PXL.DAT` (count, delay, interval, folder options, AE choices) |
 | Log | `A:\Z7PIX.DAT` (decode with `tools/decode_z7_pixel_menu_log.py`) |
@@ -267,6 +267,34 @@ SHA-256). So the camera's own measuring pass found exactly the PC's offsets
 and brightness gains; the simulator does not cover that pass. The flicker
 stripes are gone. The merge took **75.2 s**, against 43.4 s unaligned and
 upstream's ~75 s on the Z7 II.
+
+## In-camera colour, step 1: read-only colour-table logger (`1e018f04`, prepared)
+
+This build is the pixel-shift build plus a logger for the first step of the
+in-camera Flexible Color port. It changes nothing in the pictures.
+- The Z7 sends its colour tables (an ISP root of 53 words, a 176-byte matrix
+  block, six RGB tone tables and twelve CPXS colour tables) through an upload
+  worker, 0x100D6130. Nikon's task calls it once per message through a pointer
+  at 0xA1D87FFC (task object 0xA1D87FD0 + 0x2C, read from the Z7's own install
+  code). These were found by matching the stock Z7II C 1.70 firmware against
+  the Z7 C 3.80, then reading the Z7 code itself.
+- The module swaps that pointer, only if it still holds Nikon's worker, for a
+  small assembly stub. The stub copies the tables, restores every register and
+  jumps to Nikon's worker, with no extra stack while Nikon's code runs.
+- The module's own task writes **A:\Z7CLR.BIN** after three quiet seconds:
+  the first four and the latest twelve uploads (at most 32 KB), at most every
+  ten seconds and forty times per power-on.
+
+Verified offline: the stub hands every argument to Nikon's worker unchanged,
+ignores other messages and bad pointers, and the file holds every table byte
+for byte. Under the real firmware in QEMU the slot held Nikon's worker, the
+hook installed, and the menus ran normally (QEMU does not run the image
+pipeline, so no uploads there).
+
+**Camera check:** turn on with live view, take three or four photos (one with
+a different Picture Control if convenient), wait five seconds, turn off and
+bring the card back. If the camera freezes, remove the battery and run the
+restore script.
 
 ## Open: blank Photo shooting row label
 

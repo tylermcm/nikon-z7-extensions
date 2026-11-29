@@ -16,7 +16,7 @@ AE bracketing, the automatic setup and J-cancel were finished.
 | Candidate | Value |
 | --- | --- |
 | Source | `z7-native-modules/plugins/lcd_pixel_nikon_checkpoint.c` (`--pixel-nikon-menu`) |
-| Module | 58,792 bytes, SHA-256 `af175076159130c76ae660a6e82a327e3785694e5bd50baf789867844f717791` |
+| Module | 59,820 bytes, SHA-256 `2e76de2996284f97e789702d0a79d63af86c9247887529b7e9295d178c50c95b` |
 | Host | Existing installed host; no firmware update |
 | Settings file | `A:\Z7PXL.DAT` (count, delay, interval, folder options, AE choices) |
 | Log | `A:\Z7PIX.DAT` (decode with `tools/decode_z7_pixel_menu_log.py`) |
@@ -319,6 +319,29 @@ Capture 160, display 277 and QEMU (59, twice, both hooks installed) pass again.
 
 **Camera check:** live view on, take three or four photos, wait five seconds,
 turn off and bring the card back.
+
+## In-camera colour, step 2: photo tint test (`2e76de29`, prepared)
+
+Camera run 2 found the photo tables on worker B: matrix selector 0 and all six
+RGB pointers, one 129-node curve per channel (66 + 63 nodes), the Z7II's
+capture form. The stock Creative control Dream gave per-channel curves there.
+
+This build is the first that changes pictures. Worker B is copied into module
+RAM with its literal pool (fingerprinted), and its two uploader calls go to a
+stub that gives the uploader a module copy of the ISP root whose RGB pointer
+array points at tinted copies: red x1.10, blue x0.88 (warm). Nikon's root and
+tables are never written, so live view and every later upload are unchanged.
+Only photos taken in the first **90 seconds after power-on** are tinted; the
+logger stays on.
+
+Verified offline: the copy differs from the firmware only at the nine call
+sites; photo uploads get the warm copy with every other root word unchanged;
+live-view uploads and uploads after 90 s pass Nikon's root through. QEMU:
+fingerprint matched and worker B continues into the copy.
+
+**Camera check:** turn on and take two photos of one scene within the first
+minute. Wait until two minutes after power-on, take two more of the same
+scene, turn off and bring the card back. Expect the first two warmer.
 
 ## Open: blank Photo shooting row label
 

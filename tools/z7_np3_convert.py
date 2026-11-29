@@ -140,10 +140,11 @@ def convert(data, base='neutral', name=None):
         (0x500, b'\xff\x01'),
         (0x600, encode(0x600, sharp, notes)),
         (0x700, encode(0x700, clarity, notes)),
-        # With a custom curve, contrast and brightness are "not used", as
-        # Nikon's own Flexible files mark them.
-        (0x800, unused4 if curve is not None else b'\x80\x04'),
-        (0x900, unused4 if curve is not None else b'\x80\x04'),
+        # Contrast raw 0x01 means "custom curve": the Z7's writer (0x101F19A4)
+        # emits the curve record only when contrast holds 1, and the camera
+        # ignored a curve without it (seen on the camera, 2026-11-28).
+        (0x800, b'\x01\x04' if curve is not None else b'\x80\x04'),
+        (0x900, b'\x80\x04'),
         (0xA00, encode(0xA00, saturation, notes)),
         (0xB00, b'\x80\x04'),
         (0xC00, b'\xff\x00'), (0xD00, b'\xff\x00'), (0xE00, unused4),

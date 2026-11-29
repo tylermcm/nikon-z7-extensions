@@ -51,7 +51,8 @@ class ConvertTests(unittest.TestCase):
         r = dict(parse(out)[0])
         self.assertEqual(r[0x300], struct.pack('>H', BASES['flat']))
         self.assertEqual((r[0x600], r[0x700], r[0x1600]), (b'\x83\x04', b'\x7d\x04', b'\x81\x04'))
-        self.assertEqual((r[0x800], r[0x900]), (b'\xff\x04', b'\xff\x04'))
+        # Contrast 0x01 switches the custom curve on; brightness stays 0.
+        self.assertEqual((r[0x800], r[0x900]), (b'\x01\x04', b'\x80\x04'))
         self.assertEqual(rep['sharpening'], 0.75)
 
     def test_out_of_range_values_are_clamped_and_reported(self):

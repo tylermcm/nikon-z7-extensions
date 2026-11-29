@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "date": "2026-11-28",
+  "feature": "colour-table-logger-v2-candidate",
+  "module_sha256": "510e07383cae2f994bf6481b77aa47b02a6b65ea193d10eed86dcd26592c50bf",
+  "module_bytes": 58792,
+  "hook": "upload workers A 0x100D6130 (slot 0xA1D87FFC) and B 0x100D6024 (slot 0xA1D88168); naked stubs record then jump to the stock workers",
+  "log_file": "A:\\\\Z7CLR.BIN: 40-byte header + up to 16 entries of 2044 bytes; first 4 + latest 12; written by the module task",
+  "offline": {
+    "capture_and_merge_and_colour_log": 160,
+    "display": 277,
+    "native_menu_qemu": 59,
+    "native_menu_qemu_runs": 2,
+    "exposure_conversion": 34,
+    "native_folder": 12,
+    "repository_tests": 127
+  },
+  "qemu_colour_log": {
+    "z7_clr_installed": 3,
+    "z7_clr_others": 0,
+    "z7_clr_saves": 0,
+    "z7_clr_save_errors": 0,
+    "events": [
+      0,
+      0
+    ],
+    "slots": [
+      "0xa2bf934b",
+      "0xa2bf9365"
+    ],
+    "hooks": [
+      "0xa2bf934b",
+      "0xa2bf9365"
+    ]
+  },
+  "derivation": ".private/research/20261128-color-port/COLOR_PORT_MAP.md (private)",
+  "camera_tested": false,
+  "staged": false
+}

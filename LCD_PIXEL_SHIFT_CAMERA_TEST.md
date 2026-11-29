@@ -16,7 +16,7 @@ AE bracketing, the automatic setup and J-cancel were finished.
 | Candidate | Value |
 | --- | --- |
 | Source | `z7-native-modules/plugins/lcd_pixel_nikon_checkpoint.c` (`--pixel-nikon-menu`) |
-| Module | 58,600 bytes, SHA-256 `1e018f0458df49af6ec75d02115ca14167dedb42a4adf1534cc53061a58d3c45` |
+| Module | 58,792 bytes, SHA-256 `510e07383cae2f994bf6481b77aa47b02a6b65ea193d10eed86dcd26592c50bf` |
 | Host | Existing installed host; no firmware update |
 | Settings file | `A:\Z7PXL.DAT` (count, delay, interval, folder options, AE choices) |
 | Log | `A:\Z7PIX.DAT` (decode with `tools/decode_z7_pixel_menu_log.py`) |
@@ -295,6 +295,19 @@ pipeline, so no uploads there).
 a different Picture Control if convenient), wait five seconds, turn off and
 bring the card back. If the camera freezes, remove the battery and run the
 restore script.
+
+## In-camera colour, step 1b: logger v2, both upload workers (`510e0738`, prepared)
+
+Camera run 1 (`1e018f04`) worked: 46 uploads, all live view through worker A,
+matrix selector 1 with RGB pointer mask 0x2A (one 65-node table per channel,
+identity curves) and 12 CPXS tables, the same form the Z7II project rewrites.
+No photo tables were seen. v2 also hooks worker B (0x100D6024, slot
+0xA1D88168), which uploads to the second publish target, and summarises every
+other message (first eight words). Still read-only; the file is a fixed
+66,888 bytes. QEMU: both slots held Nikon's workers and both hooks installed.
+
+**Camera check:** live view on, take three or four photos, wait five seconds,
+turn off and bring the card back.
 
 ## Open: blank Photo shooting row label
 

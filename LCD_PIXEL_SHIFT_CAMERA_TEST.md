@@ -513,6 +513,13 @@ a +0.1 change in any one coefficient is recovered exactly). If that holds, no
 per-node probe is needed: a preset can be fitted node by node directly from
 NX Studio's Standard/Portra pairs.
 
+`tools/fit_z7_cpxs_style.py --response result.json --pair std.jpg portra.jpg
+[--pair ...] --holdout N --output deltas.json` does that fit: it blends the
+two nodes of each pixel's chroma sector, scales the probe's measured per-row
+response, and solves the 6 x 32 node deltas by ridge least squares (limited to
++-400), scoring a held-out pair. On synthetic pairs made from known deltas it
+cuts the chroma/luma error from 2.7 to 0.27 levels, held-out pair included.
+
 ## Open: blank Photo shooting row label
 
 The row works but shows no name on the camera. The emulator draws it in the

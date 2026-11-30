@@ -110,6 +110,36 @@ def main():
         lin[r] = [None if x is None or y is None else [round((u - v) / 2, 2) for u, v in zip(x, y)] for x, y in zip(plus, minus)]
         lin[r + '_even'] = [None if x is None or y is None else [round((u + v) / 2, 2) for u, v in zip(x, y)] for x, y in zip(plus, minus)]
     out['linear_per_96'] = lin
+    # Matrix test. NX Studio's colour model (upstream flexible_kaiji.h) reads six
+    # 32-node tables: a 2x2 chroma matrix (u' = m0 u + m1 v, v' = m2 u + m3 v)
+    # and chroma-to-luma terms (y += m4 u + m5 v), interpolated over 4 chroma
+    # quadrants x 8 steps. If CPXS rows A-F are those tables, each +96 photo
+    # moves mainly one coefficient. Fit, per chroma quadrant, the change of
+    # (Cb, Cr, Y) of the JPEG against the baseline (Cb, Cr) in BT.601 YCbCr.
+    def ycc(rgb):
+        r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+        y = 0.299 * r + 0.587 * g + 0.114 * b
+        return np.stack([y, -0.168736 * r - 0.331264 * g + 0.5 * b, 0.5 * r - 0.418688 * g - 0.081312 * b], -1)
+    base_rgb = (rendered[0][0] + rendered[13][0]) / 2
+    by = ycc(base_rgb)
+    u0, v0 = by[..., 1].ravel(), by[..., 2].ravel()
+    quad = np.where(v0 > 0, (u0 >= 0) + 2, (u0 > 0).astype(int))
+    keep = np.hypot(u0, v0) >= 6
+    mat = {}
+    for i in range(1, 13):
+        d = (ycc(rendered[i][0]) - by).reshape(-1, 3)
+        rows = []
+        for q in range(4):
+            m = keep & (quad == q)
+            if m.sum() < 200:
+                rows.append(None); continue
+            X = np.stack([u0[m], v0[m]], 1)
+            coef, *_ = np.linalg.lstsq(X, d[m][:, [1, 2, 0]], rcond=None)
+            # rows of coef: du/du, du/dv | dv/du, dv/dv | dy/du, dy/dv (as m0 m1 m2 m3 m4 m5 deltas)
+            rows.append([round(float(coef[0, 0]), 4), round(float(coef[1, 0]), 4), round(float(coef[0, 1]), 4),
+                         round(float(coef[1, 1]), 4), round(float(coef[0, 2]), 4), round(float(coef[1, 2]), 4)])
+        mat[SCHEDULE[i]] = rows
+    out['chroma_matrix_change_by_quadrant'] = dict(order='du/du du/dv dv/du dv/dv dy/du dy/dv', quadrants='0: v<=0,u<=0  1: v<=0,u>0  2: v>0,u<0  3: v>0,u>=0', fits=mat)
     warn = []
     if out['baseline_dE_1_vs_14'] > 1.5:
         warn.append('baselines 1 and 14 differ by dE %.2f: the scene or light changed' % out['baseline_dE_1_vs_14'])
@@ -130,6 +160,14 @@ def main():
         peak = max(((k, v) for k, v in enumerate(r) if v), key=lambda kv: abs(kv[1][1]) + abs(kv[1][2]), default=(None, None))
         print('%-3s dE %5.2f  strongest hue bin %s (%s deg): dL dC dh = %s' % (n, resp[n]['dE'], peak[0],
               None if peak[0] is None else int(peak[0] * 360 / BINS), peak[1]))
+    names = ('du/du', 'du/dv', 'dv/du', 'dv/dv', 'dy/du', 'dy/dv')
+    print('chroma-matrix change (mean over quadrants; the model predicts one dominant term per row):')
+    for i in range(1, 13):
+        q = [r for r in mat[SCHEDULE[i]] if r]
+        if not q:
+            continue
+        m = np.array(q).mean(0)
+        print('%-3s %s  dominant %s' % (SCHEDULE[i], ' '.join('%+.3f' % x for x in m), names[int(np.argmax(np.abs(m)))]))
 
 
 if __name__ == '__main__':

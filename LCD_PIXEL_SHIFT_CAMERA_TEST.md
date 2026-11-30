@@ -500,6 +500,19 @@ and 15) and the log's probed-upload count, then measures each row's dL, dC and
 hue shift per 32 hue bins, split into the linear (+96 minus -96) and
 non-linear parts.
 
+What the rows probably are. Upstream's software model of NX Studio's colour
+stage (`flexible_kaiji.h`) reads six 32-node tables: a 2x2 matrix on chroma
+(u' = m0 u + m1 v, v' = m2 u + m3 v) and two chroma-to-luma terms
+(y += m4 u + m5 v), each interpolated over 4 chroma quadrants of 8 steps
+(nodes 0 and 8 on the -u and +u axes, 16 and 24 on the -v and +v axes). The
+Z7's CPXS has the same shape, six rows of 32 nodes. If the rows are those
+tables, each +96 photo moves mainly one coefficient, so the analysis also
+fits each photo's change of JPEG Cb, Cr and Y against the baseline chroma,
+per quadrant, and names the dominant term (validated on synthetic photos:
+a +0.1 change in any one coefficient is recovered exactly). If that holds, no
+per-node probe is needed: a preset can be fitted node by node directly from
+NX Studio's Standard/Portra pairs.
+
 ## Open: blank Photo shooting row label
 
 The row works but shows no name on the camera. The emulator draws it in the

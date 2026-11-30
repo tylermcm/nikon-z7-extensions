@@ -522,46 +522,55 @@ PRE_SLOTS=(0xa2343618,0xa23435e4,0xa188d798)
 PRE_NATIVES=(0x100aae57,0x100ab0ab,0x101f5d3b)
 PRE_STATE=0xa188d78c
 PRE_PATH='A:'+chr(92)+'Z7PRE.DAT'
-PRE_HEADER,PRE_EVENT,PRE_STORED=296,408,160
+PRE_HEADER,PRE_EVENT,PRE_STORED=296,440,160
 PRE_FILE=PRE_HEADER+PRE_STORED*PRE_EVENT
 
 
 def pre_fixture(f,base=0xa3e00000):
-    """Two writer requests and a notify argument (96 known words each) in RAM."""
+    """File/card writer requests (card owner->context chain resolvable) and a notify argument in RAM."""
     try:f.u.mem_write(base,bytes(16))
     except Exception:f.u.mem_map(base,0x10000)
     for addr in PRE_SLOTS+(PRE_STATE,):
         try:f.u.mem_read(addr,4)
         except Exception:f.u.mem_map(addr&~0xffff,0x10000)
-    req_file,req_card,arg=base,base+0x400,base+0x800
-    blocks={req_file:[0x1000+i for i in range(96)],req_card:[0x2000+i for i in range(96)],arg:[0x3000+i for i in range(96)]}
-    for p,w in blocks.items():f.u.mem_write(p,struct.pack('<96I',*w))
+    req_file,req_card,arg,owner,context=base,base+0x400,base+0x800,base+0x1000,base+0x2000
+    words={req_file:[0x1000+i for i in range(256)],req_card:[0x2000+i for i in range(128)],arg:[0x3000+i for i in range(96)],
+           owner:[0x4000+i for i in range(256)]}
+    words[req_card][3]=owner;words[owner][0x3a4//4]=context
+    for p,w in words.items():f.u.mem_write(p,struct.pack('<%dI'%len(w),*w))
+    f.u.mem_write(context,bytes(0x24a0));f.u.mem_write(context+0x249e,b'\x02')
     f.u.mem_write(PRE_STATE+0x18,struct.pack('<2I',req_card,req_file))
-    return req_file,req_card,arg,blocks
+    fw,cw,ow=words[req_file],words[req_card],words[owner]
+    expect={'file':(fw[:64]+fw[0x2a0//4:0x2a0//4+32],[fw[3],0,0,0,0,0,fw[0x2c0//4],fw[0x7c//4]]),
+            'card':(cw[:96],[owner,context,2,ow[0x330//4],ow[0x340//4],ow[0x2c//4],0,cw[0x7c//4]]),
+            'arg':(words[arg],[0]*8)}
+    return req_file,req_card,arg,words,expect
 
 
 def precap_checks(f,restore,check,tick,word,symbols):
-    """Read-only pre-capture log: three writer hooks, arguments, file layout, ring."""
+    """Read-only pre-capture log v2: three writer hooks, arguments, request windows, derived fields, ring."""
     hooks=[(f.base+symbols[n])|1 for n in ('z7_pre_hook_file','z7_pre_hook_card','z7_pre_hook_notify')]
-    f=restore();req_file,req_card,arg,blocks=pre_fixture(f)
+    f=restore();req_file,req_card,arg,words,expect=pre_fixture(f)
     f.u.mem_write(PRE_SLOTS[0],struct.pack('<I',0x10123457))
     for s,n in zip(PRE_SLOTS[1:],PRE_NATIVES[1:]):f.u.mem_write(s,struct.pack('<I',n))
     tick(f,2)
     check('precap-log-installs-each-hook-only-over-its-stock-entry',f.read(PRE_SLOTS[0])==0x10123457 and
           [f.read(s) for s in PRE_SLOTS[1:]]==hooks[1:] and word(f,'z7_pre_installed')==6)
-    f=restore();req_file,req_card,arg,blocks=pre_fixture(f)
+    f=restore();req_file,req_card,arg,words,expect=pre_fixture(f)
     for s,n in zip(PRE_SLOTS,PRE_NATIVES):f.u.mem_write(s,struct.pack('<I',n))
     tick(f)
     check('precap-log-installs-all-three-writer-hooks',[f.read(s) for s in PRE_SLOTS]==hooks and word(f,'z7_pre_installed')==7)
-    before={p:bytes(f.u.mem_read(p,384)) for p in blocks};state=bytes(f.u.mem_read(PRE_STATE,0x20))
+    before={p:bytes(f.u.mem_read(p,4*len(w))) for p,w in words.items()};ctx=bytes(f.u.mem_read(0xa3e02000,0x24a0))
+    state=bytes(f.u.mem_read(PRE_STATE,0x20))
     f.pre_native=[]
     r0=f.call(hooks[0],1,0x22,0x33,0x44);r1=f.call(hooks[1],3,0x55,0x66,0x77);r2=f.call(hooks[2],0x041a0002,arg,0x88,0x99)
     r3=f.call(hooks[2],0x041a0001,5,0,0)
     check('precap-log-hands-every-argument-to-each-stock-handler-unchanged',
           (r0,r1,r2,r3)==(0x5a5a,)*4 and f.pre_native==[(0x100aae56,1,0x22,0x33,0x44),(0x100ab0aa,3,0x55,0x66,0x77),
                                                        (0x101f5d3a,0x041a0002,arg,0x88,0x99),(0x101f5d3a,0x041a0001,5,0,0)])
-    check('precap-log-never-writes-Nikon-requests-or-writer-state',
-          all(bytes(f.u.mem_read(p,384))==before[p] for p in blocks) and bytes(f.u.mem_read(PRE_STATE,0x20))==state)
+    check('precap-log-never-writes-Nikon-requests-owners-or-writer-state',
+          all(bytes(f.u.mem_read(p,len(b)))==b for p,b in before.items()) and bytes(f.u.mem_read(0xa3e02000,0x24a0))==ctx and
+          bytes(f.u.mem_read(PRE_STATE,0x20))==state)
     tick(f)
     check('precap-log-waits-for-quiet-before-writing',PRE_PATH not in f.sound_files)
     f.clock_offset+=4000;tick(f)
@@ -570,14 +579,15 @@ def precap_checks(f,restore,check,tick,word,symbols):
     if ok:
         h=struct.unpack_from('<10I',data)
         codes=struct.unpack_from('<64I',data,40)
-        ok=h[:5]==(0x4552375a,1,PRE_EVENT,4,4) and h[5]==7 and h[7:10]==(1,1,2) and codes[:4]==(0x041a0002,1,0x041a0001,1)
-        want=[(0,0,1,req_file,req_file,blocks[req_file]),(1,1,3,req_card,req_card,blocks[req_card]),
-              (2,2,0x041a0002,arg,arg,blocks[arg]),(3,2,0x041a0001,5,0,[0]*96)]
-        for k,(seq,kind,a0,a1,ptr,words) in enumerate(want):
-            e=struct.unpack_from('<102I',data,PRE_HEADER+k*PRE_EVENT)
-            ok=ok and (e[0],e[2],e[3],e[4],e[5])==(seq,kind,a0,a1,ptr) and list(e[6:])==words
-    if not ok:print('PRE-DEBUG',len(data),flush=True)
-    check('precap-log-file-holds-each-call-and-its-request-words-byte-for-byte',ok)
+        ok=h[:5]==(0x4552375a,2,PRE_EVENT,4,4) and h[5]==7 and h[7:10]==(1,1,2) and codes[:4]==(0x041a0002,1,0x041a0001,1)
+        want=[(0,0,1,req_file,req_file)+expect['file'],(1,1,3,req_card,req_card)+expect['card'],
+              (2,2,0x041a0002,arg,arg)+expect['arg'],(3,2,0x041a0001,5,0,[0]*96,[0]*8)]
+        for k,(seq,kind,a0,a1,ptr,w,dv) in enumerate(want):
+            e=struct.unpack_from('<110I',data,PRE_HEADER+k*PRE_EVENT)
+            good=(e[0],e[2],e[3],e[4],e[5])==(seq,kind,a0,a1,ptr) and list(e[6:102])==w and list(e[102:110])==dv
+            if not good:print('PRE-DEBUG',k,[hex(x) for x in e[:6]],[hex(x) for x in e[102:110]],[hex(x) for x in dv],flush=True)
+            ok=ok and good
+    check('precap-log-file-holds-each-call-request-windows-and-derived-fields-byte-for-byte',ok)
     for i in range(200):f.call(hooks[i%2],1,0,0,0)
     f.clock_offset+=4000;tick(f)
     data=f.sound_files.get(PRE_PATH,b'')

@@ -2,8 +2,8 @@
   "schema": 1,
   "date": "2026-11-30",
   "feature": "jpeg-pre-capture-writer-log-candidate",
-  "module_sha256": "8d04120d64bc68b8a7d31ea7a78e2b4f9a3b18f64f7bb537fd0240ca0f834534",
-  "module_bytes": 58420,
+  "module_sha256": "d5e4167fed3d9fe3ca8a2cdbe61d09aea6b17b0de24a15f4c06533cc1c2dabbf",
+  "module_bytes": 58740,
   "hooks": {
     "file_dispatcher": {
       "slot": "0xA2343618",
@@ -20,7 +20,7 @@
   },
   "slots_confirmed": "assisted QEMU read-only boot, each handler the only such word in RAM 0xA1800000-0xA2C00000",
   "behaviour": "read-only: records arguments, a timestamp and 96 request/argument words, then jumps to the stock handler with registers restored; never writes Nikon memory",
-  "log_file": "A:\\Z7PRE.DAT v1, fixed 65,576 bytes, first 32 + latest 128 events",
+  "log_file": "A:\\Z7PRE.DAT v2, fixed 70,696 bytes, first 32 + latest 128 events; file requests +0x0..+0xFC and +0x2A0..+0x31C, card requests +0x0..+0x17C, plus 8 derived fields",
   "offline": {
     "capture_audit": 160,
     "precap_log_checks": 7,
@@ -35,5 +35,6 @@
     ]
   },
   "camera_tested": false,
-  "staged": false
+  "staged": false,
+  "superseded": "8d04120d (v1, never staged: missed the file writer record)"
 }

@@ -1,6 +1,6 @@
 # JPEG pre-capture on the original Z7: research and first probe
 
-Status: **research done, read-only probe `8d04120d` prepared (not yet run on
+Status: **research done, read-only probe `d5e4167f` prepared (not yet run on
 the camera).** Target: JKWTCN's MIT [Z7II JPEG pre-capture](https://github.com/JKWTCN/z7ii-extensions/blob/8916ac34ede308aa713fda9d54c790f33749b910/docs/jpeg-pre-capture.md)
 (`plugins/pre_capture/`, unchanged between `8b76a65e` and `8916ac34`). Every Z7
 address below was derived from the Z7 C 3.80 firmware and checked there; no
@@ -89,19 +89,44 @@ Not mapped yet: the DMA copy, the foreign-address map, the image pool
 refresh. The pixel merge already allocates large buffers from the native heap,
 which may stand in for the pool.
 
-## Step 1: read-only writer log (`8d04120d`, prepared)
+## Writer request layout (Z7, from the writer code)
+
+Matching the Z7 writers (`0x100AAD54` file, `0x100AAFE0` card) against their
+Z7II twins instruction by instruction gives the fields a JPEG copy needs:
+
+| Field | Z7 |
+|---|---|
+| owner, count (card) | request `+0xC`, `+0x7C` |
+| card entry n / its record / result byte | request `+0x90*n-0x10` / entry `+0x30` / entry `+0x8C` |
+| file count / entry n / its record | request `+0x2C0` / request `+0x90*n+0x238` / entry `+0x30` |
+| owner context / destination byte | owner `+0x3A4` / context `+0x249E` (0 card, 1-2 RAM) |
+| card / file lease, released with `0x10129155` | owner `+0x330` / `+0x340` |
+| done notify | `[0xA188D78C+0xC](0x041A0002, result)` |
+
+Burst control: start with `0x101ECFB0(request, callback)` (upstream's
+pre-capture request is a continuous H+ request with an 8-frame quota); stop
+with `0x101ED3DF(&mode)`, the twin of upstream's stop call, which stops only
+while the capture state (`0x101EDEF7`) reports a continuous burst. No Z7
+equivalent of upstream's DMA chunking routine was found; the camera log will
+show whether a CPU copy is enough.
+
+## Step 1: read-only writer log (`d5e4167f`, prepared)
 
 | Candidate | Value |
 | --- | --- |
 | Source | `z7-native-modules/plugins/lcd_precap_log_checkpoint.c` (`--precap-log`) |
-| Module | 58,420 bytes, SHA-256 `8d04120d64bc68b8a7d31ea7a78e2b4f9a3b18f64f7bb537fd0240ca0f834534` |
+| Module | 58,740 bytes, SHA-256 `d5e4167fed3d9fe3ca8a2cdbe61d09aea6b17b0de24a15f4c06533cc1c2dabbf` |
 | Base | pixel-shift Nikon-menu build (everyday features plus pixel shift); no colour changes |
-| Log | `A:\Z7PRE.DAT`, fixed 65,576 bytes |
+| Log | `A:\Z7PRE.DAT` version 2, fixed 70,696 bytes |
 
 It hooks the file and card writer dispatchers and the pipeline notify, each
 only over its stock entry. Each hook records its arguments, a timestamp and
-the first 96 words of the writer's request (or the notify argument), then
-jumps to Nikon's handler with every register restored. It never writes
+96 words of the writer's request (card: `+0x0`-`+0x17C`; file: `+0x0`-`+0xFC`
+and `+0x2A0`-`+0x31C`, where the Z7 keeps the file count and first record) or
+of the notify argument, plus the owner, context, destination byte, leases,
+id status and both counts, then jumps to Nikon's handler with every register
+restored. (Version 1, `8d04120d`, copied only the first 96 words and would
+have missed the file writer's record; it was never staged.) It never writes
 Nikon's memory. The image-saved notice is not hooked: this build's shutter
 sound and inverted playback already wrap it. The module's own worker writes
 the file after three quiet seconds (at most every 10 s, 40 times per
@@ -111,8 +136,8 @@ Decode the camera log with `tools/decode_z7_precap_log.py Z7PRE.DAT out.json`.
 
 Offline: capture audit 160 checks including 7 for the log
 (installs only over stock entries, every argument handed on unchanged,
-Nikon's requests and writer state untouched, waits for quiet, file byte for
-byte, first-32/latest-128 ring), display suite 277, emulator menus 59 twice,
+Nikon's requests, owners and writer state untouched, waits for quiet, file
+windows and derived fields byte for byte, first-32/latest-128 ring), display suite 277, emulator menus 59 twice,
 repository tests 127. The merge (`de08429d`), Portra (`6db2dbbd`) and colour
 probe (`fb8a2716`) builds still rebuild byte for byte.
 

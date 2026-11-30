@@ -94,6 +94,9 @@ def main():
     p.add_argument('--limit', type=int, default=400)
     p.add_argument('--ridge', type=float, default=1e-3)
     p.add_argument('--stride', type=int, default=3, help='pixel subsampling for the fit')
+    p.add_argument('--header-in', type=Path, help='preset header whose tone curve is kept (default: the current color_style_preset.h)')
+    p.add_argument('--header-out', type=Path, help='write a preset header with the fitted CPXS deltas')
+    p.add_argument('--name', help='style name for the header')
     a = p.parse_args()
     R = response(json.loads(a.response.read_text()))
     blocks, targets, evals = [], [], []
@@ -116,6 +119,20 @@ def main():
         out['score'].append(dict(pair=k, heldout=k == a.holdout, rms_before=round(before, 3), rms_after=round(after, 3)))
         print('pair %d%s: chroma/luma rms %.2f -> %.2f' % (k, ' (held out)' if k == a.holdout else '', before, after))
     a.output.write_text(json.dumps(out, indent=1) + '\n')
+    if a.header_out:
+        import re
+        src = (a.header_in or Path(__file__).resolve().parents[1] / 'z7-native-modules/plugins/color_style_preset.h').read_text(encoding='utf-8')
+        block = 'static const int16_t z7_style_cpxs_delta[6][32]={\n' + ''.join(
+            '    {%s},\n' % ','.join(str(v) for v in deltas[r * 32:(r + 1) * 32]) for r in range(6)) + '};'
+        new, n = re.subn(r'static const int16_t z7_style_cpxs_delta\[6\]\[32\]=\{.*?\n\};', lambda m: block, src, flags=re.S)
+        if n != 1:
+            raise SystemExit('header has no single z7_style_cpxs_delta block')
+        if a.name:
+            new = re.sub(r'#define Z7_STYLE_NAME "[^"]*"', '#define Z7_STYLE_NAME "%s"' % a.name, new)
+        new = new.replace(' * Colour tables unchanged in this build (tone only).\n',
+                          ' * Colour tables: per-node CPXS deltas fitted by tools/fit_z7_cpxs_style.py.\n')
+        a.header_out.write_text(new, encoding='utf-8', newline='\n')
+        print('wrote', a.header_out)
     for r in range(6):
         print(ROWS[r], ' '.join('%4d' % v for v in deltas[r * 32:(r + 1) * 32]))
 

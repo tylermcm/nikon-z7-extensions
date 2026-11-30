@@ -241,9 +241,9 @@
     {
       "id": "raw-video",
       "name": "RAW video recording / CinemaDNG",
-      "upstream_doc": "https://github.com/JKWTCN/z7ii-extensions/commits/8916ac34ede308aa713fda9d54c790f33749b910",
+      "upstream_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/8916ac34ede308aa713fda9d54c790f33749b910/docs/movie-raw.md",
       "status": "not_ported",
-      "remaining": "Added upstream after the f298964 pin (preview.49-52, Nov 28-29). Not reviewed for the original Z7.",
+      "remaining": "Added upstream after the f298964 pin (preview.49-52, Nov 28-29). Upstream plugins/movie_raw is ~300 KB: RAW12 frames (3826x2158 lossless / uncompressed, 2070x1166 for 1080p) streamed to CFexpress with NVMe/PCI timing, exFAT prefetch and size segments into a .ZRV container, PCM audio and MOV sync, converted on a PC to CinemaDNG (tools/zrv_cinemadng). Not reviewed for the original Z7; a port means re-deriving the card bandwidth path. Large, not started.",
       "local_review": null,
       "hardware_parity_verified": false
     }

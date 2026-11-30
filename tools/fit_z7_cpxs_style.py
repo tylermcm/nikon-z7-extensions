@@ -129,8 +129,8 @@ def main():
             raise SystemExit('header has no single z7_style_cpxs_delta block')
         if a.name:
             new = re.sub(r'#define Z7_STYLE_NAME "[^"]*"', '#define Z7_STYLE_NAME "%s"' % a.name, new)
-        new = new.replace(' * Colour tables unchanged in this build (tone only).\n',
-                          ' * Colour tables: per-node CPXS deltas fitted by tools/fit_z7_cpxs_style.py.\n')
+        new = new.replace('Colour tables unchanged in this build (tone only).',
+                          'Colour tables: per-node CPXS deltas from tools/fit_z7_cpxs_style.py.')
         a.header_out.write_text(new, encoding='utf-8', newline='\n')
         print('wrote', a.header_out)
     for r in range(6):

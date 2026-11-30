@@ -228,6 +228,24 @@
       "remaining": "EXIF Orientation 3 and in-camera playback of upside-down photos both work on the camera (Nov 25-26) in the installed LCD module (8dcee0e0). Playback only knows photos taken upside down with the module; NEF/JPEG+NEF, edge pixels and a Rotate-inverted menu switch remain.",
       "local_review": "LCD_EXIF_ORIENTATION_TEST.md",
       "hardware_parity_verified": false
+    },
+    {
+      "id": "flexible-color-presets",
+      "name": "Flexible Color / NP3 presets from SD",
+      "upstream_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/8916ac34ede308aa713fda9d54c790f33749b910/docs/flexible-color.md",
+      "status": "in_progress",
+      "remaining": "Added upstream after the f298964 pin (Nov 27). Z7: photo colour tables logged and modified on the camera (tint test works); tone-only Portra 800 (6db2dbbd) works mechanically but is hue-blind; CPXS response probe fb8a2716 staged, camera run pending; NX Studio Portra reference set up. Then a fitted tone+CPXS preset, SD loading and a preset menu.",
+      "local_review": "LCD_PIXEL_SHIFT_CAMERA_TEST.md",
+      "hardware_parity_verified": false
+    },
+    {
+      "id": "raw-video",
+      "name": "RAW video recording / CinemaDNG",
+      "upstream_doc": "https://github.com/JKWTCN/z7ii-extensions/commits/8916ac34ede308aa713fda9d54c790f33749b910",
+      "status": "not_ported",
+      "remaining": "Added upstream after the f298964 pin (preview.49-52, Nov 28-29). Not reviewed for the original Z7.",
+      "local_review": null,
+      "hardware_parity_verified": false
     }
   ],
   "auxiliary": [

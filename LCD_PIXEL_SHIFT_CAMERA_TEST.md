@@ -494,6 +494,12 @@ check.
 Staged on 2026-11-29 with every earlier card file kept (`6db2dbbd` parked
 first). The fourteen-photo run has not been taken yet.
 
+Analysis is ready: `tools/analyze_z7_cpxs_probe.py --photos DIR --log
+Z7CLR.DAT --output result.json` checks raw and baseline drift (photos 1, 14
+and 15) and the log's probed-upload count, then measures each row's dL, dC and
+hue shift per 32 hue bins, split into the linear (+96 minus -96) and
+non-linear parts.
+
 ## Open: blank Photo shooting row label
 
 The row works but shows no name on the camera. The emulator draws it in the

@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "date": "2026-11-30",
+  "feature": "jpeg-pre-capture-shadow-copy-candidate",
+  "module_sha256": "c9730f2026e45ea784602218af5a2be97e50e49be9befa67dbe23d028c25a227",
+  "module_bytes": 60352,
+  "builds_on": "d5e4167f writer log v2",
+  "copy": "first three JPEG card jobs after power-on: record request+0x90*n+0x20, kind 0x103098CF in {0,3}, part getter 0x1026F6AF with component ids 0x1026F701; source cleaned, never invalidated; heap buffers 3x16 MB (else 8 MB) returned after saving or after 10 minutes",
+  "files": [
+    "A:\\Z7PC1.JPG",
+    "A:\\Z7PC2.JPG",
+    "A:\\Z7PC3.JPG",
+    "A:\\Z7PRC.DAT",
+    "A:\\Z7PRE.DAT"
+  ],
+  "offline": {
+    "capture_audit": 174,
+    "precap_log_checks": 7,
+    "precap_copy_checks": 14,
+    "display": 277,
+    "native_menu_qemu": 59,
+    "native_menu_qemu_runs": 2,
+    "repository_tests": 127,
+    "rebuilds_byte_for_byte": [
+      "de08429d (merge step 4)",
+      "fb8a2716 (CPXS probe)",
+      "d5e4167f (writer log v2)"
+    ]
+  },
+  "found_offline": "write helper started with r=fd and skipped every write (empty files); fixed before freezing",
+  "camera_tested": false,
+  "staged": false
+}

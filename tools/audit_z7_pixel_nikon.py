@@ -43,7 +43,7 @@ class NikonUnit(MenuUnit):
         self.effective_bias={}
         self.external_exposure=None;self.reject_property_value=None;self.j_after=None
         self.capture_latency_ms=0;self.remaining_capture_ms=0
-        self.extra_prefixes=('A:'+chr(92)+'DCIM'+chr(92),'A:'+chr(92)+'PS_','A:'+chr(92)+'Z7PSM.DAT','A:'+chr(92)+'Z7CLR.DAT','A:'+chr(92)+'Z7PRE.DAT')
+        self.extra_prefixes=('A:'+chr(92)+'DCIM'+chr(92),'A:'+chr(92)+'PS_','A:'+chr(92)+'Z7PSM.DAT','A:'+chr(92)+'Z7CLR.DAT','A:'+chr(92)+'Z7PRE.DAT','A:'+chr(92)+'Z7PRC.DAT','A:'+chr(92)+'Z7PC')
         self.clr_native=[]   # (r0..r3) each time the stock upload worker 0x100D6130 is entered
         self.pre_native=[]   # (address, r0..r3) each time a stock still-image writer handler is entered
         self.tint_stubs=None;self.tint_calls=[]
@@ -104,6 +104,11 @@ class NikonUnit(MenuUnit):
             # answered here so the worker's own flow runs; the uploader records.
             self.tint_calls.append((address,)+tuple(u.reg_read(r) for r in (UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3)))
             self.ret(0);return
+        if address==0x1026f6ae and hasattr(self,'prc_parts'):
+            # JPEG part getter: answer from the fixture's part list, in call order.
+            r,part=self.prc_parts[len(self.prc_calls)%len(self.prc_parts)]
+            self.prc_calls.append(tuple(u.reg_read(x) for x in (UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2)))
+            u.mem_write(u.reg_read(UC_ARM_REG_R3),struct.pack('<3I',*part));self.ret(r);return
         if address in (0x100aae56,0x100ab0aa,0x101f5d3a):
             # Stock file/card dispatchers and pipeline notify: record the hand-over.
             self.pre_native.append((address,)+tuple(u.reg_read(r) for r in (UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3)))
@@ -125,11 +130,13 @@ class NikonUnit(MenuUnit):
             self.ret(error);return
         if address==0x1016fe38:      # native heap: simple bump allocator, 64-aligned
             n=(u.reg_read(UC_ARM_REG_R0)+63)&~63
-            if self.heap_next+n>HEAP+HEAP_SIZE:self.ret(0);return
+            if self.heap_next+n>getattr(self,'heap_end',HEAP+HEAP_SIZE):self.ret(0);return
             p=self.heap_next;self.heap_next+=n;self.heap_live[p]=n
             self.heap_peak=max(self.heap_peak,sum(self.heap_live.values()));self.ret(p);return
         if address==0x1016fe4a:
-            self.heap_live.pop(u.reg_read(UC_ARM_REG_R0),None);self.ret(0);return
+            self.heap_live.pop(u.reg_read(UC_ARM_REG_R0),None)
+            if not self.heap_live and hasattr(self,'heap_base'):self.heap_next=self.heap_base
+            self.ret(0);return
         self.ok_press(address)
         pending_any=self.pending_frame if address==DELAY and self.sym else None
         pending=self.pending_frame if address==DELAY and self.sym and self.complete not in ('none','fail') else None
@@ -594,6 +601,72 @@ def precap_checks(f,restore,check,tick,word,symbols):
     seqs=[struct.unpack_from('<I',data,PRE_HEADER+PRE_EVENT*k)[0] for k in range(PRE_STORED)] if len(data)==PRE_FILE else []
     check('precap-log-keeps-first-32-and-latest-128-events',sorted(seqs)==list(range(32))+list(range(204-128,204)) and
           struct.unpack_from('<I',data,12)[0]==204)
+PRC_PATH='A:'+chr(92)+'Z7PRC.DAT'
+PRC_JPG=['A:'+chr(92)+'Z7PC%d.JPG'%i for i in (1,2,3)]
+PRC_ENTRY=12*4+6*16
+
+
+def prc_setup(f,heap_mb=50,foreign=0,kind_id=0x20,total_fix=0,outside=False):
+    """Card request with one JPEG record; two parts in RAM; a big native heap."""
+    req_file,req_card,arg,words,expect=pre_fixture(f)
+    for s,n in zip(PRE_SLOTS,PRE_NATIVES):f.u.mem_write(s,struct.pack('<I',n))
+    big=0xb8000000
+    try:f.u.mem_read(big,4)
+    except Exception:f.u.mem_map(big,0x4000000)
+    f.heap_next=f.heap_base=big;f.heap_end=big+heap_mb*0x100000;f.heap_live={}
+    src=0xa3d00000
+    try:f.u.mem_read(src,4)
+    except Exception:f.u.mem_map(src,0x80000)
+    part_a=b'\xff\xd8'+bytes((i*7+3)&0xff for i in range(0x20000-2));part_b=bytes((i*13+1)&0xff for i in range(0x8000))
+    f.u.mem_write(src,part_a);f.u.mem_write(src+0x40000,part_b)
+    total=len(part_a)+len(part_b)+0x40+total_fix
+    record=req_card+0x90+0x20
+    f.u.mem_write(req_card+0x7c,struct.pack('<I',1))
+    f.u.mem_write(record,struct.pack('<I',kind_id));f.u.mem_write(record+0x18,struct.pack('<2I',total,0));f.u.mem_write(record+0x34,struct.pack('<I',foreign))
+    f.prc_parts=[(1,(0,0,0)),(0,(0x10000000 if outside else src,len(part_a),0)),(1,(0,0,0)),(0,(src+0x40000,len(part_b)+0x40,0x40)),(1,(0,0,0)),(1,(0,0,0))]
+    f.prc_calls=[]
+    return req_card,record,part_a+part_b+bytes(0x40),src
+
+
+def precap_copy_checks(f,restore,check,tick,word,symbols):
+    """Pre-capture step 2: shadow copy of the first three JPEG card jobs."""
+    hooks=[(f.base+symbols[n])|1 for n in ('z7_pre_hook_file','z7_pre_hook_card','z7_pre_hook_notify')]
+    f=restore();req,record,jpeg,src=prc_setup(f);tick(f,2)
+    check('copy-allocates-three-16MB-buffers-after-the-card-hook-is-in',
+          word(f,'z7_prc_capacity')==16<<20 and word(f,'z7_prc_ready')==1 and len(f.heap_live)==3)
+    nikon=bytes(f.u.mem_read(req,0x200));source=bytes(f.u.mem_read(src,0x50000))
+    f.pre_native=[];r=f.call(hooks[1],1,0x55,0x66,0x77)
+    check('copy-runs-before-Nikon-card-writer-and-hands-its-arguments-on-unchanged',
+          r==0x5a5a and f.pre_native==[(0x100ab0aa,1,0x55,0x66,0x77)] and word(f,'z7_prc_copies')==1 and len(f.prc_calls)==6)
+    check('copy-never-writes-Nikon-request-record-or-JPEG',
+          bytes(f.u.mem_read(req,0x200))==nikon and bytes(f.u.mem_read(src,0x50000))==source)
+    tick(f)
+    check('copy-files-wait-for-the-writers-to-go-quiet',PRC_JPG[0] not in f.sound_files)
+    f.clock_offset+=4000;tick(f)
+    got=f.sound_files.get(PRC_JPG[0],b'');dat=f.sound_files.get(PRC_PATH,b'')
+    ok=got==jpeg and len(dat)==28+3*PRC_ENTRY
+    if ok:
+        h=struct.unpack_from('<7I',dat);e=struct.unpack_from('<12I',dat,28)
+        ok=h[:2]==(0x4352375a,1) and h[2]==PRC_ENTRY and h[3]==16<<20 and h[5]==1 and \
+           (e[2],e[3],e[4],e[5],e[6],e[8],e[9],e[10],e[11])==(req,1,0x20,0,len(jpeg),0,2,len(jpeg),1)
+    check('copy-writes-the-exact-JPEG-and-its-record',ok)
+    for _ in range(4):f.call(hooks[1],1,0,0,0)
+    check('copy-stops-after-three-jobs',word(f,'z7_prc_copies')==3)
+    f.clock_offset+=4000;tick(f)
+    check('copy-frees-Nikon-heap-after-saving-three',all(p in f.sound_files for p in PRC_JPG) and not f.heap_live and word(f,'z7_prc_freed')==1)
+    f.pre_native=[];f.call(hooks[1],1,0,0,0)
+    check('after-release-the-card-hook-only-logs-and-passes-on',f.pre_native==[(0x100ab0aa,1,0,0,0)] and word(f,'z7_prc_copies')==3)
+    for name,kw,reason in (('non-JPEG-kind',dict(kind_id=0x21),4),('foreign-CPU-record',dict(foreign=2),5),
+                           ('part-outside-RAM',dict(outside=True),7),('sizes-that-do-not-add-up',dict(total_fix=4),8)):
+        f=restore();req,record,jpeg,src=prc_setup(f,**kw);tick(f,2);f.call(hooks[1],1,0,0,0)
+        e=struct.unpack_from('<12I',bytes(f.u.mem_read(f.base+symbols['z7_prc']+28,48)))
+        f.clock_offset+=4000;tick(f)
+        check('copy-skips-%s'%name,e[8]==reason and PRC_JPG[0] not in f.sound_files)
+    f=restore();prc_setup(f,heap_mb=26);tick(f,2)
+    check('copy-falls-back-to-8MB-buffers',word(f,'z7_prc_capacity')==8<<20 and len(f.heap_live)==3)
+    f.clock_offset+=600000;tick(f)
+    check('copy-frees-the-buffers-after-ten-minutes-without-a-JPEG',not f.heap_live and word(f,'z7_prc_freed')==1)
+
 
 
 def main():
@@ -944,6 +1017,8 @@ def main():
         colour_log_checks(f,restore,check,tick,word,symbols)
     if 'z7_pre_hook_file' in symbols:
         precap_checks(f,restore,check,tick,word,symbols)
+    if 'z7_prc_card' in symbols:
+        precap_copy_checks(f,restore,check,tick,word,symbols)
     if 'z7_tint_root' in symbols:
         tint_checks(f,restore,check,tick,word,symbols)
     if a.warm_only:

@@ -38,6 +38,7 @@ def main():
     profiles.add_argument('--pixel-shift',action='store_true',help='EXPERIMENTAL: first real Z7 pixel-shift series (4 module-fired frames, calibrated x 20 / y 18 steps, settle delays, D2 apply restore)')
     profiles.add_argument('--pixel-deadzone',action='store_true',help='EXPERIMENTAL: pixel-shift y dead-zone run (20 module-fired frames of small y steps, x control, direction tests)')
     profiles.add_argument('--pixel-nikon-menu',action='store_true',help='EXPERIMENTAL: Nikon-style pixel shift settings, 4/8/16/32 frames')
+    profiles.add_argument('--precap-copy',action='store_true',help='EXPERIMENTAL: pre-capture writer log plus a read-only shadow copy of the first three JPEG card jobs (A:\Z7PC1-3.JPG)')
     profiles.add_argument('--precap-log',action='store_true',help='EXPERIMENTAL: pixel-shift Nikon-menu build plus a read-only JPEG pre-capture probe logging the still-image writers (A:\\Z7PRE.DAT)')
     profiles.add_argument('--color-probe',action='store_true',help='EXPERIMENTAL: colour-log build plus the CPXS response probe (14 photo uploads in the first 10 minutes, one known colour-table change each)')
     profiles.add_argument('--color-style',action='store_true',help='EXPERIMENTAL: colour-log build plus one Flexible Color style (color_style_preset.h) on photos in the first 90 s after power-on')
@@ -55,6 +56,8 @@ def main():
         a.color_tint=True
     if a.color_tint:
         a.color_log=True
+    if a.precap_copy:
+        a.precap_log=True
     if a.color_log or a.precap_log:
         a.pixel_nikon_menu=True
     if a.pixel_nikon_menu:
@@ -81,6 +84,8 @@ def main():
     if a.precap_log:
         assert not a.color_log
         source=ROOT/'z7-native-modules/plugins/lcd_precap_log_checkpoint.c'
+    if a.precap_copy:
+        source=ROOT/'z7-native-modules/plugins/lcd_precap_copy_checkpoint.c'
     if a.color_tint:
         source=ROOT/'z7-native-modules/plugins/lcd_color_tint_checkpoint.c'
     if a.color_style:
@@ -117,6 +122,8 @@ def main():
         meta['configuration']['color_log']=True
     if a.precap_log:
         meta['configuration']['precap_log']=True
+    if a.precap_copy:
+        meta['configuration']['precap_copy']=True
     if a.color_tint:
         meta['configuration']['color_tint']=True
     if a.color_style:

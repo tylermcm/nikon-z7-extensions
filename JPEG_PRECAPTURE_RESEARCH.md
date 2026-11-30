@@ -1,7 +1,7 @@
 # JPEG pre-capture on the original Z7: research and first probe
 
-Status: **research done, read-only probe `d5e4167f` prepared (not yet run on
-the camera).** Target: JKWTCN's MIT [Z7II JPEG pre-capture](https://github.com/JKWTCN/z7ii-extensions/blob/8916ac34ede308aa713fda9d54c790f33749b910/docs/jpeg-pre-capture.md)
+Status: **research done; read-only writer log `d5e4167f` and optional shadow-copy
+probe `c9730f20` prepared (neither run on the camera yet).** Target: JKWTCN's MIT [Z7II JPEG pre-capture](https://github.com/JKWTCN/z7ii-extensions/blob/8916ac34ede308aa713fda9d54c790f33749b910/docs/jpeg-pre-capture.md)
 (`plugins/pre_capture/`, unchanged between `8b76a65e` and `8916ac34`). Every Z7
 address below was derived from the Z7 C 3.80 firmware and checked there; no
 Z7II address is reused.
@@ -76,7 +76,7 @@ open/write/close `0x1027C0DB` / `0x1027C049` / `0x1027BFCD`.
 
 | Role | Z7 |
 |---|---|
-| JPEG part getter / component id | `0x1026F6AF` / `0x1026F6F3` |
+| JPEG part getter / component id | `0x1026F6AF` / `0x1026F701` (the Z7 part descriptor is 3 words, the Z7II one 4) |
 | File object by id / path / release | `0x103F7D6D` / `0x103F80CF` / `0x103F7A4D` |
 | File object prepare / write / metadata invalidate | `0x103F7E1D` / `0x103F7F07` / `0x103F8151` |
 | Still-file finalizer (emits `0x041E0002`) | `0x1026FADD` |
@@ -147,3 +147,43 @@ half-press for a few seconds without shooting. Wait 5 s before powering off,
 then bring the card back. The log shows which writer path each JPEG takes,
 how many events one frame produces, and the request layout needed to copy a
 JPEG out before it is written.
+
+## Step 2: shadow copy of three JPEGs (`c9730f20`, prepared, optional)
+
+The hardest part of pre-capture is taking a JPEG out of Nikon's pipeline
+before it is written. This build tries exactly that, read-only, on the first
+three JPEG card jobs after power-on, and leaves Nikon to write every photo as
+usual. It is the step-1 writer log plus the copy, so one camera session gives
+both. If it misbehaves, step 1 alone (`d5e4167f`) still gives the log.
+
+| Candidate | Value |
+| --- | --- |
+| Source | `z7-native-modules/plugins/lcd_precap_copy_checkpoint.c` (`--precap-copy`) |
+| Module | 60,352 bytes, SHA-256 `c9730f2026e45ea784602218af5a2be97e50e49be9befa67dbe23d028c25a227` |
+| Files | `A:\Z7PRE.DAT` (log), `A:\Z7PC1.JPG`-`Z7PC3.JPG` (copies), `A:\Z7PRC.DAT` (copy records) |
+
+In the card writer hook, before Nikon's handler runs, it reads the job's
+record (`request+0x90*n+0x20`), checks the DCF id kind is a JPEG export
+(`0x103098CF` 0 or 3), the size word, and that the record is local to this
+processor (`+0x34` at most 1). It then asks Nikon's own JPEG part getter
+(`0x1026F6AF` with component ids from `0x1026F701`) for each part, cleans
+(writes back, never invalidates) Nikon's cache lines for that part, and copies
+it with its padding. The copy must add up to the record's size and start with
+`FFD8`; otherwise it records why and copies nothing. Buffers come from Nikon's
+heap once (three 16 MB buffers, or 8 MB), and are returned after the three
+copies are saved or after ten minutes without a JPEG.
+
+Offline: 174 capture checks, including 14 for the copy (allocation and
+the 8 MB fallback, runs before Nikon's writer with arguments unchanged, never
+writes Nikon's request, record or JPEG, exact JPEG and record file bytes,
+three-job limit, heap returned, pass-through after release, skips for
+non-JPEG, foreign-CPU, out-of-RAM and size-mismatch records, ten-minute
+release).
+
+**Camera check (optional, instead of step 1):** silent photography on,
+Continuous H (extended), **JPEG normal or basic, size L** (copies are limited
+to 16 MB). Take one photo, wait 5 s, then a burst of about 2 s, wait 5 s,
+power off. Then compare `Z7PC1.JPG` with the first photo Nikon wrote: they should
+match byte for byte, or differ only where Nikon's finalizer stamps the file
+(a few EXIF bytes). The copy runs on Nikon's card task, so the first three
+frames of a burst may be written slightly later than usual.

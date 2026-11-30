@@ -64,6 +64,9 @@ static void pre_code(uint32_t code)
         if (!z7_pre_log.h.codes[i][1]) { z7_pre_log.h.codes[i][0]=code;z7_pre_log.h.codes[i][1]=1;return; }
     }
 }
+#ifdef Z7_PRECAP_COPY
+#include "precap_copy.h"
+#endif
 /* Runs on Nikon's writer/notify tasks. Read-only. A claim word keeps two
  * tasks from filling the same slot; a call that loses the claim is counted
  * in by_kind only. */
@@ -73,6 +76,9 @@ __attribute__((used,noinline)) void z7_pre_record(uint32_t a0,uint32_t a1,uint32
     ++z7_pre_log.h.by_kind[kind];
     uint32_t ptr=kind==0u ? PRE_W(PRE_FILE_STATE+0x1cu) : kind==1u ? PRE_W(PRE_FILE_STATE+0x18u) : a1;
     if (kind<2u) a1=ptr;
+#ifdef Z7_PRECAP_COPY
+    if (kind==1u) z7_prc_card(a0,ptr);
+#endif
     uint32_t idle=0;
     if (!__atomic_compare_exchange_n(&z7_pre_busy,&idle,1u,0,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE)) return;
     if (kind>=2u) pre_code(a0);
@@ -156,6 +162,9 @@ __attribute__((noinline)) static void z7_pre_worker(void)
         }
     }
     uint32_t n=z7_pre_events,now=z7_pn_now();
+#ifdef Z7_PRECAP_COPY
+    z7_prc_worker(now-z7_pre_last_ms>=PRE_QUIET_MS);
+#endif
     if (n==z7_pre_written || z7_pre_saves+z7_pre_save_errors>=PRE_MAX_SAVES) return;
     if (now-z7_pre_last_ms>=PRE_QUIET_MS || now-z7_pre_save_ms>=PRE_BUSY_MS) { z7_pre_save_ms=now;z7_pre_save(); }
 }

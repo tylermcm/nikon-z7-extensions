@@ -187,3 +187,28 @@ power off. Then compare `Z7PC1.JPG` with the first photo Nikon wrote: they shoul
 match byte for byte, or differ only where Nikon's finalizer stamps the file
 (a few EXIF bytes). The copy runs on Nikon's card task, so the first three
 frames of a burst may be written slightly later than usual.
+
+## Next steps
+
+1. **Camera run of step 1 or step 2.** The log shows which writer path each
+   JPEG takes (card task vs file task), how many events one frame makes, the
+   record layout and destination byte during an H+ burst, and whether the
+   JPEG parts live in this processor's RAM. Step 2 also shows whether a copy
+   taken just before Nikon's write is byte-identical to the file Nikon saves.
+2. **Burst control probe.** Start a module-driven continuous burst with
+   `0x101ECFB0` (upstream's request is continuous with an 8-frame quota) and
+   stop it with `0x101ED3DF` while the half-press is held, writing to the card
+   as normal. This shows the Z7 accepts and stops module bursts; nothing is
+   held back yet.
+3. **Ring and hold-back.** During the half-press burst, keep each JPEG in the
+   step-2 buffers instead of letting the card job write it (upstream answers
+   the card job from its own task with the record's result and lease release,
+   which the Z7 writer twin maps field for field: result byte entry `+0x8C`,
+   lease owner `+0x330` released with `0x10129155(lease, 0xE)`, done notify
+   `0x041A0002`). Expired frames give their DCF reservation back.
+4. **Full press.** Freeze the ring, write the frames inside the window
+   (0.3-1 s) through Nikon's file object API (`0x103F7D6D` open by id,
+   `0x103F7E1D` prepare, `0x103F7F07` write, `0x1026FADD` finalize) and let
+   the burst continue normally while the button is held.
+5. **Menu.** Pre-capture switch, window and start source in the Photo shooting
+   menu next to Pixel shift shooting.

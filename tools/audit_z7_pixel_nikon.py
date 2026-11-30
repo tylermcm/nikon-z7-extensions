@@ -43,13 +43,19 @@ class NikonUnit(MenuUnit):
         self.effective_bias={}
         self.external_exposure=None;self.reject_property_value=None;self.j_after=None
         self.capture_latency_ms=0;self.remaining_capture_ms=0
-        self.extra_prefixes=('A:'+chr(92)+'DCIM'+chr(92),'A:'+chr(92)+'PS_','A:'+chr(92)+'Z7PSM.DAT','A:'+chr(92)+'Z7CLR.DAT')
+        self.extra_prefixes=('A:'+chr(92)+'DCIM'+chr(92),'A:'+chr(92)+'PS_','A:'+chr(92)+'Z7PSM.DAT','A:'+chr(92)+'Z7CLR.DAT','A:'+chr(92)+'Z7PRE.DAT')
         self.clr_native=[]   # (r0..r3) each time the stock upload worker 0x100D6130 is entered
+        self.pre_native=[]   # (address, r0..r3) each time a stock still-image writer handler is entered
         self.tint_stubs=None;self.tint_calls=[]
         # The upload workers' task objects (0xA1D87FD0, 0xA1D8813C) live in RAM the base
         # fixture does not map; zero means "not the stock entry", so nothing installs by default.
         try:self.u.mem_read(0xa1d87ffc,4)
         except Exception:self.u.mem_map(0xa1d80000,0x10000)
+        # Still-image writer slots (0xA2343618, 0xA23435E4) and writer state (0xA188D78C):
+        # unmapped in the base fixture; zero again means "not the stock entry".
+        for page in (0xa2340000,0xa1880000):
+            try:self.u.mem_read(page+0xd700,4)
+            except Exception:self.u.mem_map(page,0x10000)
         self.heap_next=HEAP;self.heap_live={};self.heap_peak=0
         self.measure=None   # (error, frames[4][7], plans[4][5]) supplied for pass 1
         self.reject_log=False;self.short_log=False;self.centre_noise=False;self.noise_reads=0;self.hold_noise=0;self.hold_reads=0;self.ok_after=None
@@ -98,6 +104,10 @@ class NikonUnit(MenuUnit):
             # answered here so the worker's own flow runs; the uploader records.
             self.tint_calls.append((address,)+tuple(u.reg_read(r) for r in (UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3)))
             self.ret(0);return
+        if address in (0x100aae56,0x100ab0aa,0x101f5d3a):
+            # Stock file/card dispatchers and pipeline notify: record the hand-over.
+            self.pre_native.append((address,)+tuple(u.reg_read(r) for r in (UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3)))
+            self.ret(0x5a5a);return
         if address in (0x100d6130,0x100d6024):
             # Stock upload workers: record the hand-over and return a marker.
             self.clr_native.append((address,)+tuple(u.reg_read(r) for r in (UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3)))
@@ -375,6 +385,8 @@ def tint_checks(f,restore,check,tick,word,symbols):
             ptrs=struct.unpack('<6I',bytes(f.u.mem_read(copy[25],24)))
             got=[list(struct.unpack('<66H',bytes(f.u.mem_read(p_,132)))) for p_ in ptrs];exp=tint_expected(tables)
             print('TINT-DEBUG tables',[(i,[j for j in range(66) if got[i][j]!=exp[i][j]][:5],got[i][:4],exp[i][:4]) for i in range(6)],flush=True)
+    if 'z7_probe_delta' in symbols:
+        probe_checks(f,check,word,symbols,hook_b);f.tint_stubs=None;return
     if 'z7_style_curve' in symbols:
         style_checks(f,check,word,symbols,hook_b);f.tint_stubs=None;return
     check('tint-photo-upload-gets-a-warm-copy-and-every-other-root-word-unchanged',ok)
@@ -442,6 +454,136 @@ def style_checks(f,check,word,symbols,hook_b):
     f.clock_offset+=100000;f.tint_calls=[];msg,rootp,words,rgb,cpxs,tail=style_root(f,native);f.call(hook_b,msg,0,0,0)
     ups=[c for c in f.tint_calls if c[0]==0x100d59c6]
     check('style-stops-after-90-seconds-and-Nikon-root-goes-through',len(ups)==1 and ups[0][2]==rootp)
+
+
+PROBE_SHOTS,PROBE_STEP,PROBE_WINDOW_MS=14,96,600000
+
+
+def probe_delta(n,row):
+    if 1<=n<=6:return PROBE_STEP if row==n-1 else 0
+    if 7<=n<=12:return -PROBE_STEP if row==n-7 else 0
+    return 0
+
+
+def probe_expected(native,n):
+    """Probe build: RGB tables copied unchanged; row n's paired CPXS delta, limited to [-512, 511]."""
+    cp=[list(struct.unpack_from('<32h',native,792+64*i)) for i in range(12)]
+    out=[]
+    for i in range(12):
+        a_,b_=cp[i&~1],cp[i|1];row=[]
+        for node in range(32):
+            lo=-512-min(a_[node],b_[node]);hi=511-max(a_[node],b_[node])
+            d=max(lo,min(hi,probe_delta(n,i>>1)));row.append(cp[i][node]+d)
+        out.append(struct.pack('<32h',*row))
+    return native[:792]+b''.join(out)
+
+
+def probe_checks(f,check,word,symbols,hook_b):
+    """CPXS probe: each photo upload in the window gets its scheduled change, byte for byte."""
+    applied=f.base+symbols['z7_tint_applied']
+    for name in ('standard','dream'):
+        native=(STYLE_FIXTURES/f'native-{name}.bin').read_bytes()
+        f.u.mem_write(applied,struct.pack('<I',0));seq_ok=True;untouched=True
+        for n in range(PROBE_SHOTS):
+            f.tint_calls=[];msg,rootp,words,rgb,cpxs,tail=style_root(f,native)
+            before=bytes(f.u.mem_read(0xa3d00100,0x2400))
+            f.call(hook_b,msg,0,0,0)
+            ups=[c for c in f.tint_calls if c[0]==0x100d59c6]
+            ok=len(ups)==1 and ups[0][2]!=rootp
+            if ok:
+                copy=list(struct.unpack('<53I',bytes(f.u.mem_read(ups[0][2],212))))
+                rp=struct.unpack('<6I',bytes(f.u.mem_read(copy[25],24)));cp=struct.unpack('<22I',bytes(f.u.mem_read(copy[26],88)))
+                got=b''.join(bytes(f.u.mem_read(x,132)) for x in rp)+b''.join(bytes(f.u.mem_read(x,64)) for x in cp[:12])
+                ok=got==probe_expected(native,n) and list(cp[12:])==tail and all(copy[i]==words[i] for i in range(53) if i not in (25,26))
+            seq_ok=seq_ok and ok and word(f,'z7_tint_applied')==n+1
+            untouched=untouched and bytes(f.u.mem_read(0xa3d00100,0x2400))==before
+        check(f'probe-{name}-fourteen-uploads-get-their-scheduled-colour-change-byte-for-byte',seq_ok)
+        check(f'probe-{name}-never-writes-Nikon-tables',untouched)
+        f.tint_calls=[];msg,rootp,words,rgb,cpxs,tail=style_root(f,native);f.call(hook_b,msg,0,0,0)
+        ups=[c for c in f.tint_calls if c[0]==0x100d59c6]
+        check(f'probe-{name}-fifteenth-upload-passes-Nikon-root-through',len(ups)==1 and ups[0][2]==rootp and word(f,'z7_tint_applied')==PROBE_SHOTS)
+    f.u.mem_write(applied,struct.pack('<I',0))
+    native=bytearray((STYLE_FIXTURES/'native-standard.bin').read_bytes());struct.pack_into('<h',native,792+64*3+10,600)
+    f.tint_calls=[];msg,rootp,words,rgb,cpxs,tail=style_root(f,bytes(native));f.call(hook_b,msg,0,0,0)
+    ups=[c for c in f.tint_calls if c[0]==0x100d59c6]
+    check('probe-out-of-range-colour-table-passes-Nikon-root-through',len(ups)==1 and ups[0][2]==rootp)
+    native=(STYLE_FIXTURES/'native-standard.bin').read_bytes()
+    f.tint_calls=[];msg,rootp,words,rgb,cpxs,tail=style_root(f,native)
+    f.u.mem_write(msg+16,struct.pack('<I',0x42170802));f.call(hook_b,msg,0,0,0)
+    ups=[c for c in f.tint_calls if c[0]==0x100d59c6]
+    check('probe-second-upload-call-site-also-applies',len(ups)==1 and ups[0][2]!=rootp)
+    f.u.mem_write(applied,struct.pack('<I',0))
+    f.clock_offset+=PROBE_WINDOW_MS;f.tint_calls=[];msg,rootp,words,rgb,cpxs,tail=style_root(f,native);f.call(hook_b,msg,0,0,0)
+    ups=[c for c in f.tint_calls if c[0]==0x100d59c6]
+    check('probe-stops-after-10-minutes-and-Nikon-root-goes-through',len(ups)==1 and ups[0][2]==rootp and word(f,'z7_tint_applied')==0)
+
+
+PRE_SLOTS=(0xa2343618,0xa23435e4,0xa188d798)
+PRE_NATIVES=(0x100aae57,0x100ab0ab,0x101f5d3b)
+PRE_STATE=0xa188d78c
+PRE_PATH='A:'+chr(92)+'Z7PRE.DAT'
+PRE_HEADER,PRE_EVENT,PRE_STORED=296,408,160
+PRE_FILE=PRE_HEADER+PRE_STORED*PRE_EVENT
+
+
+def pre_fixture(f,base=0xa3e00000):
+    """Two writer requests and a notify argument (96 known words each) in RAM."""
+    try:f.u.mem_write(base,bytes(16))
+    except Exception:f.u.mem_map(base,0x10000)
+    for addr in PRE_SLOTS+(PRE_STATE,):
+        try:f.u.mem_read(addr,4)
+        except Exception:f.u.mem_map(addr&~0xffff,0x10000)
+    req_file,req_card,arg=base,base+0x400,base+0x800
+    blocks={req_file:[0x1000+i for i in range(96)],req_card:[0x2000+i for i in range(96)],arg:[0x3000+i for i in range(96)]}
+    for p,w in blocks.items():f.u.mem_write(p,struct.pack('<96I',*w))
+    f.u.mem_write(PRE_STATE+0x18,struct.pack('<2I',req_card,req_file))
+    return req_file,req_card,arg,blocks
+
+
+def precap_checks(f,restore,check,tick,word,symbols):
+    """Read-only pre-capture log: three writer hooks, arguments, file layout, ring."""
+    hooks=[(f.base+symbols[n])|1 for n in ('z7_pre_hook_file','z7_pre_hook_card','z7_pre_hook_notify')]
+    f=restore();req_file,req_card,arg,blocks=pre_fixture(f)
+    f.u.mem_write(PRE_SLOTS[0],struct.pack('<I',0x10123457))
+    for s,n in zip(PRE_SLOTS[1:],PRE_NATIVES[1:]):f.u.mem_write(s,struct.pack('<I',n))
+    tick(f,2)
+    check('precap-log-installs-each-hook-only-over-its-stock-entry',f.read(PRE_SLOTS[0])==0x10123457 and
+          [f.read(s) for s in PRE_SLOTS[1:]]==hooks[1:] and word(f,'z7_pre_installed')==6)
+    f=restore();req_file,req_card,arg,blocks=pre_fixture(f)
+    for s,n in zip(PRE_SLOTS,PRE_NATIVES):f.u.mem_write(s,struct.pack('<I',n))
+    tick(f)
+    check('precap-log-installs-all-three-writer-hooks',[f.read(s) for s in PRE_SLOTS]==hooks and word(f,'z7_pre_installed')==7)
+    before={p:bytes(f.u.mem_read(p,384)) for p in blocks};state=bytes(f.u.mem_read(PRE_STATE,0x20))
+    f.pre_native=[]
+    r0=f.call(hooks[0],1,0x22,0x33,0x44);r1=f.call(hooks[1],3,0x55,0x66,0x77);r2=f.call(hooks[2],0x041a0002,arg,0x88,0x99)
+    r3=f.call(hooks[2],0x041a0001,5,0,0)
+    check('precap-log-hands-every-argument-to-each-stock-handler-unchanged',
+          (r0,r1,r2,r3)==(0x5a5a,)*4 and f.pre_native==[(0x100aae56,1,0x22,0x33,0x44),(0x100ab0aa,3,0x55,0x66,0x77),
+                                                       (0x101f5d3a,0x041a0002,arg,0x88,0x99),(0x101f5d3a,0x041a0001,5,0,0)])
+    check('precap-log-never-writes-Nikon-requests-or-writer-state',
+          all(bytes(f.u.mem_read(p,384))==before[p] for p in blocks) and bytes(f.u.mem_read(PRE_STATE,0x20))==state)
+    tick(f)
+    check('precap-log-waits-for-quiet-before-writing',PRE_PATH not in f.sound_files)
+    f.clock_offset+=4000;tick(f)
+    data=f.sound_files.get(PRE_PATH,b'')
+    ok=len(data)==PRE_FILE
+    if ok:
+        h=struct.unpack_from('<10I',data)
+        codes=struct.unpack_from('<64I',data,40)
+        ok=h[:5]==(0x4552375a,1,PRE_EVENT,4,4) and h[5]==7 and h[7:10]==(1,1,2) and codes[:4]==(0x041a0002,1,0x041a0001,1)
+        want=[(0,0,1,req_file,req_file,blocks[req_file]),(1,1,3,req_card,req_card,blocks[req_card]),
+              (2,2,0x041a0002,arg,arg,blocks[arg]),(3,2,0x041a0001,5,0,[0]*96)]
+        for k,(seq,kind,a0,a1,ptr,words) in enumerate(want):
+            e=struct.unpack_from('<102I',data,PRE_HEADER+k*PRE_EVENT)
+            ok=ok and (e[0],e[2],e[3],e[4],e[5])==(seq,kind,a0,a1,ptr) and list(e[6:])==words
+    if not ok:print('PRE-DEBUG',len(data),flush=True)
+    check('precap-log-file-holds-each-call-and-its-request-words-byte-for-byte',ok)
+    for i in range(200):f.call(hooks[i%2],1,0,0,0)
+    f.clock_offset+=4000;tick(f)
+    data=f.sound_files.get(PRE_PATH,b'')
+    seqs=[struct.unpack_from('<I',data,PRE_HEADER+PRE_EVENT*k)[0] for k in range(PRE_STORED)] if len(data)==PRE_FILE else []
+    check('precap-log-keeps-first-32-and-latest-128-events',sorted(seqs)==list(range(32))+list(range(204-128,204)) and
+          struct.unpack_from('<I',data,12)[0]==204)
 
 
 def main():
@@ -790,6 +932,8 @@ def main():
     check('SW0-previous-word-is-not-OK-and-never-cancels',len(f.fires)==4 and not word(f,'z7_pn_ok_cancels'))
     if 'z7_clr_hook_a' in symbols:
         colour_log_checks(f,restore,check,tick,word,symbols)
+    if 'z7_pre_hook_file' in symbols:
+        precap_checks(f,restore,check,tick,word,symbols)
     if 'z7_tint_root' in symbols:
         tint_checks(f,restore,check,tick,word,symbols)
     if a.warm_only:

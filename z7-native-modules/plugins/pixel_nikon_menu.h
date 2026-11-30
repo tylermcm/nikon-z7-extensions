@@ -75,6 +75,9 @@ static void z7_pn_set_mode(uint32_t mode)
 #ifdef Z7_COLOR_LOG
 #include "color_table_log.h"
 #endif
+#ifdef Z7_PRECAP_LOG
+#include "precap_log.h"
+#endif
 #include "pixel_nikon_exposure.h"
 static const char *z7_pn_title(uint32_t view)
 {

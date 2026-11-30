@@ -1,0 +1,124 @@
+# JPEG pre-capture on the original Z7: research and first probe
+
+Status: **research done, read-only probe `8d04120d` prepared (not yet run on
+the camera).** Target: JKWTCN's MIT [Z7II JPEG pre-capture](https://github.com/JKWTCN/z7ii-extensions/blob/8916ac34ede308aa713fda9d54c790f33749b910/docs/jpeg-pre-capture.md)
+(`plugins/pre_capture/`, unchanged between `8b76a65e` and `8916ac34`). Every Z7
+address below was derived from the Z7 C 3.80 firmware and checked there; no
+Z7II address is reused.
+
+## How the Z7II feature works (summary)
+
+With silent photography and Continuous H (extended), holding the shutter
+half-way (or AF-ON) makes a module task drive Nikon's own capture call in
+repeated H+ bursts. Each JPEG's card write is caught in Nikon's still-image
+writer tasks before the file is opened: the module copies the JPEG into its
+own RAM ring (up to 128 MB) and keeps the reserved file number. A full press
+freezes the ring; frames inside the chosen window (0.3 / 0.5 / 0.7 / 1 s) are
+written through Nikon's file API, unused reservations are rolled back, and
+the burst carries on while the button is held.
+
+On the Z7 that needs: the capture call, the shutter input, the file and card
+writer tasks, the pipeline notification, the JPEG part readers, a RAM pool,
+the file API and a few GUI/review hooks.
+
+## Fixed along the way: the Z7II reference image
+
+The Z7II comparison image used for porting (decoded statistically from
+`Z7_2_0170.bin`) was wrong in about 20% of its bytes: whole 64-KB blocks had
+the wrong XOR constant, fooled by 0xFF padding and common code bytes. It
+failed the module CRC on all five modules, and the writer code this feature
+needs was unreadable.
+
+Nikon uses the same key stream on both bodies. The Z7 C 3.80 mask that this
+repository's CRC-verified decoder already recovers
+(`z30_extensions.container.recover_mask` with the Z7 zero samples) decodes the
+Z7II container exactly: all five Z7II modules pass CRC-CCITT and all seven
+upstream code fingerprints match. Earlier Z7II-to-Z7 comparisons (pixel
+shift, merge, colour) used the old image; their Z7 addresses were confirmed
+on the Z7 and on the camera, so they stand.
+
+## Z7 hook slots, confirmed in assisted QEMU
+
+Read-only boot, sampled after boot and after 5 s of live view (identical).
+RAM `0xA1800000`-`0xA2C00000` was searched for each handler; each was found
+only in the slot listed.
+
+| Hook | Z7 slot | Holds | Identified by |
+|---|---|---|---|
+| File writer task dispatcher | `0xA2343618` | `0x100AAE57` | line-by-line twin of the Z7II dispatcher |
+| Card writer task dispatcher | `0xA23435E4` | `0x100AB0AB` | line-by-line twin |
+| Pipeline notify | `0xA188D798` | `0x101F5D3B` | the Z7 file writer calls `[0xA188D78C+0xC](0x041A0002, 1)` |
+| Image-saved notice | `0xA18D2750` | `0x104DB211` | still-file trace |
+| Review | `0xA1829B10` | `0x1030DD1F` | code match, predicted before the boot |
+| GUI capture (two) | `0xA1829B38`, `0xA1829B5C` | `0x102FC277` | code match; table matches the Z7II word for word |
+| Shutter input | `0xA238C1B4` | `0x1005F757` | pixel shift |
+| Capture call | n/a | `0x101ECFB0(request, callback)` | pixel shift |
+
+Writer state is `0xA188D78C` with different offsets from the Z7II: `+0x1`
+busy, `+0xC` notify, `+0x18` card request, `+0x1C` file request. Done events
+`0xA2343638` (file) and `0xA234362C` (card), set with `0x10170BE8`; writer lock
+`0xA2343644` (`0x101C345C` / `0x101C344C`). Z7 pipeline events are
+`0x041Axxxx` where the Z7II uses `0x041Bxxxx`.
+
+Still open: the GUI slot (`0xA1829B14` points outside the main image), the
+capture-UI slot (empty at idle), the accepted-frame count, a second-processor
+JPEG writer (the Z7 has no equivalent of the Z7II's event), and the stream
+hook.
+
+## Native calls for the JPEG ring and save (offline map)
+
+A call-graph walk from the confirmed twins (543 Z7II/Z7 function pairs at
+alignment ratio 0.7 or better), then nearest-twin offsets with a local search,
+places most of what the ring and the full-press save call. Several land on
+Z7 functions this repository's modules already use, which confirms them
+independently: cache clean `0x101E9F39`, property read `0x104065A5`, file
+open/write/close `0x1027C0DB` / `0x1027C049` / `0x1027BFCD`.
+
+| Role | Z7 |
+|---|---|
+| JPEG part getter / component id | `0x1026F6AF` / `0x1026F6F3` |
+| File object by id / path / release | `0x103F7D6D` / `0x103F80CF` / `0x103F7A4D` |
+| File object prepare / write / metadata invalidate | `0x103F7E1D` / `0x103F7F07` / `0x103F8151` |
+| Still-file finalizer (emits `0x041E0002`) | `0x1026FADD` |
+| DCF id kind / status | `0x103098CF` / `0x10309939` |
+| FS mapping mutex lock / unlock | `0x101641FB` / `0x101641DD` |
+| Exposure id reserve | `0x1031E397` |
+
+Not mapped yet: the DMA copy, the foreign-address map, the image pool
+(alloc/free/query), DCF-id validation, reservation rollback and metadata
+refresh. The pixel merge already allocates large buffers from the native heap,
+which may stand in for the pool.
+
+## Step 1: read-only writer log (`8d04120d`, prepared)
+
+| Candidate | Value |
+| --- | --- |
+| Source | `z7-native-modules/plugins/lcd_precap_log_checkpoint.c` (`--precap-log`) |
+| Module | 58,420 bytes, SHA-256 `8d04120d64bc68b8a7d31ea7a78e2b4f9a3b18f64f7bb537fd0240ca0f834534` |
+| Base | pixel-shift Nikon-menu build (everyday features plus pixel shift); no colour changes |
+| Log | `A:\Z7PRE.DAT`, fixed 65,576 bytes |
+
+It hooks the file and card writer dispatchers and the pipeline notify, each
+only over its stock entry. Each hook records its arguments, a timestamp and
+the first 96 words of the writer's request (or the notify argument), then
+jumps to Nikon's handler with every register restored. It never writes
+Nikon's memory. The image-saved notice is not hooked: this build's shutter
+sound and inverted playback already wrap it. The module's own worker writes
+the file after three quiet seconds (at most every 10 s, 40 times per
+power-on); it keeps the first 32 and the latest 128 events.
+
+Decode the camera log with `tools/decode_z7_precap_log.py Z7PRE.DAT out.json`.
+
+Offline: capture audit 160 checks including 7 for the log
+(installs only over stock entries, every argument handed on unchanged,
+Nikon's requests and writer state untouched, waits for quiet, file byte for
+byte, first-32/latest-128 ring), display suite 277, emulator menus 59 twice,
+repository tests 127. The merge (`de08429d`), Portra (`6db2dbbd`) and colour
+probe (`fb8a2716`) builds still rebuild byte for byte.
+
+**Camera check:** silent photography on, Continuous H (extended), JPEG (any
+size) to one card. Take a single photo, then a burst of about 2 s, then hold
+half-press for a few seconds without shooting. Wait 5 s before powering off,
+then bring the card back. The log shows which writer path each JPEG takes,
+how many events one frame produces, and the request layout needed to copy a
+JPEG out before it is written.

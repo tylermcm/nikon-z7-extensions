@@ -38,6 +38,8 @@ def main():
     profiles.add_argument('--pixel-shift',action='store_true',help='EXPERIMENTAL: first real Z7 pixel-shift series (4 module-fired frames, calibrated x 20 / y 18 steps, settle delays, D2 apply restore)')
     profiles.add_argument('--pixel-deadzone',action='store_true',help='EXPERIMENTAL: pixel-shift y dead-zone run (20 module-fired frames of small y steps, x control, direction tests)')
     profiles.add_argument('--pixel-nikon-menu',action='store_true',help='EXPERIMENTAL: Nikon-style pixel shift settings, 4/8/16/32 frames')
+    profiles.add_argument('--precap-log',action='store_true',help='EXPERIMENTAL: pixel-shift Nikon-menu build plus a read-only JPEG pre-capture probe logging the still-image writers (A:\\Z7PRE.DAT)')
+    profiles.add_argument('--color-probe',action='store_true',help='EXPERIMENTAL: colour-log build plus the CPXS response probe (14 photo uploads in the first 10 minutes, one known colour-table change each)')
     profiles.add_argument('--color-style',action='store_true',help='EXPERIMENTAL: colour-log build plus one Flexible Color style (color_style_preset.h) on photos in the first 90 s after power-on')
     profiles.add_argument('--color-tint',action='store_true',help='EXPERIMENTAL: colour-log build plus the photo tint test (warm tint on photos in the first 90 s after power-on)')
     profiles.add_argument('--color-log',action='store_true',help='EXPERIMENTAL: pixel-shift Nikon-menu build plus a read-only colour-table logger (A:\\Z7CLR.DAT)')
@@ -47,11 +49,13 @@ def main():
     profiles.add_argument('--sound-lab',action='store_true',help='EXPERIMENTAL: shutter-sound build whose volume row also offers levels 8/9 and driver tone values')
     profiles.add_argument('--movie-orientation',action='store_true',help='Offline cumulative API72 build with guarded movie orientation publication; task quiescence and hardware unverified')
     a=p.parse_args();out=require_private_output(a.output)
+    if a.color_probe:
+        a.color_style=True
     if a.color_style:
         a.color_tint=True
     if a.color_tint:
         a.color_log=True
-    if a.color_log:
+    if a.color_log or a.precap_log:
         a.pixel_nikon_menu=True
     if a.pixel_nikon_menu:
         a.pixel_menu=True
@@ -74,10 +78,15 @@ def main():
         source=ROOT/'z7-native-modules/plugins/lcd_pixel_nikon_checkpoint.c'
     if a.color_log:
         source=ROOT/'z7-native-modules/plugins/lcd_color_log_checkpoint.c'
+    if a.precap_log:
+        assert not a.color_log
+        source=ROOT/'z7-native-modules/plugins/lcd_precap_log_checkpoint.c'
     if a.color_tint:
         source=ROOT/'z7-native-modules/plugins/lcd_color_tint_checkpoint.c'
     if a.color_style:
         source=ROOT/'z7-native-modules/plugins/lcd_color_style_checkpoint.c'
+    if a.color_probe:
+        source=ROOT/'z7-native-modules/plugins/lcd_color_probe_checkpoint.c'
     packet,meta=build(source,zig=ZIG.resolve(),function_details=functions)
     again,other=build(source,zig=ZIG.resolve(),function_details=other_functions)
     assert packet==again and meta==other and functions==other_functions
@@ -106,10 +115,14 @@ def main():
     meta['configuration']['pixel_nikon_menu']=a.pixel_nikon_menu
     if a.color_log:
         meta['configuration']['color_log']=True
+    if a.precap_log:
+        meta['configuration']['precap_log']=True
     if a.color_tint:
         meta['configuration']['color_tint']=True
     if a.color_style:
         meta['configuration']['color_style']=True
+    if a.color_probe:
+        meta['configuration']['color_probe']=True
     out.mkdir(parents=True)
     (out/'Z7APP.BIN').write_bytes(packet)
     (out/'module.json').write_text(json.dumps(meta,indent=2)+'\n',encoding='utf-8',newline='\n')

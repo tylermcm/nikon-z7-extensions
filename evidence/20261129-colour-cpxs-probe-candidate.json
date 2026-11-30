@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "date": "2026-11-29",
+  "feature": "colour-cpxs-probe-candidate",
+  "module_sha256": "fb8a27168a29ca5ce25bc2dcb50a063fe6d51c158a67b048a0a4c912c4397c83",
+  "module_bytes": 61100,
+  "hook": "logger hooks on both upload workers; worker B continues in a relocated copy (span 0x100D6024-0x100D6334, FNV 0xD20BE832) whose two uploader calls go to the tint stub",
+  "probe": "photo uploads 0-13 within 600 s of power-on: 0 baseline, 1-6 +96 on CPXS row A-F, 7-12 -96 on row A-F, 13 baseline (paired banks, all 32 nodes, limited to [-512, 511]); RGB tables copied unchanged; later uploads pass through; Nikon root and tables never written",
+  "log_file": "A:\\\\Z7CLR.DAT v2: fixed 66,888 bytes; header pad = number of probed uploads",
+  "offline": {
+    "capture_merge_colour_log_and_probe": 170,
+    "display": 277,
+    "native_menu_qemu": 59,
+    "native_menu_qemu_runs": 2,
+    "repository_tests": 127,
+    "rebuilds_byte_for_byte": [
+      "de08429d (merge step 4)",
+      "6db2dbbd (Portra Z7 cal 1)"
+    ]
+  },
+  "camera_tested": false,
+  "staged": false
+}

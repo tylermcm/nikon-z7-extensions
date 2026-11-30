@@ -16,7 +16,7 @@ AE bracketing, the automatic setup and J-cancel were finished.
 | Candidate | Value |
 | --- | --- |
 | Source | `z7-native-modules/plugins/lcd_pixel_nikon_checkpoint.c` (`--pixel-nikon-menu`) |
-| Module | 61,484 bytes, SHA-256 `5980173f550932def7fc6cfb45e9f3ced2629f6c5ca54586de2af0c02ed8921a` |
+| Module | 61,100 bytes, SHA-256 `fb8a27168a29ca5ce25bc2dcb50a063fe6d51c158a67b048a0a4c912c4397c83` |
 | Host | Existing installed host; no firmware update |
 | Settings file | `A:\Z7PXL.DAT` (count, delay, interval, folder options, AE choices) |
 | Log | `A:\Z7PIX.DAT` (decode with `tools/decode_z7_pixel_menu_log.py`) |
@@ -363,6 +363,136 @@ strong; calibration against NX Studio comes next.
 **Camera check:** Picture Control Standard, fixed white balance, NEF or
 NEF+JPEG. Two photos of one scene in the first minute, two more after two
 minutes, then bring the card back.
+
+## In-camera colour, step 4: Portra 800 calibrated for the Z7 (`6db2dbbd`, works on the camera)
+
+Step 3 (`5980173f`) worked mechanically: the log counted 3 styled photo
+uploads inside the window, and those photos came out restyled. The look was
+wrong, though: deeper blacks, brighter whites and stronger reds (darkest 1%
+8 vs 19, brightest 1% 232 vs 230, red/green 2.00 vs 1.84), the opposite of
+Portra's faded film look.
+
+NX Studio does not offer Flexible Color for Z7 NEFs (relabelling the file as a
+Z8 unlocks the recipe but the Z8 decoder then fails). So the reference came
+from a genuine Z8 NEF (raw.pixls.us): NX Studio Standard and Portra 800
+exports of the same file give Portra's tone change. NX Studio's Standard
+export of a Z7 NEF matches the Z7's own rendering, so that change can be
+applied to the Z7 scene directly. Portra lifts black (5 -> 11), opens the
+shadows (50 -> 61), compresses the highlights (200 -> 183) and stops at 245,
+with slightly warmer neutrals.
+
+On the Z7 the Standard photo RGB tables are the identity; the tone comes from
+a later stage. Upstream's measured EXPEED 6 neutral response predicts the
+step 3 photos from the step 3 curve (green and blue 1/5/50/95/99% levels within
+a few codes), so the new curve is the Portra tone pulled back through that
+response. Colour tables are left unchanged in this build (tone only); a
+colour pass needs a reference scene with more hues. The emulator compares the
+result byte for byte with upstream's unchanged z72_style_prepare.
+
+**Camera check:** same as step 3: Picture Control Standard, fixed white
+balance, two photos in the first minute, two after two minutes.
+
+**Camera result (Nov 29):** the log counted 3 styled uploads again. The two
+photos inside the window came out with the Portra tone, and the two after it
+are plain Standard. All four have the same exposure (1/4 s, f/4, ISO 500),
+the same white balance and the same raw levels (raw red/green 1.35, blue/green
+0.67 in each), so the pairs compare directly. Mapping the Standard pair onto
+the styled pair level by level lands on the planned curve within 3.7 output
+levels on average (black lift green 10 vs 12, midtones 120 vs 116, red top
+end 228 vs 240). The planned curve applied to the Standard pair matches the
+styled pair better than Standard does (mean pixel difference 6.1 vs 9.0).
+
+What is still off: green midtones sit 5 to 8 levels above the plan, and
+clipped red highlights compress further than planned, so this pink-lit scene
+reads peachier than the prediction. Both were measured on a strongly coloured
+scene, not on neutral grey, so the next calibration should use a neutral
+target (white paper or a grey card) plus a colourful daylight scene.
+
+**Second check (Nov 29): wall and outdoor scene.** Two shots of a plain wall
+under the same lamp, then an outdoor golden-hour scene, each as an in-window
+pair and an after-window pair. The colour log held no upload entries this
+time, so the pairs were told apart by their timestamps and by the lifted
+blacks. The light changed between pairs (raw brightness differs by 7 to 15%),
+so each photo was mapped from its own raw data to its JPEG and the styled and
+Standard curves were compared at equal raw level. On the outdoor scene the
+styled tone stays within about 8 output levels of the plan across the range
+(for example green 50 -> 58 vs 57 planned, 170 -> 168 vs 166, 200 -> 189 vs
+184). The wall covered only a narrow range (green 130 to 190) and its red
+channel clipped under the pink lamp; there green 170 -> 174 vs 166 planned,
+the same small midtone excess seen on the jar.
+
+Tone is therefore close enough for this build. Colour cannot be calibrated
+from Z7 photos alone: there is no Portra reference for these scenes, because
+NX Studio will not apply Flexible Color to Z7 files. The next colour step
+needs a reference rendering first (NX Studio's own engine driven directly, as
+upstream does, or a colourful genuine Z8 NEF).
+
+**Colour reference found (Nov 29).** NX Studio does render Flexible Color on
+Z7 files. Set the Picture Control processing to "Latest Picture Control"
+rather than "Camera compatible", and give the photo a sidecar carrying the
+recipe. The sidecar is copied from an NX Studio edit of the Z8 file; only the
+Picture Control filter is kept, and no program file is changed. Check: the
+same sidecar on a copy of the Z8 NEF reproduces NX Studio's earlier Portra
+export (mean difference 0.3 levels, maximum 3).
+
+On the jar (the same exposure as the camera pairs), NX Studio's Portra is
+close to Standard (mean colour difference dE 4.8). The calibrated camera build
+is further from it (dE 10.2). Real Portra keeps this scene's pink hue, lifts
+red shadows (10 -> 27) and adds a little chroma (35 -> 38). The build's
+neutral, per-channel curve instead pushes the pink towards peach and lowers
+chroma (35 -> 32). So Portra's effect depends on hue, and a tone curve
+measured on grey cannot reproduce it. The next build should be fitted to NX
+Studio Standard/Portra pairs of the same Z7 photos, covering tone and colour
+(CPXS) together.
+
+NX Studio's Standard with "Latest Picture Control" matches the camera's own
+JPEG (mean dE 1.75 jar, 0.70 wall, 1.70 outdoor), so its Standard/Portra pairs
+are valid targets. Measured against real Portra (mean dE; lower is better):
+
+| Scene | Standard | 6db2dbbd curve | Best per-channel curve | Same, scene held out |
+|---|---|---|---|---|
+| Jar | 5.15 | 6.02 | 3.17 | 4.42 |
+| Wall | 2.87 | 7.19 | 1.39 | 3.25 |
+| Outdoor | 6.87 | 7.50 | 4.64 | 6.05 |
+| Z8 landscape | 6.47 | 6.00 | 6.51 | 9.66 |
+
+The card build is further from real Portra than plain Standard on every Z7
+scene. Even the best per-channel tone curve does not carry over between
+scenes: fitted on the warm Z7 scenes it makes the green Z8 landscape worse.
+Portra's change depends on hue, so the colour (CPXS) stage has to be used, and
+its response on the Z7 has not been measured. Next: a probe build that applies
+one known CPXS change per photo to a colourful scene, to measure that response
+before fitting.
+
+## In-camera colour, step 5: colour-stage probe (`fb8a2716`, on the card, camera run pending)
+
+Portra's change depends on hue, so a Flexible Color port has to use the
+camera's colour (CPXS) tables, and their response on the Z7 has not been
+measured. This build measures it. Tone is left alone: Nikon's RGB tables are
+copied unchanged. Each photo upload in the first ten minutes after power-on
+gets one known colour-table change, in order:
+
+| Photo | Change |
+|---|---|
+| 1 | none (baseline) |
+| 2-7 | +96 on CPXS row A, B, C, D, E, F |
+| 8-13 | -96 on row A, B, C, D, E, F |
+| 14 | none (baseline) |
+| 15 on | none (Nikon's tables pass through) |
+
+Both banks of a row change together, on all 32 nodes, and stay inside
+Nikon's range [-512, 511]. Nikon's root and tables are never written. The
+emulator checks all fourteen steps byte for byte on two sets of real Z7
+tables, the pass-through after fourteen and after ten minutes.
+
+**Camera check:** tripod, one colourful daylight scene that does not change,
+Picture Control Standard, Daylight (or another fixed) white balance, fixed
+manual exposure, NEF + JPEG or NEF. Power on, take fourteen photos within ten
+minutes, one at a time (no bursts). Then take one more as a pass-through
+check.
+
+Staged on 2026-11-29 with every earlier card file kept (`6db2dbbd` parked
+first). The fourteen-photo run has not been taken yet.
 
 ## Open: blank Photo shooting row label
 

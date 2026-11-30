@@ -107,9 +107,9 @@
       "id": "jpeg-pre-capture",
       "name": "JPEG pre-capture",
       "upstream_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/jpeg-pre-capture.md",
-      "status": "not_ported",
-      "remaining": "Original-Z7 capture buffer/task/file pipeline needed",
-      "local_review": null,
+      "status": "in_progress",
+      "remaining": "Z7 writer hooks confirmed in QEMU; read-only writer log (8d04120d) awaits a camera run, then the JPEG ring and full-press save",
+      "local_review": "JPEG_PRECAPTURE_RESEARCH.md",
       "hardware_parity_verified": false
     },
     {

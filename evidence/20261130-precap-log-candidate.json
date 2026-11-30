@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "date": "2026-11-30",
+  "feature": "jpeg-pre-capture-writer-log-candidate",
+  "module_sha256": "8d04120d64bc68b8a7d31ea7a78e2b4f9a3b18f64f7bb537fd0240ca0f834534",
+  "module_bytes": 58420,
+  "hooks": {
+    "file_dispatcher": {
+      "slot": "0xA2343618",
+      "native": "0x100AAE57"
+    },
+    "card_dispatcher": {
+      "slot": "0xA23435E4",
+      "native": "0x100AB0AB"
+    },
+    "pipeline_notify": {
+      "slot": "0xA188D798",
+      "native": "0x101F5D3B"
+    }
+  },
+  "slots_confirmed": "assisted QEMU read-only boot, each handler the only such word in RAM 0xA1800000-0xA2C00000",
+  "behaviour": "read-only: records arguments, a timestamp and 96 request/argument words, then jumps to the stock handler with registers restored; never writes Nikon memory",
+  "log_file": "A:\\Z7PRE.DAT v1, fixed 65,576 bytes, first 32 + latest 128 events",
+  "offline": {
+    "capture_audit": 160,
+    "precap_log_checks": 7,
+    "display": 277,
+    "native_menu_qemu": 59,
+    "native_menu_qemu_runs": 2,
+    "repository_tests": 127,
+    "rebuilds_byte_for_byte": [
+      "de08429d (merge step 4)",
+      "6db2dbbd (Portra Z7 cal 1)",
+      "fb8a2716 (CPXS probe)"
+    ]
+  },
+  "camera_tested": false,
+  "staged": false
+}

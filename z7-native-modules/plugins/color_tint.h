@@ -23,7 +23,9 @@
 #define TINT_SPAN_BYTES 0x310u
 #define TINT_SPAN_HASH 0xd20be832u
 #define TINT_UPLOADER 0x100d59c7u
+#ifndef TINT_WINDOW_MS
 #define TINT_WINDOW_MS 90000u
+#endif
 static const uint32_t tint_calls[][2]={
     {0x2cu,0x100d56edu},{0x34u,0x100d685fu},{0x40u,0u},{0x54u,0x100d5f23u},{0x5au,0x100d685fu},
     {0x62u,0x100d685fu},{0x72u,0x10104d8du},{0x7cu,0x10104d95u},{0x94u,0u}};   /* 0 = uploader -> tint */
@@ -33,7 +35,14 @@ static _Alignas(64) uint32_t tint_root[2][CLR_ROOT+3u];
 static _Alignas(64) uint32_t tint_ptrs[2][8];
 static _Alignas(64) uint16_t tint_rgb[2][CLR_RGB][CLR_RGB_BYTES/2u];
 #ifdef Z7_COLOR_STYLE
+#ifdef Z7_COLOR_PROBE
+#include "color_probe_preset.h"
+#else
 #include "color_style_preset.h"
+#endif
+#ifndef Z7_STYLE_DELTA
+#define Z7_STYLE_DELTA(n,row,node) z7_style_cpxs_delta[row][node]
+#endif
 /* Style build: also the colour (CPXS) tables. root[26] points at 22
  * pointers; the first 12 are 32 s16 coefficients (6 rows x 2 banks). */
 static _Alignas(64) uint32_t tint_cpxs_ptrs[2][22];
@@ -82,6 +91,9 @@ __attribute__((used,noinline)) uint32_t z7_tint_root(uint32_t root)
     if (!clr_ram(m,CLR_MATRIX) || (CLR_W(m+0x38u)>>16&0xffu) || !clr_ram(r,4u*CLR_RGB)) { ++z7_tint_passed;return root; }
     for (uint32_t i=0;i<CLR_RGB;++i) if (!clr_ram(CLR_W(r+4u*i),CLR_RGB_BYTES)) { ++z7_tint_passed;return root; }
     uint32_t n=z7_tint_applied,b=n&1u;
+#ifdef Z7_PROBE_SHOTS
+    if (n>=Z7_PROBE_SHOTS) { ++z7_tint_passed;return root; }
+#endif
 #ifdef Z7_COLOR_STYLE
     /* All twelve colour tables must be present and inside Nikon's range,
      * as z72_style_prepare requires; otherwise Nikon's root goes through. */
@@ -103,7 +115,7 @@ __attribute__((used,noinline)) uint32_t z7_tint_root(uint32_t root)
              * get the same change, limited so both stay in [-512, 511]. */
             int32_t a=style_cpxs(ta,node),bb=style_cpxs(tb,node);
             int32_t low=-512-(a<bb ? a : bb),high=511-(a>bb ? a : bb);
-            int32_t d=z7_style_cpxs_delta[i>>1][node];
+            int32_t d=Z7_STYLE_DELTA(n,i>>1,node);
             d=d<low ? low : d>high ? high : d;
             tint_cpxs[b][i][node]=(int16_t)(i<Z7_STYLE_CLEAR_CPXS ? 0 : style_cpxs(t,node)+d);
         }

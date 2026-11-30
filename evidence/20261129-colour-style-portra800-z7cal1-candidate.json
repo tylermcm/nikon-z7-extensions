@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "date": "2026-11-29",
+  "feature": "colour-style-portra800-z7cal1-candidate",
+  "module_sha256": "6db2dbbd3f70169f4c22c2411b913cbcbed424753139e6bf43c8eeea3f26c812",
+  "module_bytes": 61036,
+  "hook": "logger hooks on both upload workers; worker B continues in a relocated copy (span 0x100D6024-0x100D6334, FNV 0xD20BE832) whose two uploader calls go to the tint stub",
+  "style": "Portra 800 (ArmitageKPortra800.NP3), Z7 calibration 1: tone target from NX Studio Standard->Portra on a Z8 NEF, pulled back into RGB-table codes through the EXPEED 6 neutral response; photo RGB curves only (colour tables unchanged), first 90 s after power-on; equal to z72_style_prepare byte for byte on real Z7 tables; Nikon root and tables never written",
+  "log_file": "A:\\\\Z7CLR.DAT v2: fixed 66,888 bytes; both workers, first 4 + latest 12 each, 32 other-message summaries; written by the module task",
+  "offline": {
+    "capture_merge_colour_log_and_style": 168,
+    "display": 277,
+    "native_menu_qemu": 59,
+    "native_menu_qemu_runs": 2,
+    "exposure_conversion": 34,
+    "native_folder": 12,
+    "repository_tests": 127
+  },
+  "qemu_colour_log": {
+    "z7_clr_installed": 3,
+    "z7_clr_others": 0,
+    "z7_clr_saves": 0,
+    "z7_clr_save_errors": 0,
+    "events": [
+      0,
+      0
+    ],
+    "slots": [
+      "0xa2bf9c0b",
+      "0xa2bf9c25"
+    ],
+    "hooks": [
+      "0xa2bf9c0b",
+      "0xa2bf9c25"
+    ],
+    "tint_prepared": 1,
+    "worker_b_target": "0xa2cbad81",
+    "tint_code": "0xa2cbad81"
+  },
+  "derivation": ".private/research/20261128-color-port/COLOR_PORT_MAP.md (private)",
+  "camera_tested": false,
+  "staged": false
+}

@@ -491,7 +491,11 @@ static uint32_t sm_render(uint32_t object)
 #ifdef Z7_SOUND_FOLDER
         if (z7_settings_view==5) {
             sm_text_put(231+physical_row,names[row]);
-#ifdef Z7_PRECAP
+#ifdef Z7_VALUE_WIDTH_PROBE
+            /* Measurement-only builds (never staged): one test string per row,
+             * rendered by Nikon's font in the emulator to measure pixel widths. */
+            sm_text_put(238+physical_row,physical_row<5u ? z7_width_probe_values[physical_row] : row==0 ? z7_sl_value_text() : row==1 ? z7_sf_value_text() : z7_pcp_value_text());
+#elif defined(Z7_PRECAP)
             sm_text_put(238+physical_row,row==0 ? z7_sl_value_text() : row==1 ? z7_sf_value_text() : row==3 ? z7_pcp_value_text() : "");
 #else
             sm_text_put(238+physical_row,row==0 ? z7_sl_value_text() : row==1 ? z7_sf_value_text() : "");

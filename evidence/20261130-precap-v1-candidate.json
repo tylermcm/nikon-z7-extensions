@@ -2,8 +2,8 @@
  "schema": 1,
  "date": "2026-11-30",
  "feature": "jpeg-pre-capture-v1-candidate",
- "module_sha256": "ae4a681f8de43d5293512773f898c7a047df66f3da07f8bd7fc8a1e408f5906d",
- "module_bytes": 63432,
+ "module_sha256": "f9bdb9723ba1c92fb69070a7053220b843c3da57dfcce1f61cdfed4e83b6845b",
+ "module_bytes": 63560,
  "builds_on": "c9730f20 shadow copy, d5e4167f writer log",
  "menu": "Display settings > Extras > JPEG pre-capture: Off / 0.3 / 0.5 / 0.7 / 1 s (not saved)",
  "design": "half-press: continuous burst 0x101ECFB0 {0,0,0,0,0,1,0,8}; card dispatcher does Nikon writer 0x100AAFE0 work minus export 0x10324568, JPEG into 8x16 MB heap ring; full press consumed, ring frozen; release: stop 0x101ED3DF, window frames written to Nikon path (0x103F7D6D/0x103F80CF) or A:\\PC_nnnn.JPG",
@@ -53,10 +53,45 @@
     "capture:precap-copy",
     "capture:color"
    ]
+  },
+  "scoped_gates_f9bdb972": {
+   "scoped": true,
+   "baseline": "ae4a681f",
+   "diff": {
+    "changed": 6,
+    "added": 2,
+    "removed": 0,
+    "unchanged": 577
+   },
+   "ran": {
+    "display": 277,
+    "qemu": 59,
+    "capture:precap": 49,
+    "unit": "Ran 136 tests in 20.507s",
+    "rebuild:pixel-nikon-menu": "de08429d",
+    "rebuild:color-probe": "fb8a2716",
+    "rebuild:precap-log": "d5e4167f",
+    "rebuild:precap-copy": "c9730f20"
+   },
+   "value_widths": {
+    "Off": 55,
+    "0.3": 56,
+    "0.5": 56,
+    "0.7": 56,
+    "1.0": 55,
+    "Mem!": 70,
+    "JPG!": 70
+   },
+   "card_px": 75
   }
  },
  "camera_tested": false,
  "staged": false,
- "supersedes": "8c639ffd",
- "hardening": "32-byte block copy; metadata invalidate 0x103F815B + refresh 0x1035FE93 after saving under Nikon names; rollback 0x1031DCD5 for held frames never written; each guarded by stock code words"
+ "supersedes": "ae4a681f",
+ "hardening": "32-byte block copy; metadata invalidate 0x103F815B + refresh 0x1035FE93 after saving under Nikon names; rollback 0x1031DCD5 for held frames never written; each guarded by stock code words",
+ "camera_run_1": {
+  "module": "ae4a681f",
+  "result": "menu showed \"No mem\" (clipped): fewer than three 16 MB heap slots; nothing written to the card"
+ },
+ "fix": "slot sizes 16/12/8/6/4 MB with heap probe logged on refusal; menu values measured in Nikon font to fit \"Card\" (75 px)"
 }

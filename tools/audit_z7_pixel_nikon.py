@@ -693,6 +693,7 @@ PCP_STUBS={0x101c345c:'enter',0x101c344c:'leave',0x10170be8:'event',0x100aafe0:'
            0x1031dcd4:'rollback',0x103f815a:'invalidate',0x1035fe92:'refresh'}
 PCP_GEN,PCP_FRAME=16*4,8*4
 PCP_HEAD=15*4
+PCP_SIZE=PCP_HEAD+16*16*4+64*8*4+48
 
 
 def pcp_id(n,kind=0):return (((114<<14)|n)<<5)|kind
@@ -769,9 +770,15 @@ def precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put):
     put(f,'z7_settings_view',5);lab=labels(f)
     check('extras-page-shows-JPEG-pre-capture-row-Off',lab.get(234)=='JPEG pre-capture' and lab.get(241)=='Off' and lab.get(235)=='Back')
     press(f,3);lab=labels(f)
-    check('menu-row-cycles-to-0.3-s',word(f,'z7_pcp_window_index')==1 and lab.get(241)=='0.3 s')
-    for want in ('0.5 s','0.7 s','1 s','Off'):press(f,3)
-    check('menu-row-cycles-through-all-windows-back-to-Off',word(f,'z7_pcp_window_index')==0 and labels(f).get(241)=='Off')
+    check('menu-row-cycles-to-0.3',word(f,'z7_pcp_window_index')==1 and lab.get(241)=='0.3')
+    seen=[lab.get(241)]
+    for _ in range(4):press(f,3);seen.append(labels(f).get(241))
+    check('menu-row-cycles-through-all-windows-back-to-Off',word(f,'z7_pcp_window_index')==0 and seen==['0.3','0.5','0.7','1.0','Off'])
+    shown=set(seen)
+    for error in (1,3):
+        put(f,'z7_pcp_window_index',2);put(f,'z7_pcp_error',error);shown.add(labels(f).get(241))
+    put(f,'z7_pcp_error',0);put(f,'z7_pcp_window_index',0)
+    check('every-value-the-row-can-show-is-one-of-the-measured-values-that-fit',shown=={'Off','0.3','0.5','0.7','1.0','Mem!','JPG!'} and all(len(x)<=4 for x in shown))
 
     f=run(f)
     check('enabling-allocates-eight-16MB-slots-and-keeps-headroom',word(f,'z7_pcp_slots')==8 and len(f.heap_live)==8 and
@@ -779,8 +786,14 @@ def precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put):
     f=run(f,heap_mb=100)
     check('smaller-heap-takes-fewer-slots-and-leaves-one-free',word(f,'z7_pcp_slots')==5 and len(f.heap_live)==5)
     f=run(f,heap_mb=40)
-    check('too-little-heap-refuses-with-No-mem-and-frees-everything',word(f,'z7_pcp_slots')==0 and not f.heap_live and
-          word(f,'z7_pcp_error')==1 and (put(f,'z7_settings_view',5) or labels(f).get(241)=='No mem'))
+    check('a-heap-too-small-for-16MB-slots-falls-back-to-three-8MB-slots',word(f,'z7_pcp_slots')==3 and len(f.heap_live)==3 and
+          word(f,'z7_pcp_slot_bytes')==8<<20 and all(v<(9<<20) for v in f.heap_live.values()) and word(f,'z7_pcp_state')==1)
+    f=run(f,heap_mb=14)
+    data=f.sound_files.get(PCP_LOG,b'')
+    probe=list(struct.unpack_from('<10I',data,PCP_HEAD+16*PCP_GEN+64*PCP_FRAME)) if len(data)==PCP_SIZE else []
+    check('too-little-heap-shows-Mem!-frees-everything-and-logs-the-heap-probe',word(f,'z7_pcp_slots')==0 and not f.heap_live and
+          word(f,'z7_pcp_error')==1 and (put(f,'z7_settings_view',5) or labels(f).get(241)=='Mem!') and
+          probe==[16,0,12,1,8,1,6,2,4,3])
 
     f=run(f);tick(f,2)
     check('no-burst-without-a-half-press',not f.fires and word(f,'z7_pcp_state')==1)
@@ -819,8 +832,8 @@ def precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put):
     # Mixed output stops holding and the burst.
     g=run(f);half(g);tick(g);pcp_job(g,103,kind=1);card(g)
     check('non-JPEG-job-goes-to-Nikons-writer-and-latches-JPEG-only',calls(g)==['enter','writer','aux','leave','event'] and word(g,'z7_pcp_mixed')==1)
-    tick(g);check('non-JPEG-stops-the-burst-and-shows-JPEG?',calls(g)[-1:]==['stop'] and word(g,'z7_pcp_state')==4 and
-          (put(g,'z7_settings_view',5) or labels(g).get(241)=='JPEG?'))
+    tick(g);check('non-JPEG-stops-the-burst-and-shows-JPG!',calls(g)[-1:]==['stop'] and word(g,'z7_pcp_state')==4 and
+          (put(g,'z7_settings_view',5) or labels(g).get(241)=='JPG!'))
     g=run(f);half(g);tick(g);pcp_job(g,103,count=2);card(g)
     check('two-file-request-NEF-plus-JPEG-is-never-held',calls(g)==['enter','writer','aux','leave','event'] and word(g,'z7_pcp_mixed')==1)
 
@@ -852,11 +865,11 @@ def precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put):
           word(f,'z7_pcp_state')==1)
     f.clock_offset+=2500;tick(f)
     data=f.sound_files.get(PCP_LOG,b'')
-    ok=len(data)==PCP_HEAD+16*PCP_GEN+64*PCP_FRAME
+    ok=len(data)==PCP_SIZE
     if ok:
         h=struct.unpack_from('<15I',data);g1=struct.unpack_from('<16I',data,PCP_HEAD+PCP_GEN*1)
         fr=[struct.unpack_from('<8I',data,PCP_HEAD+16*PCP_GEN+PCP_FRAME*k) for k in range(4)]
-        ok=h[:2]==(0x5043375a,2) and h[4]==8 and h[7]==1 and h[8]==4 and g1[0]==1 and g1[6:10]==(4,1,2,0) and g1[14:16]==(2,1) and \
+        ok=h[:2]==(0x5043375a,3) and h[4]==8 and h[5]==16<<20 and h[7]==1 and h[8]==4 and g1[0]==1 and g1[6:10]==(4,1,2,0) and g1[14:16]==(2,1) and \
            [x[2] for x in fr]==[pcp_id(n) for n in (201,202,203,204)] and [x[6] for x in fr]==[4,4,2,2] and \
            [x[7] for x in fr]==[0x1000,0x1000,0x101,2]
     check('log-records-the-generation-and-each-frame',ok)

@@ -1,6 +1,6 @@
 # JPEG pre-capture on the original Z7: research, probes and the v1 candidate
 
-Status: **full v1 candidate `ae4a681f` prepared (JPEG pre-capture from the menu, offline gates passed); not run on the camera yet.** Earlier probes: writer log `d5e4167f`, shadow copy `c9730f20`. Target: JKWTCN's MIT [Z7II JPEG pre-capture](https://github.com/JKWTCN/z7ii-extensions/blob/8916ac34ede308aa713fda9d54c790f33749b910/docs/jpeg-pre-capture.md)
+Status: **full v1 candidate `f9bdb972` prepared (JPEG pre-capture from the menu, offline gates passed); not run on the camera yet.** Earlier probes: writer log `d5e4167f`, shadow copy `c9730f20`. Target: JKWTCN's MIT [Z7II JPEG pre-capture](https://github.com/JKWTCN/z7ii-extensions/blob/8916ac34ede308aa713fda9d54c790f33749b910/docs/jpeg-pre-capture.md)
 (`plugins/pre_capture/`, unchanged between `8b76a65e` and `8916ac34`). Every Z7
 address below was derived from the Z7 C 3.80 firmware and checked there; no
 Z7II address is reused.
@@ -187,7 +187,7 @@ match byte for byte, or differ only where Nikon's finalizer stamps the file
 (a few EXIF bytes). The copy runs on Nikon's card task, so the first three
 frames of a burst may be written slightly later than usual.
 
-## Step 3: pre-capture v1 (`ae4a681f`, prepared, not camera-tested)
+## Step 3: pre-capture v1 (`f9bdb972`, prepared, not camera-tested)
 
 The whole feature in one build, written before the step-1/2 camera logs so
 it can be tested whenever the camera is free. Every check that fails falls
@@ -196,15 +196,18 @@ back to Nikon's own behaviour for that frame: the photo is written as usual.
 | Candidate | Value |
 | --- | --- |
 | Source | `z7-native-modules/plugins/precap.h`, `lcd_precap_checkpoint.c` (`--precap`) |
-| Module | 63,432 bytes, SHA-256 `ae4a681f8de43d5293512773f898c7a047df66f3da07f8bd7fc8a1e408f5906d` (first frozen as `8c639ffd`; this revision adds the block copy and Nikon's DCF bookkeeping) |
-| Menu | Display settings > Extras > **JPEG pre-capture**: Off / 0.3 s / 0.5 s / 0.7 s / 1 s (not saved; Off after power-on) |
+| Module | 63,560 bytes, SHA-256 `f9bdb9723ba1c92fb69070a7053220b843c3da57dfcce1f61cdfed4e83b6845b` (frozen before as `8c639ffd`, then `ae4a681f`; see "Camera run 1" below) |
+| Menu | Display settings > Extras > **JPEG pre-capture**: Off / 0.3 / 0.5 / 0.7 / 1.0 (seconds; not saved, Off after power-on). `Mem!` = not enough memory, `JPG!` = not JPEG-only |
 | Files | saved frames under Nikon's own names (`A:\DCIM\...`) or `A:\PC_nnnn.JPG`; logs `A:\Z7PCAP.DAT`, `A:\Z7PRE.DAT` |
 
 **How it works on the Z7.**
 
-1. *Memory.* Turning it on takes up to eight 16 MB ring slots from Nikon's
-   heap and always leaves one more 16 MB block free; fewer than three slots
-   shows `No mem`. Turning it Off returns them.
+1. *Memory.* Turning it on takes up to eight ring slots from Nikon's heap,
+   of the largest size that gives at least three (16, 12, 8, 6 or 4 MB), and
+   always leaves one more block of that size free. If none does, the row
+   shows `Mem!` and the log records how many blocks of each size the heap
+   gave. JPEGs larger than the slot are left to Nikon. Turning it Off returns
+   the memory.
 2. *Burst.* With silent photography on, a half-press starts one continuous
    burst through Nikon's release call `0x101ECFB0`, the call pixel shift
    already uses on the camera. The request is `{mode 0, destination 0, no AF,
@@ -278,12 +281,25 @@ the dropped frames' numbers (and of every held number when no full press
 follows), and no bookkeeping call when Nikon's code words differ. Unit tests
 136; the four frozen builds rebuild byte for byte.
 
+**Camera run 1 (`ae4a681f`, Nov 30): `No mem`.** The row could not get
+three 16 MB slots from the camera's heap, and that build logged nothing on
+the failure. The value was also clipped: the value box is exactly as wide as
+"Card" in Nikon's font (x 615-689 on the emulator frame, 75 px), and "No
+mem", "0.3 s" and even "0.3s", "Mem?" and "JPG?" (76 px) are wider.
+`f9bdb972` tries smaller slots, writes `Z7PCAP.DAT` (v3, with the heap probe) even
+when it refuses, and uses values measured in Nikon's font with
+`tools/measure_z7_menu_value_width.py`: Off 55 px, 0.3/0.5/0.7 56, 1.0 55,
+`Mem!`/`JPG!` 70. Scoped gates: 49 pre-capture checks (new: 8 MB fallback,
+heap probe logged on refusal, every value the row can show), display suite
+277 and emulator menus 59 (the values are inlined into the menu renderer),
+unit tests 136, frozen builds byte for byte.
+
 **Camera check** (when convenient; the step-1/2 logs are no longer needed
 first, but `Z7PRE.DAT` is written by this build too):
 
 1. Silent photography on, Continuous H (extended), **JPEG normal or basic,
    size L**, one card.
-2. Display settings > Extras > JPEG pre-capture: **0.5 s**.
+2. Display settings > Extras > JPEG pre-capture: **0.5**.
 3. Half-press for about 2 s (the camera should burst silently with nothing
    written yet), then press fully for about 1 s, then let go.
 4. Wait 10 s, then half-press for 2 s and let go without a full press.
@@ -296,7 +312,7 @@ starts at Off).
 
 ## Next steps
 
-1. **Camera run of the v1 candidate** (`ae4a681f`), steps above. Its logs answer
+1. **Camera run of the v1 candidate** (`f9bdb972`), steps above. Its logs answer
    what the step-1/2 probes would have: the writer path, whether the JPEG
    parts are in this processor's RAM (held frames count up), copy time per
    frame, and whether Nikon accepts the continuous request and the stop.

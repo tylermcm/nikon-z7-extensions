@@ -28,15 +28,20 @@ def dcf(i):
 
 def decode(data):
     h = dict(zip(HEAD, struct.unpack_from('<15I', data)))
-    if h['magic'] != 0x5043375A or h['version'] not in (1, 2):
-        raise ValueError('not a Z7PCAP.DAT v1/v2 file')
+    if h['magic'] != 0x5043375A or h['version'] not in (1, 2, 3):
+        raise ValueError('not a Z7PCAP.DAT v1-v3 file')
     gb, fb = h['gen_bytes'], h['frame_bytes']
     words = 14 if h['version'] == 1 else 16
     if gb != 4 * words or fb != 32:
         raise ValueError('unexpected record sizes')
     base = 60
-    if len(data) != base + GENS * gb + FRAMES * fb:
+    tail = 48 if h['version'] >= 3 else 0
+    if len(data) != base + GENS * gb + FRAMES * fb + tail:
         raise ValueError('unexpected size %d' % len(data))
+    if tail:   # v3: heap probe (slot size MB, blocks the heap gave) and JPEGs over the slot size
+        w = struct.unpack_from('<12I', data, base + GENS * gb + FRAMES * fb)
+        h['heap_probe'] = [dict(slot_mb=w[2 * i], blocks=w[2 * i + 1]) for i in range(5) if w[2 * i]]
+        h['too_big'] = w[10]
     gens = []
     for k in range(GENS):
         g = dict(zip(GEN, struct.unpack_from('<%dI' % words, data, base + k * gb)))
@@ -71,6 +76,9 @@ def main():
     print('slots %d x %d MB, generations %d, held %d, passed to Nikon %d, refused %d, callback events %d (last %#x), error %s'
           % (h['slots'], h['slot_bytes'] >> 20, h['generations'], h['held'], h['passed'], h['refusals'], h['events'],
              h['last_event'], h['error_text']))
+    if 'heap_probe' in h:
+        print('heap probe: %s; JPEGs larger than the slot: %d' % (
+            ', '.join('%d MB x %d' % (p['slot_mb'], p['blocks']) for p in h['heap_probe']) or 'none', h['too_big']))
     for g in d['generations']:
         print('gen %d: result %#x held %d passed %d saved %d failed %d refreshed %s rolled back %s window %d ms%s %s'
               % (g['gen'], g['result'], g['held'], g['passed'], g['saved'], g['failed'], g.get('refreshed', '-'),

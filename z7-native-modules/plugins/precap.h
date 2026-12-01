@@ -81,11 +81,17 @@ struct pcp_frame { uint32_t gen,ms,id,bytes,slot,copy_ms,state,save; };
 /* save: bits 0-3 path (1 Nikon's, 2 PC_nnnn), 4-7 write error, bit 8 metadata
  * refreshed, bit 9 refresh failed, bit 12 reservation rolled back. */
 struct pcp_gen { uint32_t gen,start_ms,result,press_ms,stop_ms,end_ms,held,passed,saved,failed,first_id,last_id,window_ms,flags,rolled_back,refreshed; };
+/* Version 3 appends the heap probe: per slot size tried (16/12/8/6/4 MB) how
+ * many blocks Nikon's heap gave (up to 9), and how many JPEGs were larger
+ * than the chosen slot (left to Nikon). */
+enum { PCP_SIZES=5u };
+static const uint8_t z7_pcp_sizes_mb[PCP_SIZES]={16,12,8,6,4};
 struct pcp_file {
     uint32_t magic,version,frame_bytes,gen_bytes,slots,slot_bytes,alloc_tries,generations,
         held,passed,refusals,events,last_event,errors,frames;
     struct pcp_gen g[PCP_GENS];
     struct pcp_frame f[PCP_FRAMES];
+    uint32_t probe[PCP_SIZES][2],too_big,reserved;
 };
 static _Alignas(64) struct pcp_file z7_pcp_log;
 static uint8_t *z7_pcp_buf[PCP_SLOTS];
@@ -94,7 +100,7 @@ static struct pcp_frame *z7_pcp_slot_frame[PCP_SLOTS];
 volatile uint32_t z7_pcp_window_index,z7_pcp_state,z7_pcp_slots,z7_pcp_error,z7_pcp_gen,z7_pcp_hook_busy,
     z7_pcp_frozen,z7_pcp_press_ms,z7_pcp_full_owned,z7_pcp_rearm_block,z7_pcp_multi,z7_pcp_mixed,
     z7_pcp_next_slot,z7_pcp_last_job_ms,z7_pcp_stop_ms,z7_pcp_log_pending,z7_pcp_log_saves,z7_pcp_log_errors,
-    z7_pcp_events,z7_pcp_last_event,z7_pcp_held,z7_pcp_passed,z7_pcp_restop_ms;
+    z7_pcp_events,z7_pcp_last_event,z7_pcp_held,z7_pcp_passed,z7_pcp_restop_ms,z7_pcp_slot_bytes;
 static uint32_t sm_menu_visible(void);
 static struct pcp_gen *z7_pcp_cur(void) { return &z7_pcp_log.g[z7_pcp_gen%PCP_GENS]; }
 static uint32_t pcp_ram(uint32_t p,uint32_t n) { return p>=0xa0000000u && p<0xb0000000u && n<=0xb0000000u-p; }
@@ -127,7 +133,8 @@ __attribute__((noinline)) static void z7_pcp_move(uint8_t *dst,const uint8_t *sr
 __attribute__((noinline)) static uint32_t z7_pcp_copy(uint32_t record,uint32_t kind,uint8_t *dst,uint32_t *bytes)
 {
     uint32_t total=PRE_W(record+0x18u);
-    if (PRE_W(record+0x1cu) || total<8u || total>PCP_SLOT_BYTES || PRE_W(record+0x34u)>1u) return 5;
+    if (total>z7_pcp_slot_bytes) { ++z7_pcp_log.too_big;return 5; }
+    if (PRE_W(record+0x1cu) || total<8u || PRE_W(record+0x34u)>1u) return 5;
     uint32_t sum=0;
     for (uint32_t i=0;i<PCP_PARTS;++i) {
         uint32_t comp=VM_F(0x1026f701u,uint32_t,uint32_t,uint32_t)(kind,i),part[3]={0,0,0};
@@ -244,23 +251,37 @@ static void z7_pcp_free(void)
     }
     z7_pcp_slots=0;
 }
-/* Up to eight 16 MB slots, keeping one more 16 MB block free for Nikon. */
-static uint32_t z7_pcp_alloc(void)
+/* Up to eight slots of the largest size (16/12/8/6/4 MB) that gives at least
+ * three, always keeping one more block of that size free for Nikon. Camera
+ * run Nov 30 (ae4a681f): 16 MB gave fewer than three. Every size tried is
+ * logged with the number of blocks the heap gave. */
+static uint32_t z7_pcp_alloc_size(uint32_t bytes,uint32_t *raw_blocks)
 {
-    ++z7_pcp_log.alloc_tries;
     uint32_t n=0;
     for (;n<PCP_SLOTS+1u;++n) {
-        void *raw=VM_F(0x1016fe39u,void *,uint32_t,uint32_t)(PCP_SLOT_BYTES+192u,0);
+        void *raw=VM_F(0x1016fe39u,void *,uint32_t,uint32_t)(bytes+192u,0);
         if (!raw) break;
         if (n==PCP_SLOTS) { VM_F(0x1016fe4bu,void,void *)(raw);++n;break; }
         z7_pcp_raw[n]=raw;z7_pcp_buf[n]=(uint8_t *)(((uintptr_t)raw+63u)&~(uintptr_t)63u);
     }
+    *raw_blocks=n;
     if (n<=PCP_SLOTS) {   /* heap ran out: give the last slot back as headroom */
         if (n) { --n;VM_F(0x1016fe4bu,void,void *)(z7_pcp_raw[n]);z7_pcp_raw[n]=0;z7_pcp_buf[n]=0; }
     } else n=PCP_SLOTS;
-    z7_pcp_slots=n;z7_pcp_next_slot=0;
+    z7_pcp_slots=n;
     if (n<PCP_MIN_SLOTS) { z7_pcp_free();return 0; }
     return 1;
+}
+static uint32_t z7_pcp_alloc(void)
+{
+    ++z7_pcp_log.alloc_tries;
+    for (uint32_t i=0;i<PCP_SIZES;++i) {
+        uint32_t bytes=(uint32_t)z7_pcp_sizes_mb[i]<<20,got=0,ok=z7_pcp_alloc_size(bytes,&got);
+        z7_pcp_log.probe[i][0]=z7_pcp_sizes_mb[i];z7_pcp_log.probe[i][1]=got;
+        if (ok) { z7_pcp_slot_bytes=bytes;z7_pcp_next_slot=0;return 1; }
+    }
+    z7_pcp_slot_bytes=0;
+    return 0;
 }
 static uint32_t z7_pcp_half_now(void) { return !!(VM_W(PCP_SW0)&0xa0000000u); }
 static uint32_t z7_pcp_ready(void)
@@ -376,8 +397,8 @@ static void z7_pcp_drop_all(void)
 static void z7_pcp_save_log(void)
 {
     struct pcp_file *l=&z7_pcp_log;
-    l->magic=0x5043375au;l->version=2;l->frame_bytes=sizeof(struct pcp_frame);l->gen_bytes=sizeof(struct pcp_gen);
-    l->slots=z7_pcp_slots;l->slot_bytes=PCP_SLOT_BYTES;l->generations=z7_pcp_gen;
+    l->magic=0x5043375au;l->version=3;l->frame_bytes=sizeof(struct pcp_frame);l->gen_bytes=sizeof(struct pcp_gen);
+    l->slots=z7_pcp_slots;l->slot_bytes=z7_pcp_slot_bytes;l->generations=z7_pcp_gen;
     l->held=z7_pcp_held;l->passed=z7_pcp_passed;l->events=z7_pcp_events;l->last_event=z7_pcp_last_event;l->errors=z7_pcp_error;
     if (z7_pcp_write("A:\\Z7PCAP.DAT",(const uint8_t *)l,sizeof(*l))) ++z7_pcp_log_errors;
     else { ++z7_pcp_log_saves;z7_pcp_log_pending=0; }
@@ -411,7 +432,7 @@ __attribute__((noinline)) static void z7_pcp_worker(void)
     if (state==PCP_OFF) {
         if (want && !z7_pcp_error && (z7_pre_installed&2u)) {
             if (z7_pcp_alloc()) __atomic_store_n(&z7_pcp_state,PCP_IDLE,__ATOMIC_RELEASE);
-            else z7_pcp_error=PCP_E_MEMORY;
+            else { z7_pcp_error=PCP_E_MEMORY;z7_pcp_save_log(); }   /* the heap probe is the result */
         }
         if (!want) z7_pcp_error=0;
         return;
@@ -474,9 +495,12 @@ static void z7_pcp_menu_next(void)
 }
 static const char *z7_pcp_value_text(void)
 {
-    static const char *const text[5]={"Off","0.3 s","0.5 s","0.7 s","1 s"};
-    if (z7_pcp_window_index && z7_pcp_error==PCP_E_MEMORY) return "No mem";
-    if (z7_pcp_window_index && z7_pcp_error==PCP_E_MIXED) return "JPEG?";
+    /* No value may be wider than "Card" (x 615-689 on the emulator frame, 75 px),
+     * measured in Nikon's font with tools/measure_z7_menu_value_width.py:
+     * "0.3"/"1.0" 55-56 px, "Mem!"/"JPG!" 70 px; "0.3s" and "Mem?" were 76 px. */
+    static const char *const text[5]={"Off","0.3","0.5","0.7","1.0"};
+    if (z7_pcp_window_index && z7_pcp_error==PCP_E_MEMORY) return "Mem!";
+    if (z7_pcp_window_index && z7_pcp_error==PCP_E_MIXED) return "JPG!";
     return text[z7_pcp_window_index<5u ? z7_pcp_window_index : 0u];
 }
 #endif

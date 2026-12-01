@@ -108,7 +108,7 @@
       "name": "JPEG pre-capture",
       "upstream_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/jpeg-pre-capture.md",
       "status": "in_progress",
-      "remaining": "Full v1 candidate ae4a681f (half-press burst, JPEG ring, full-press window save, Nikon reservation rollback and metadata refresh, Extras menu) passes offline gates and awaits a camera run; then DMA copy if needed and Photo shooting menu placement",
+      "remaining": "Full v1 candidate f9bdb972 (half-press burst, JPEG ring, full-press window save, Nikon reservation rollback and metadata refresh, Extras menu) passes offline gates; first camera run refused for memory, fixed build awaits a run; then DMA copy if needed and Photo shooting menu placement",
       "local_review": "JPEG_PRECAPTURE_RESEARCH.md",
       "hardware_parity_verified": false
     },

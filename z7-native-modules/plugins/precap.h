@@ -33,12 +33,13 @@
  * held frames whose card job arrived within the window before the press to
  * the path Nikon reserved for them (file object 0x103F7D6D / path
  * 0x103F80CF / release 0x103F7A4D; else A:\PC_nnnn.JPG) with the
- * camera-proven file calls 0x1027C0DB / 0x1027C049 / 0x1027BFCD. Other held
- * frames are dropped; their file numbers stay unused.
+ * camera-proven file calls 0x1027C0DB / 0x1027C049 / 0x1027BFCD, then (as
+ * upstream) invalidate and refresh that id's metadata. Other held frames are
+ * dropped and their file numbers rolled back (Z7_PCP_BOOKKEEPING, below).
  *
- * Not like upstream (v1): no DMA, no reservation rollback, no metadata
- * refresh. Saved frames are plain files, so camera playback may list them
- * only after the card is mounted again (power cycle). Log A:\Z7PCAP.DAT.
+ * Not like upstream: a CPU block copy instead of DMA, and saved frames are
+ * plain file writes rather than Nikon's still-file finalizer, so camera
+ * playback may still list them only after a power cycle. Log A:\Z7PCAP.DAT.
  */
 #ifndef Z7_PRECAP_H
 #define Z7_PRECAP_H
@@ -60,13 +61,26 @@ enum {
 #define PCP_CAPTURE_STATE 0xa18b83c0u
 #define PCP_RELEASE_SLOT (0xa238ba48u+0x38u*4u)
 #define PCP_SW0 0xa1f90aa4u
+/* Nikon's DCF bookkeeping (Z7 twins of upstream's calls, matched instruction
+ * by instruction): reservation rollback 0x1031DCD4 (Z7 II 0x105070FC),
+ * metadata invalidate 0x103F815A (0x10567FFE), metadata refresh 0x1035FE92
+ * (0x1055E1A0). Each is called only if its first two instruction words are
+ * the stock ones. Build with Z7_PCP_BOOKKEEPING 0 for v1 behaviour. */
+#ifndef Z7_PCP_BOOKKEEPING
+#define Z7_PCP_BOOKKEEPING 1
+#endif
+#define PCP_ROLLBACK 0x1031dcd5u
+#define PCP_INVALIDATE 0x103f815bu
+#define PCP_REFRESH 0x1035fe93u
 static const uint16_t z7_pcp_windows[5]={0,300,500,700,1000};
 struct z7_pcp_request { uint8_t mode,destination,af_mode,sub; uint32_t af,continuous,wordc,frames; };
 _Static_assert(sizeof(struct z7_pcp_request)==0x14,"pre-capture request");
 static const struct z7_pcp_request z7_pcp_request={0,0,0,0,0,1,0,8};
 /* One record per held frame, newest last (ring of 64). */
 struct pcp_frame { uint32_t gen,ms,id,bytes,slot,copy_ms,state,save; };
-struct pcp_gen { uint32_t gen,start_ms,result,press_ms,stop_ms,end_ms,held,passed,saved,failed,first_id,last_id,window_ms,flags; };
+/* save: bits 0-3 path (1 Nikon's, 2 PC_nnnn), 4-7 write error, bit 8 metadata
+ * refreshed, bit 9 refresh failed, bit 12 reservation rolled back. */
+struct pcp_gen { uint32_t gen,start_ms,result,press_ms,stop_ms,end_ms,held,passed,saved,failed,first_id,last_id,window_ms,flags,rolled_back,refreshed; };
 struct pcp_file {
     uint32_t magic,version,frame_bytes,gen_bytes,slots,slot_bytes,alloc_tries,generations,
         held,passed,refusals,events,last_event,errors,frames;
@@ -92,6 +106,23 @@ static uint32_t z7_pcp_holding(void)
 }
 
 /* ---- Nikon's card task ---- */
+/* Copy n bytes: 32 bytes per step (eight word loads and stores) once source
+ * and destination share their word alignment, else byte by byte. */
+typedef uint32_t __attribute__((may_alias)) pcp_word;
+__attribute__((noinline)) static void z7_pcp_move(uint8_t *dst,const uint8_t *src,uint32_t n)
+{
+    if (!(((uintptr_t)dst^(uintptr_t)src)&3u)) {
+        while (n && ((uintptr_t)src&3u)) { *dst++=*src++;--n; }
+        pcp_word *d=(pcp_word *)(void *)dst;const pcp_word *s=(const pcp_word *)(const void *)src;
+        for (;n>=32u;n-=32u,d+=8,s+=8) {
+            uint32_t a=s[0],b=s[1],c=s[2],e=s[3],f=s[4],g=s[5],h=s[6],k=s[7];
+            d[0]=a;d[1]=b;d[2]=c;d[3]=e;d[4]=f;d[5]=g;d[6]=h;d[7]=k;
+        }
+        for (;n>=4u;n-=4u) *d++=*s++;
+        dst=(uint8_t *)d;src=(const uint8_t *)s;
+    }
+    while (n--) *dst++=*src++;
+}
 /* Copy the JPEG of a single-file job (record, DCF kind) into dst. */
 __attribute__((noinline)) static uint32_t z7_pcp_copy(uint32_t record,uint32_t kind,uint8_t *dst,uint32_t *bytes)
 {
@@ -106,8 +137,7 @@ __attribute__((noinline)) static uint32_t z7_pcp_copy(uint32_t record,uint32_t k
         uint32_t n=part[1]-part[2];
         if (!pcp_ram(part[0],n) || n>total-sum || part[2]>total-sum-n || part[2]>512u) return 7;
         VM_F(0x101e9f39u,void,const void *,uint32_t)((const void *)(uintptr_t)part[0],n);
-        const volatile uint8_t *src=(const volatile uint8_t *)(uintptr_t)part[0];
-        for (uint32_t k=0;k<n;++k) dst[sum+k]=src[k];
+        z7_pcp_move(dst+sum,(const uint8_t *)(uintptr_t)part[0],n);
         for (uint32_t k=0;k<part[2];++k) dst[sum+n+k]=0;
         sum+=n+part[2];
     }
@@ -281,6 +311,12 @@ static uint32_t z7_pcp_path(uint32_t id)
     p+=4;*p++='.';*p++='J';*p++='P';*p++='G';*p=0;
     return 2;
 }
+static uint32_t z7_pcp_bookkeeping_ok(void)
+{
+    return VM_W(PCP_ROLLBACK-1u)==0x43f8e92du && VM_W(PCP_ROLLBACK+3u)==0x46064ffau &&
+        VM_W(PCP_INVALIDATE-1u)==0x0004b510u && VM_W(PCP_INVALIDATE+3u)==0xf678d00eu &&
+        VM_W(PCP_REFRESH-1u)==0x2401b5f8u && VM_W(PCP_REFRESH+3u)==0xf7bf4605u;
+}
 /* Frozen generation, writers quiet: write the window in file-number order. */
 __attribute__((noinline)) static void z7_pcp_save(void)
 {
@@ -302,6 +338,20 @@ __attribute__((noinline)) static void z7_pcp_save(void)
         next->save=kind|r<<4;
         next->state=r ? PCF_SAVE_FAILED : PCF_SAVED;
         if (r) ++g->failed; else ++g->saved;
+#if Z7_PCP_BOOKKEEPING
+        /* As upstream after its finalizer: the reserved id may have cached
+         * "no image" metadata; invalidate it, then reload it from the file. */
+        if (!r && kind==1u && z7_pcp_bookkeeping_ok()) {
+            uint32_t object=VM_F(0x103f7d6du,uint32_t,uint32_t)(next->id);
+            if (object) {
+                VM_F(PCP_INVALIDATE,void,uint32_t)(object);
+                VM_F(0x103f7a4du,void,uint32_t)(object);
+            }
+            uint32_t ok=VM_F(PCP_REFRESH,uint32_t,uint32_t)(next->id)==1u;
+            next->save|=ok ? 0x100u : 0x200u;
+            if (ok) ++g->refreshed;
+        }
+#endif
     }
 }
 static void z7_pcp_drop_all(void)
@@ -310,11 +360,23 @@ static void z7_pcp_drop_all(void)
         struct pcp_frame *f=z7_pcp_slot_frame[i];
         if (f && f->state==PCF_HELD) f->state=PCF_DROPPED;
     }
+#if Z7_PCP_BOOKKEEPING
+    /* Give back the file numbers of this burst's frames that were never
+     * written (never a saved or failed one, so no file can be touched). */
+    if (!z7_pcp_bookkeeping_ok()) return;
+    struct pcp_gen *g=z7_pcp_cur();
+    for (uint32_t k=0;k<PCP_FRAMES;++k) {
+        struct pcp_frame *f=&z7_pcp_log.f[k];
+        if (f->gen!=z7_pcp_gen || f->state!=PCF_DROPPED || f->save || !f->id) continue;
+        VM_F(PCP_ROLLBACK,void,uint32_t)(f->id);
+        f->save=0x1000u;++g->rolled_back;
+    }
+#endif
 }
 static void z7_pcp_save_log(void)
 {
     struct pcp_file *l=&z7_pcp_log;
-    l->magic=0x5043375au;l->version=1;l->frame_bytes=sizeof(struct pcp_frame);l->gen_bytes=sizeof(struct pcp_gen);
+    l->magic=0x5043375au;l->version=2;l->frame_bytes=sizeof(struct pcp_frame);l->gen_bytes=sizeof(struct pcp_gen);
     l->slots=z7_pcp_slots;l->slot_bytes=PCP_SLOT_BYTES;l->generations=z7_pcp_gen;
     l->held=z7_pcp_held;l->passed=z7_pcp_passed;l->events=z7_pcp_events;l->last_event=z7_pcp_last_event;l->errors=z7_pcp_error;
     if (z7_pcp_write("A:\\Z7PCAP.DAT",(const uint8_t *)l,sizeof(*l))) ++z7_pcp_log_errors;

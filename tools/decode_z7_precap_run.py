@@ -15,7 +15,7 @@ from pathlib import Path
 HEAD = ('magic', 'version', 'frame_bytes', 'gen_bytes', 'slots', 'slot_bytes', 'alloc_tries', 'generations',
         'held', 'passed', 'refusals', 'events', 'last_event', 'error', 'frames')
 GEN = ('gen', 'start_ms', 'result', 'press_ms', 'stop_ms', 'end_ms', 'held', 'passed', 'saved', 'failed',
-       'first_id', 'last_id', 'window_ms', 'flags')
+       'first_id', 'last_id', 'window_ms', 'flags', 'rolled_back', 'refreshed')   # version 1: first 14
 FRAME = ('gen', 'ms', 'id', 'bytes', 'slot', 'copy_ms', 'state', 'save')
 STATES = {0: 'empty', 1: 'held', 2: 'saved', 3: 'save failed', 4: 'dropped'}
 ERRORS = {0: None, 1: 'no memory', 2: 'refused', 3: 'not JPEG only', 4: 'burst did not stop'}
@@ -28,15 +28,18 @@ def dcf(i):
 
 def decode(data):
     h = dict(zip(HEAD, struct.unpack_from('<15I', data)))
-    if h['magic'] != 0x5043375A or h['version'] != 1:
-        raise ValueError('not a Z7PCAP.DAT v1 file')
+    if h['magic'] != 0x5043375A or h['version'] not in (1, 2):
+        raise ValueError('not a Z7PCAP.DAT v1/v2 file')
     gb, fb = h['gen_bytes'], h['frame_bytes']
+    words = 14 if h['version'] == 1 else 16
+    if gb != 4 * words or fb != 32:
+        raise ValueError('unexpected record sizes')
     base = 60
     if len(data) != base + GENS * gb + FRAMES * fb:
         raise ValueError('unexpected size %d' % len(data))
     gens = []
     for k in range(GENS):
-        g = dict(zip(GEN, struct.unpack_from('<14I', data, base + k * gb)))
+        g = dict(zip(GEN, struct.unpack_from('<%dI' % words, data, base + k * gb)))
         if g['gen']:
             g['flags_text'] = [t for b, t in ((1, 'refused'), (2, 'mixed output'), (4, 'stop timed out')) if g['flags'] & b]
             g['first'] = dcf(g['first_id']); g['last'] = dcf(g['last_id'])
@@ -50,7 +53,9 @@ def decode(data):
         f = dict(zip(FRAME, struct.unpack_from('<8I', data, base + GENS * gb + (seq % FRAMES) * fb)))
         f['seq'] = seq; f['state_text'] = STATES.get(f['state'], f['state']); f.update(dcf(f['id']))
         f['path'] = {0: None, 1: 'Nikon path', 2: 'A:\\PC_nnnn.JPG'}.get(f['save'] & 15)
-        f['write_error'] = f['save'] >> 4
+        f['write_error'] = (f['save'] >> 4) & 15
+        f['metadata'] = 'refreshed' if f['save'] & 0x100 else 'refresh failed' if f['save'] & 0x200 else None
+        f['rolled_back'] = bool(f['save'] & 0x1000)
         frames.append(f)
     h['error_text'] = ERRORS.get(h['error'], h['error'])
     return dict(header=h, generations=gens, frames=frames)
@@ -67,12 +72,15 @@ def main():
           % (h['slots'], h['slot_bytes'] >> 20, h['generations'], h['held'], h['passed'], h['refusals'], h['events'],
              h['last_event'], h['error_text']))
     for g in d['generations']:
-        print('gen %d: result %#x held %d passed %d saved %d failed %d window %d ms%s %s'
-              % (g['gen'], g['result'], g['held'], g['passed'], g['saved'], g['failed'], g['window_ms'],
+        print('gen %d: result %#x held %d passed %d saved %d failed %d refreshed %s rolled back %s window %d ms%s %s'
+              % (g['gen'], g['result'], g['held'], g['passed'], g['saved'], g['failed'], g.get('refreshed', '-'),
+                 g.get('rolled_back', '-'), g['window_ms'],
                  ' press +%d ms' % g['press_after_start_ms'] if 'press_after_start_ms' in g else '', ' '.join(g['flags_text'])))
     for f in d['frames']:
+        extra = [x for x in (f['path'], 'write error' if f['write_error'] else None, f['metadata'],
+                             'number rolled back' if f['rolled_back'] else None) if x]
         print('  #%d gen %d %d/%04d %d bytes copy %d ms: %s%s' % (f['seq'], f['gen'], f['folder'], f['number'], f['bytes'],
-              f['copy_ms'], f['state_text'], ' (%s%s)' % (f['path'], ', write error' if f['write_error'] else '') if f['path'] else ''))
+              f['copy_ms'], f['state_text'], ' (%s)' % ', '.join(extra) if extra else ''))
     if a.json:
         a.json.write_text(json.dumps(d, indent=1) + '\n')
 

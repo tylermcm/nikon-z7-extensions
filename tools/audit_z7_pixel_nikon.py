@@ -111,7 +111,7 @@ class NikonUnit(MenuUnit):
         if hasattr(self,'pcp') and address in PCP_STUBS:
             name=PCP_STUBS[address];r0,r1=u.reg_read(UC_ARM_REG_R0),u.reg_read(UC_ARM_REG_R1)
             self.pcp['calls'].append((name,r0,r1))
-            if name=='precheck':self.ret(1);return
+            if name in ('precheck','refresh'):self.ret(1);return
             if name=='object':self.ret(self.pcp['objects'].get(r0,0));return
             if name=='path':
                 text=self.pcp['paths'].get(r0)
@@ -689,8 +689,9 @@ PCP_REQUEST=bytes([0,0,0,0])+struct.pack('<4I',0,1,0,8)
 PCP_LOCK,PCP_EVENT,PCP_CAPTURE=0xa2343644,0xa234362c,0xa18b83c0
 PCP_STUBS={0x101c345c:'enter',0x101c344c:'leave',0x10170be8:'event',0x100aafe0:'writer',0x100aae78:'aux',
            0x103f7dee:'precheck',0x102d8918:'precheck-miss',0x10129154:'lease',0x101ed3de:'stop',
-           0x103f7d6c:'object',0x103f80ce:'path',0x103f7a4c:'object-release'}
-PCP_GEN,PCP_FRAME=14*4,8*4
+           0x103f7d6c:'object',0x103f80ce:'path',0x103f7a4c:'object-release',
+           0x1031dcd4:'rollback',0x103f815a:'invalidate',0x1035fe92:'refresh'}
+PCP_GEN,PCP_FRAME=16*4,8*4
 PCP_HEAD=15*4
 
 
@@ -726,11 +727,14 @@ def pcp_setup(f,heap_mb=160,silent=1):
     return req_card
 
 
-def pcp_job(f,n,kind=0,count=1,outside=False,seed=1):
-    """Load one card job (request count, record n=count) with a JPEG of two parts."""
+def pcp_job(f,n,kind=0,count=1,outside=False,seed=1,odd=False):
+    """Load one card job (request count, record n=count) with a JPEG of two parts.
+    odd: first part 0x17FF bytes from an address 1 past a word, so neither part
+    shares the ring slot's word alignment (byte copy path)."""
     req=f.pcp_req
-    part_a=b'\xff\xd8'+bytes((i*seed+3)&0xff for i in range(0x1800-2));part_b=bytes((i*13+seed)&0xff for i in range(0x800))
-    f.u.mem_write(f.pcp_src,part_a);f.u.mem_write(f.pcp_src+0x40000,part_b)
+    a_at=f.pcp_src+(1 if odd else 0)
+    part_a=b'\xff\xd8'+bytes((i*seed+3)&0xff for i in range((0x17ff if odd else 0x1800)-2));part_b=bytes((i*13+seed)&0xff for i in range(0x800))
+    f.u.mem_write(a_at,part_a);f.u.mem_write(f.pcp_src+0x40000,part_b)
     total=len(part_a)+len(part_b)+0x40
     f.u.mem_write(req+4,bytes(4));f.u.mem_write(req+0x78,bytes(4))
     f.u.mem_write(req+0x7c,struct.pack('<I',count))
@@ -739,7 +743,7 @@ def pcp_job(f,n,kind=0,count=1,outside=False,seed=1):
     f.u.mem_write(record+0x18,struct.pack('<2I',total,0));f.u.mem_write(record+0x34,struct.pack('<I',0))
     f.u.mem_write(record-0x30+0x8c,b'\x55')
     f.u.mem_write(f.pcp_owner+0x330+4*count,struct.pack('<I',0x7777))
-    f.prc_parts=[(1,(0,0,0)),(0,(0x10000000 if outside else f.pcp_src,len(part_a),0)),(1,(0,0,0)),(0,(f.pcp_src+0x40000,len(part_b)+0x40,0x40)),(1,(0,0,0)),(1,(0,0,0))]
+    f.prc_parts=[(1,(0,0,0)),(0,(0x10000000 if outside else a_at,len(part_a),0)),(1,(0,0,0)),(0,(f.pcp_src+0x40000,len(part_b)+0x40,0x40)),(1,(0,0,0)),(1,(0,0,0))]
     f.prc_calls=[]
     return part_a+part_b+bytes(0x40)
 
@@ -805,9 +809,12 @@ def precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put):
     slot0=struct.unpack('<I',bytes(f.u.mem_read(f.base+symbols['z7_pcp_buf'],4)))[0]
     check('held-job-ring-slot-holds-the-exact-JPEG-and-Nikons-memory-is-unchanged',
           bytes(f.u.mem_read(slot0,len(jpeg)))==jpeg and bytes(f.u.mem_read(f.pcp_src,0x48000))==src and word(f,'z7_pcp_held')==1)
+    odd=pcp_job(f,110,odd=True,seed=7);card(f)
+    slot1=struct.unpack('<I',bytes(f.u.mem_read(f.base+symbols['z7_pcp_buf']+4,4)))[0]
+    check('unaligned-parts-are-copied-exactly-by-the-byte-path',bytes(f.u.mem_read(slot1,len(odd)))==odd and word(f,'z7_pcp_held')==2)
     pcp_job(f,102,outside=True);card(f)
     check('copy-failure-runs-Nikons-own-writer-inside-the-lock',calls(f)==['enter','writer','aux','leave','event'] and
-          word(f,'z7_pcp_held')==1 and word(f,'z7_pcp_state')==2)
+          word(f,'z7_pcp_held')==2 and word(f,'z7_pcp_state')==2)
 
     # Mixed output stops holding and the burst.
     g=run(f);half(g);tick(g);pcp_job(g,103,kind=1);card(g)
@@ -835,6 +842,10 @@ def precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put):
     tick(f);check('save-waits-for-Nikon-to-go-quiet',not any(k.endswith('.JPG') for k in f.sound_files))
     f.clock_offset+=1000;tick(f)
     files={k:v for k,v in f.sound_files.items() if k.endswith('.JPG')}
+    book=[c for c in f.pcp['calls'] if c[0] in ('invalidate','refresh','rollback')]
+    check('saved-frame-metadata-is-invalidated-and-refreshed-and-dropped-numbers-rolled-back',
+          book==[('invalidate',0x0b0b0000+203,0),('refresh',pcp_id(203),0),('rollback',pcp_id(201),0),('rollback',pcp_id(202),0)] or
+          [(c[0],c[1]) for c in book]==[('invalidate',0x0b0b0000+203),('refresh',pcp_id(203)),('rollback',pcp_id(201)),('rollback',pcp_id(202))])
     check('saves-only-the-window-in-number-order-to-Nikons-path-or-PC_nnnn',
           files=={PCP_DCIM+'DSC_0203.JPG':saved[203],'A:'+chr(92)+'PC_0204.JPG':saved[204]} and
           [e[1] for e in f.sound_events if e[0]=='create' and e[1].endswith('.JPG')]==[PCP_DCIM+'DSC_0203.JPG','A:'+chr(92)+'PC_0204.JPG'] and
@@ -843,10 +854,11 @@ def precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put):
     data=f.sound_files.get(PCP_LOG,b'')
     ok=len(data)==PCP_HEAD+16*PCP_GEN+64*PCP_FRAME
     if ok:
-        h=struct.unpack_from('<15I',data);g1=struct.unpack_from('<14I',data,PCP_HEAD+PCP_GEN*1)
+        h=struct.unpack_from('<15I',data);g1=struct.unpack_from('<16I',data,PCP_HEAD+PCP_GEN*1)
         fr=[struct.unpack_from('<8I',data,PCP_HEAD+16*PCP_GEN+PCP_FRAME*k) for k in range(4)]
-        ok=h[:2]==(0x5043375a,1) and h[4]==8 and h[7]==1 and h[8]==4 and g1[0]==1 and g1[6:10]==(4,1,2,0) and \
-           [x[2] for x in fr]==[pcp_id(n) for n in (201,202,203,204)] and [x[6] for x in fr]==[4,4,2,2]
+        ok=h[:2]==(0x5043375a,2) and h[4]==8 and h[7]==1 and h[8]==4 and g1[0]==1 and g1[6:10]==(4,1,2,0) and g1[14:16]==(2,1) and \
+           [x[2] for x in fr]==[pcp_id(n) for n in (201,202,203,204)] and [x[6] for x in fr]==[4,4,2,2] and \
+           [x[7] for x in fr]==[0x1000,0x1000,0x101,2]
     check('log-records-the-generation-and-each-frame',ok)
     tick(f);check('no-new-burst-while-the-shutter-is-up',len(f.fires)==1)
     half(f);tick(f);check('a-new-half-press-starts-a-new-generation',len(f.fires)==2 and word(f,'z7_pcp_gen')==2)
@@ -858,8 +870,14 @@ def precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put):
     check('frames-still-in-the-pipeline-after-stop-are-held-not-written',word(f,'z7_pcp_held')==2 and 'writer' not in calls(f))
     f.clock_offset+=1000;tick(f)
     check('without-a-full-press-nothing-is-saved',not any(k.endswith('.JPG') for k in f.sound_files) and word(f,'z7_pcp_state')==1)
+    check('without-a-full-press-every-held-number-is-rolled-back',
+          [(c[0],c[1]) for c in f.pcp['calls'] if c[0]=='rollback']==[('rollback',pcp_id(301)),('rollback',pcp_id(302))])
     put(f,'z7_settings_view',5);press(f,3);press(f,3);press(f,3);press(f,3);tick(f)
     check('turning-it-Off-returns-all-memory',word(f,'z7_pcp_window_index')==0 and not f.heap_live and word(f,'z7_pcp_state')==0)
+
+    f=run(f);f.u.mem_write(0x1031dcd4,b'\0\0\0\0');half(f);tick(f);pcp_job(f,501);card(f);half(f,False);tick(f);f.clock_offset+=1000;tick(f)
+    check('no-rollback-or-refresh-unless-Nikons-code-words-match',not [c for c in f.pcp['calls'] if c[0] in ('rollback','refresh','invalidate')] and
+          word(f,'z7_pcp_state')==1)
 
     # A small ring keeps the newest frames.
     f=run(f,heap_mb=70);half(f);tick(f)

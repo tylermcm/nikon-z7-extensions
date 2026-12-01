@@ -42,6 +42,19 @@ class PrecapRunLog(unittest.TestCase):
         self.assertEqual([f['seq'] for f in d['frames']], list(range(6, 70)))
         self.assertEqual(d['frames'][0]['number'], 7)
 
+    def test_version_2_bookkeeping(self):
+        head = struct.pack('<15I', 0x5043375A, 2, 32, 64, 8, 16 << 20, 1, 1, 3, 0, 0, 0, 0, 0, 3)
+        g = bytearray(16 * 64)
+        struct.pack_into('<16I', g, 64, 1, 0, 0, 950, 1200, 2400, 3, 0, 1, 0, dcf(201), dcf(203), 300, 0, 2, 1)
+        f = bytearray(64 * 32)
+        for k, (n, state, save) in enumerate(((201, 4, 0x1000), (202, 4, 0x1000), (203, 2, 0x101))):
+            struct.pack_into('<8I', f, k * 32, 1, k, dcf(n), 1, k, 1, state, save)
+        d = decode(head + bytes(g) + bytes(f))
+        self.assertEqual((d['generations'][0]['rolled_back'], d['generations'][0]['refreshed']), (2, 1))
+        self.assertEqual([x['rolled_back'] for x in d['frames']], [True, True, False])
+        self.assertEqual(d['frames'][2]['metadata'], 'refreshed')
+        self.assertEqual(d['frames'][2]['path'], 'Nikon path')
+
     def test_rejects_other_files(self):
         with self.assertRaises(ValueError):
             decode(b'\0' * 60)

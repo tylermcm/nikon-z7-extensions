@@ -1,6 +1,6 @@
 # JPEG pre-capture on the original Z7: research, probes and the v1 candidate
 
-Status: **full v1 candidate `8c639ffd` prepared (JPEG pre-capture from the menu, offline gates passed); not run on the camera yet.** Earlier probes: writer log `d5e4167f`, shadow copy `c9730f20`. Target: JKWTCN's MIT [Z7II JPEG pre-capture](https://github.com/JKWTCN/z7ii-extensions/blob/8916ac34ede308aa713fda9d54c790f33749b910/docs/jpeg-pre-capture.md)
+Status: **full v1 candidate `ae4a681f` prepared (JPEG pre-capture from the menu, offline gates passed); not run on the camera yet.** Earlier probes: writer log `d5e4167f`, shadow copy `c9730f20`. Target: JKWTCN's MIT [Z7II JPEG pre-capture](https://github.com/JKWTCN/z7ii-extensions/blob/8916ac34ede308aa713fda9d54c790f33749b910/docs/jpeg-pre-capture.md)
 (`plugins/pre_capture/`, unchanged between `8b76a65e` and `8916ac34`). Every Z7
 address below was derived from the Z7 C 3.80 firmware and checked there; no
 Z7II address is reused.
@@ -77,15 +77,15 @@ open/write/close `0x1027C0DB` / `0x1027C049` / `0x1027BFCD`.
 |---|---|
 | JPEG part getter / component id | `0x1026F6AF` / `0x1026F701` (the Z7 part descriptor is 3 words, the Z7II one 4) |
 | File object by id / path / release | `0x103F7D6D` / `0x103F80CF` / `0x103F7A4D` |
-| File object prepare / write / metadata invalidate | `0x103F7E1D` / `0x103F7F07` / `0x103F8151` |
+| File object prepare / write / metadata invalidate | `0x103F7E1D` / `0x103F7F07` / `0x103F815B` (the first map said `0x103F8151`, which is inside that function) |
+| Reservation rollback / metadata refresh | `0x1031DCD5` / `0x1035FE93` (instruction-for-instruction twins of `0x105070FD` / `0x1055E1A1`) |
 | Still-file finalizer (emits `0x041E0002`) | `0x1026FADD` |
 | DCF id kind / status | `0x103098CF` / `0x10309939` |
 | FS mapping mutex lock / unlock | `0x101641FB` / `0x101641DD` |
 | Exposure id reserve | `0x1031E397` |
 
 Not mapped yet: the DMA copy, the foreign-address map, the image pool
-(alloc/free/query), DCF-id validation, reservation rollback and metadata
-refresh. The pixel merge already allocates large buffers from the native heap,
+(alloc/free/query) and DCF-id validation. The pixel merge already allocates large buffers from the native heap,
 which may stand in for the pool.
 
 ## Writer request layout (Z7, from the writer code)
@@ -187,7 +187,7 @@ match byte for byte, or differ only where Nikon's finalizer stamps the file
 (a few EXIF bytes). The copy runs on Nikon's card task, so the first three
 frames of a burst may be written slightly later than usual.
 
-## Step 3: pre-capture v1 (`8c639ffd`, prepared, not camera-tested)
+## Step 3: pre-capture v1 (`ae4a681f`, prepared, not camera-tested)
 
 The whole feature in one build, written before the step-1/2 camera logs so
 it can be tested whenever the camera is free. Every check that fails falls
@@ -196,7 +196,7 @@ back to Nikon's own behaviour for that frame: the photo is written as usual.
 | Candidate | Value |
 | --- | --- |
 | Source | `z7-native-modules/plugins/precap.h`, `lcd_precap_checkpoint.c` (`--precap`) |
-| Module | 63,048 bytes, SHA-256 `8c639ffd7ab171739f8bcc4024cde9bd6072e52d6b25f36084bd9f8ed71a366b` |
+| Module | 63,432 bytes, SHA-256 `ae4a681f8de43d5293512773f898c7a047df66f3da07f8bd7fc8a1e408f5906d` (first frozen as `8c639ffd`; this revision adds the block copy and Nikon's DCF bookkeeping) |
 | Menu | Display settings > Extras > **JPEG pre-capture**: Off / 0.3 s / 0.5 s / 0.7 s / 1 s (not saved; Off after power-on) |
 | Files | saved frames under Nikon's own names (`A:\DCIM\...`) or `A:\PC_nnnn.JPG`; logs `A:\Z7PCAP.DAT`, `A:\Z7PRE.DAT` |
 
@@ -219,7 +219,8 @@ back to Nikon's own behaviour for that frame: the photo is written as usual.
    done notify `0x041A0002`, flags `+0x78 |= 2`, aux `0x100AAE78`, unlock,
    done event `0xA234362C`) except the export `0x10324568` that writes the
    file; instead the JPEG is copied into the oldest ring slot through Nikon's
-   part getter. Only single-file JPEG jobs are held. A two-file request
+   part getter, 32 bytes per step when source and slot share word alignment
+   (byte by byte otherwise). Only single-file JPEG jobs are held. A two-file request
    (NEF+JPEG) or a non-JPEG job is written by Nikon and ends the burst with
    `JPEG?` in the menu.
 4. *Full press.* Consumed while the burst runs (Nikon does not start a
@@ -231,20 +232,26 @@ back to Nikon's own behaviour for that frame: the photo is written as usual.
    the press are written in file-number order to the path Nikon reserved for
    them (file object `0x103F7D6D`, path `0x103F80CF`), or to `A:\PC_nnnn.JPG`
    if Nikon gives no usable path, with the file calls every log module uses.
-   Other held frames are dropped; their numbers stay unused. A half-press
-   released without a full press saves nothing.
+   For a frame saved under Nikon's name the module then does what upstream
+   does after writing: invalidate that id's cached metadata (`0x103F815B`)
+   and reload it from the file (`0x1035FE93`). Held frames that were never
+   written get their reserved numbers back (`0x1031DCD5`, twin of upstream's
+   rollback). Each of the three is called only if its first instructions are
+   Nikon's stock ones, and a build with `Z7_PCP_BOOKKEEPING 0` leaves them
+   out. A half-press released without a full press saves nothing.
 
-**Known limits of v1.** No DMA copy (a CPU copy on Nikon's card task, timed
-in the log), no reservation rollback and no metadata refresh, so camera
-playback may only list the saved frames after the card is mounted again
-(power cycle). The window is measured from when each card job arrives, which
+**Known limits of v1.** No DMA copy (a CPU block copy on Nikon's card task,
+timed in the log). Saved frames are plain file writes rather than Nikon's
+still-file finalizer, so even with the metadata refresh camera playback may
+only list them after a power cycle; the log records whether each refresh
+succeeded. The window is measured from when each card job arrives, which
 trails the exposure by Nikon's pipeline delay; frames from that delay are
 written by Nikon anyway, so the saved span is the window plus that delay.
 JPEGs over 16 MB are written by Nikon rather than held.
 
 Decode the log with `tools/decode_z7_precap_run.py Z7PCAP.DAT`.
 
-Offline: 196 capture checks including 36 for pre-capture (off by default with
+Offline (`8c639ffd`, full gates): 196 capture checks including 36 for pre-capture (off by default with
 Nikon's dispatcher unchanged; Extras row and its five values; eight slots
 with headroom, five on a smaller heap, `No mem`; no burst without a
 half-press, without silent photography, with pixel shift on or while Nikon
@@ -259,8 +266,17 @@ nothing; Off returns all memory; a three-slot ring keeps the newest three;
 a burst that will not stop is retried then abandoned; a refused burst waits
 for a new half-press). A deliberately wrong window in a throwaway build fails
 the save check. Display suite 277, emulator menus 59 twice, repository tests
-135. The merge, colour probe, writer log and shadow copy builds still
+135. The merge, color probe, writer log and shadow copy builds still
 rebuild byte for byte.
+
+Offline (`ae4a681f`, scoped gates, `tools/run_z7_scoped_gates.py`): only
+pre-capture functions changed (7 changed, 2 added, 574 unchanged), so the
+pre-capture section ran, now 47 checks: the four new ones cover unaligned
+parts copied exactly by the byte path, metadata invalidated and refreshed
+for a frame saved under Nikon's name (not for `PC_nnnn`), rollback of exactly
+the dropped frames' numbers (and of every held number when no full press
+follows), and no bookkeeping call when Nikon's code words differ. Unit tests
+136; the four frozen builds rebuild byte for byte.
 
 **Camera check** (when convenient; the step-1/2 logs are no longer needed
 first, but `Z7PRE.DAT` is written by this build too):
@@ -280,13 +296,15 @@ starts at Off).
 
 ## Next steps
 
-1. **Camera run of the v1 candidate** (`8c639ffd`), steps above. Its logs answer
+1. **Camera run of the v1 candidate** (`ae4a681f`), steps above. Its logs answer
    what the step-1/2 probes would have: the writer path, whether the JPEG
    parts are in this processor's RAM (held frames count up), copy time per
    frame, and whether Nikon accepts the continuous request and the stop.
-2. **Fixes from that run**, then the remaining upstream pieces: DMA or a
-   faster copy if the CPU copy slows the burst, reservation rollback and
-   metadata refresh so playback lists the saved frames at once, and a
-   window measured from the exposure rather than from the card job.
+2. **Fixes from that run**, then the remaining upstream pieces: DMA if the
+   block copy still slows the burst, Nikon's still-file finalizer for saved
+   frames if playback does not list them, and a window measured from the
+   exposure rather than from the card job.
 3. **Menu placement.** Move the switch from Display settings > Extras into
    the Photo shooting menu next to Pixel shift shooting, as upstream has it.
+   That needs a second custom native row with its own label, the mechanism
+   behind the blank Pixel shift label, so that bug is fixed first.

@@ -152,18 +152,18 @@
       "id": "subject-tracking",
       "name": "Subject tracking",
       "upstream_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/subject-tracking.md",
-      "status": "not_ported",
-      "remaining": "Original-Z7 AF-C tracking state and input bindings needed",
-      "local_review": null,
+      "status": "research",
+      "remaining": "The Z7 has the Z7 II's native tracker: the Auto-area OK path (GUI enter 0x10296FC1, core 0x102033D3) and the template matcher 0x10100ED3. Still needed: the tracking-state, exit and cancel helpers, AF-C/live-view gating, menu entries, persistence and camera runs",
+      "local_review": "SUBJECT_TRACKING_RESEARCH.md",
       "hardware_parity_verified": false
     },
     {
       "id": "focus-improvements",
       "name": "Focus improvements",
       "upstream_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/focus-improvements.md",
-      "status": "not_ported",
-      "remaining": "Original-Z7 reacquisition behavior and optional controls needed",
-      "local_review": null,
+      "status": "research",
+      "remaining": "Reacquire after occlusion maps to the Z7: tracker step 0x100B85F7 (twin of 0x102711ED) in RAM handler slots 0xA18BB70C/0xA18BC90C (QEMU), matcher 0x10100ED3, work block 0xA238FD6C, match state 0xA18F226C/22BC/235C. Still needed: two work-block fields, the module step and its Unicorn checks, a menu switch, persistence and camera runs",
+      "local_review": "SUBJECT_TRACKING_RESEARCH.md",
       "hardware_parity_verified": false
     },
     {

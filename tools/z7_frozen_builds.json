@@ -1,0 +1,10 @@
+{
+ "schema": 1,
+ "note": "Frozen candidates that must rebuild byte for byte after any source edit (run_z7_scoped_gates.py)",
+ "builds": {
+  "pixel-nikon-menu": "de08429d69afa1e0d03762a928dffc5cab6e977e074965212aa64841f252b6cc",
+  "color-probe": "fb8a27168a29ca5ce25bc2dcb50a063fe6d51c158a67b048a0a4c912c4397c83",
+  "precap-log": "d5e4167fed3d9fe3ca8a2cdbe61d09aea6b17b0de24a15f4c06533cc1c2dabbf",
+  "precap-copy": "c9730f2026e45ea784602218af5a2be97e50e49be9befa67dbe23d028c25a227"
+ }
+}

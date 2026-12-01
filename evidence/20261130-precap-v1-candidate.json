@@ -1,0 +1,33 @@
+{
+ "schema": 1,
+ "date": "2026-11-30",
+ "feature": "jpeg-pre-capture-v1-candidate",
+ "module_sha256": "8c639ffd7ab171739f8bcc4024cde9bd6072e52d6b25f36084bd9f8ed71a366b",
+ "module_bytes": 63048,
+ "builds_on": "c9730f20 shadow copy, d5e4167f writer log",
+ "menu": "Display settings > Extras > JPEG pre-capture: Off / 0.3 / 0.5 / 0.7 / 1 s (not saved)",
+ "design": "half-press: continuous burst 0x101ECFB0 {0,0,0,0,0,1,0,8}; card dispatcher does Nikon writer 0x100AAFE0 work minus export 0x10324568, JPEG into 8x16 MB heap ring; full press consumed, ring frozen; release: stop 0x101ED3DF, window frames written to Nikon path (0x103F7D6D/0x103F80CF) or A:\\PC_nnnn.JPG",
+ "files": [
+  "A:\\DCIM\\... (saved frames)",
+  "A:\\PC_nnnn.JPG (fallback)",
+  "A:\\Z7PCAP.DAT",
+  "A:\\Z7PRE.DAT"
+ ],
+ "offline": {
+  "capture_audit": 196,
+  "precap_checks": 43,
+  "display": 277,
+  "native_menu_qemu": 59,
+  "native_menu_qemu_runs": 2,
+  "repository_tests": 135,
+  "rebuilds_byte_for_byte": [
+   "de08429d (merge step 4)",
+   "fb8a2716 (CPXS probe)",
+   "d5e4167f (writer log v2)",
+   "c9730f20 (shadow copy)"
+  ],
+  "mutation_test": "window forced to 1 s in a throwaway build fails the window-save check"
+ },
+ "camera_tested": false,
+ "staged": false
+}

@@ -43,7 +43,7 @@ class NikonUnit(MenuUnit):
         self.effective_bias={}
         self.external_exposure=None;self.reject_property_value=None;self.j_after=None
         self.capture_latency_ms=0;self.remaining_capture_ms=0
-        self.extra_prefixes=('A:'+chr(92)+'DCIM'+chr(92),'A:'+chr(92)+'PS_','A:'+chr(92)+'Z7PSM.DAT','A:'+chr(92)+'Z7CLR.DAT','A:'+chr(92)+'Z7PRE.DAT','A:'+chr(92)+'Z7PRC.DAT','A:'+chr(92)+'Z7PC')
+        self.extra_prefixes=('A:'+chr(92)+'DCIM'+chr(92),'A:'+chr(92)+'PS_','A:'+chr(92)+'Z7PSM.DAT','A:'+chr(92)+'Z7CLR.DAT','A:'+chr(92)+'Z7PRE.DAT','A:'+chr(92)+'Z7PRC.DAT','A:'+chr(92)+'Z7PC','A:'+chr(92)+'PC_')
         self.clr_native=[]   # (r0..r3) each time the stock upload worker 0x100D6130 is entered
         self.pre_native=[]   # (address, r0..r3) each time a stock still-image writer handler is entered
         self.tint_stubs=None;self.tint_calls=[]
@@ -103,6 +103,20 @@ class NikonUnit(MenuUnit):
             # Native calls the relocated worker B makes (state, reply, events):
             # answered here so the worker's own flow runs; the uploader records.
             self.tint_calls.append((address,)+tuple(u.reg_read(r) for r in (UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3)))
+            self.ret(0);return
+        if hasattr(self,'pcp') and address==RELEASE:
+            # Pre-capture burst request: record it, answer with the fixture's code.
+            self.fires.append(dict(request=bytes(u.mem_read(u.reg_read(UC_ARM_REG_R0),0x14)),callback=u.reg_read(UC_ARM_REG_R1)))
+            self.ret(self.pcp['release_code']);return
+        if hasattr(self,'pcp') and address in PCP_STUBS:
+            name=PCP_STUBS[address];r0,r1=u.reg_read(UC_ARM_REG_R0),u.reg_read(UC_ARM_REG_R1)
+            self.pcp['calls'].append((name,r0,r1))
+            if name=='precheck':self.ret(1);return
+            if name=='object':self.ret(self.pcp['objects'].get(r0,0));return
+            if name=='path':
+                text=self.pcp['paths'].get(r0)
+                if text is None:self.ret(0);return
+                u.mem_write(0xa3e0f000,text.encode()+b'\0');self.ret(0xa3e0f000);return
             self.ret(0);return
         if address==0x1026f6ae and hasattr(self,'prc_parts'):
             # JPEG part getter: answer from the fixture's part list, in call order.
@@ -669,13 +683,211 @@ def precap_copy_checks(f,restore,check,tick,word,symbols):
 
 
 
+PCP_LOG='A:'+chr(92)+'Z7PCAP.DAT'
+PCP_DCIM='A:'+chr(92)+'DCIM'+chr(92)+'114NCZ_7'+chr(92)
+PCP_REQUEST=bytes([0,0,0,0])+struct.pack('<4I',0,1,0,8)
+PCP_LOCK,PCP_EVENT,PCP_CAPTURE=0xa2343644,0xa234362c,0xa18b83c0
+PCP_STUBS={0x101c345c:'enter',0x101c344c:'leave',0x10170be8:'event',0x100aafe0:'writer',0x100aae78:'aux',
+           0x103f7dee:'precheck',0x102d8918:'precheck-miss',0x10129154:'lease',0x101ed3de:'stop',
+           0x103f7d6c:'object',0x103f80ce:'path',0x103f7a4c:'object-release'}
+PCP_GEN,PCP_FRAME=14*4,8*4
+PCP_HEAD=15*4
+
+
+def pcp_id(n,kind=0):return (((114<<14)|n)<<5)|kind
+
+
+def pcp_setup(f,heap_mb=160,silent=1):
+    """Pre-capture fixture: writer slots stock (hooks install), a card request whose
+    owner/context/lease chain resolves, two JPEG parts in RAM and a big native heap."""
+    req_file,req_card,arg,words,expect=pre_fixture(f)
+    for s,n in zip(PRE_SLOTS,PRE_NATIVES):f.u.mem_write(s,struct.pack('<I',n))
+    for page in (0xa18b0000,0xa1820000,0xa2010000):
+        try:f.u.mem_read(page,4)
+        except Exception:f.u.mem_map(page,0x10000)
+    f.u.mem_write(PCP_CAPTURE,b'\0');f.u.mem_write(0xa201d510,bytes(4));f.u.mem_write(0xa18237c6,b'\0')
+    f.u.mem_write(RSLOT,bytes(4));f.u.mem_write(SW0,bytes(4))
+    big=0xb8000000
+    try:f.u.mem_read(big,4)
+    except Exception:f.u.mem_map(big,0xa000000)
+    f.heap_next=f.heap_base=big;f.heap_end=big+heap_mb*0x100000;f.heap_live={}
+    src=0xa3d00000
+    try:f.u.mem_read(src,4)
+    except Exception:f.u.mem_map(src,0x80000)
+    f.silent=silent
+    f.pcp=dict(calls=[],release_code=0,objects={},paths={},kind={})
+    owner=struct.unpack('<I',bytes(f.u.mem_read(req_card+0xc,4)))[0]
+    context=struct.unpack('<I',bytes(f.u.mem_read(owner+0x3a4,4)))[0]
+    f.u.mem_write(context+0x249e,b'\0');f.u.mem_write(context+0xa3,b'\0')
+    f.u.mem_write(owner+0x330,struct.pack('<2I',0x330330,0x7777))
+    f.u.mem_write(PRE_STATE+0xc,struct.pack('<I',0x101f5d3b));f.u.mem_write(PRE_STATE+0x20,struct.pack('<I',0x2020))
+    f.u.mem_write(PRE_STATE,b'\0\0')
+    f.pcp_req,f.pcp_owner,f.pcp_src=req_card,owner,src
+    return req_card
+
+
+def pcp_job(f,n,kind=0,count=1,outside=False,seed=1):
+    """Load one card job (request count, record n=count) with a JPEG of two parts."""
+    req=f.pcp_req
+    part_a=b'\xff\xd8'+bytes((i*seed+3)&0xff for i in range(0x1800-2));part_b=bytes((i*13+seed)&0xff for i in range(0x800))
+    f.u.mem_write(f.pcp_src,part_a);f.u.mem_write(f.pcp_src+0x40000,part_b)
+    total=len(part_a)+len(part_b)+0x40
+    f.u.mem_write(req+4,bytes(4));f.u.mem_write(req+0x78,bytes(4))
+    f.u.mem_write(req+0x7c,struct.pack('<I',count))
+    record=req+0x90*count+0x20
+    f.u.mem_write(record,struct.pack('<I',pcp_id(n,kind)))
+    f.u.mem_write(record+0x18,struct.pack('<2I',total,0));f.u.mem_write(record+0x34,struct.pack('<I',0))
+    f.u.mem_write(record-0x30+0x8c,b'\x55')
+    f.u.mem_write(f.pcp_owner+0x330+4*count,struct.pack('<I',0x7777))
+    f.prc_parts=[(1,(0,0,0)),(0,(0x10000000 if outside else f.pcp_src,len(part_a),0)),(1,(0,0,0)),(0,(f.pcp_src+0x40000,len(part_b)+0x40,0x40)),(1,(0,0,0)),(1,(0,0,0))]
+    f.prc_calls=[]
+    return part_a+part_b+bytes(0x40)
+
+
+def precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put):
+    """JPEG pre-capture v1: menu, ring memory, burst start/stop, hold-back, window save, log."""
+    hooks=[(f.base+symbols[n])|1 for n in ('z7_pre_hook_file','z7_pre_hook_card','z7_pre_hook_notify')]
+    dispatch=f.base+symbols['z7_pn_input_dispatch']
+    def calls(f):return [c[0] for c in f.pcp['calls']]
+    def enable(f,index=1):
+        put(f,'z7_settings_view',5)
+        for _ in range(index):press(f,3)
+    def run(f,heap_mb=160,silent=1,index=1):
+        f=restore();pcp_setup(f,heap_mb,silent);tick(f);enable(f,index);tick(f);return f
+    def half(f,on=True):f.u.mem_write(SW0,struct.pack('<I',0x80000000 if on else 0))
+    def card(f):f.pcp['calls']=[];f.pre_native=[];f.call(hooks[1],1,0,0,0)
+
+    f=restore();pcp_setup(f);tick(f,2)
+    check('precap-off-by-default-no-memory-and-card-jobs-go-to-Nikon',word(f,'z7_pcp_window_index')==0 and not f.heap_live and
+          word(f,'z7_pcp_state')==0 and [f.read(s) for s in PRE_SLOTS]==hooks)
+    jpeg=pcp_job(f,101);card(f)
+    check('precap-off-card-hook-calls-the-stock-dispatcher-unchanged',f.pre_native==[(0x100ab0aa,1,0,0,0)] and not f.pcp['calls'] and word(f,'z7_pcp_held')==0)
+    put(f,'z7_settings_view',5);lab=labels(f)
+    check('extras-page-shows-JPEG-pre-capture-row-Off',lab.get(234)=='JPEG pre-capture' and lab.get(241)=='Off' and lab.get(235)=='Back')
+    press(f,3);lab=labels(f)
+    check('menu-row-cycles-to-0.3-s',word(f,'z7_pcp_window_index')==1 and lab.get(241)=='0.3 s')
+    for want in ('0.5 s','0.7 s','1 s','Off'):press(f,3)
+    check('menu-row-cycles-through-all-windows-back-to-Off',word(f,'z7_pcp_window_index')==0 and labels(f).get(241)=='Off')
+
+    f=run(f)
+    check('enabling-allocates-eight-16MB-slots-and-keeps-headroom',word(f,'z7_pcp_slots')==8 and len(f.heap_live)==8 and
+          all(v>=16<<20 for v in f.heap_live.values()) and word(f,'z7_pcp_state')==1)
+    f=run(f,heap_mb=100)
+    check('smaller-heap-takes-fewer-slots-and-leaves-one-free',word(f,'z7_pcp_slots')==5 and len(f.heap_live)==5)
+    f=run(f,heap_mb=40)
+    check('too-little-heap-refuses-with-No-mem-and-frees-everything',word(f,'z7_pcp_slots')==0 and not f.heap_live and
+          word(f,'z7_pcp_error')==1 and (put(f,'z7_settings_view',5) or labels(f).get(241)=='No mem'))
+
+    f=run(f);tick(f,2)
+    check('no-burst-without-a-half-press',not f.fires and word(f,'z7_pcp_state')==1)
+    f=run(f,silent=0);half(f);tick(f,2)
+    check('no-burst-without-silent-photography',not f.fires and word(f,'z7_pcp_state')==1)
+    f=run(f);put(f,'z7_pn_mode',1);half(f);tick(f,2)
+    check('no-burst-while-pixel-shift-is-on',not f.fires and word(f,'z7_pcp_state')==1)
+    f=run(f);f.u.mem_write(PCP_CAPTURE,b'\x02');half(f);tick(f,2)
+    check('no-burst-while-Nikon-is-already-capturing',not f.fires)
+    f=run(f);half(f);tick(f)
+    check('half-press-starts-one-continuous-burst-with-the-module-callback',len(f.fires)==1 and f.fires[0]['request']==PCP_REQUEST and
+          f.fires[0]['callback']==(f.base+symbols['z7_pcp_callback'])|1 and word(f,'z7_pcp_state')==2)
+    tick(f,3);check('burst-is-requested-once-per-half-press',len(f.fires)==1)
+
+    # Held job: the stock writer path with the export replaced by the copy.
+    req=f.pcp_req;src_before=None
+    jpeg=pcp_job(f,101);src=bytes(f.u.mem_read(f.pcp_src,0x48000));card(f)
+    entry=req+0x90-0x10
+    seq=calls(f)
+    check('held-job-follows-the-stock-writer-order-without-the-writer',
+          seq==['enter','precheck','lease','aux','leave','event'] and [x[:3] for x in f.pre_native]==[(0x101f5d3a,0x041a0002,0)] and
+          f.pcp['calls'][0][1]==PCP_LOCK and f.pcp['calls'][2][1:3]==(0x7777,0xe) and f.pcp['calls'][3][1]==req and
+          f.pcp['calls'][4][1:3]==(PCP_LOCK,0x32) and f.pcp['calls'][5][1:3]==(PCP_EVENT,1))
+    check('held-job-is-answered-like-the-writer-result-0-lease-released-count-0-flags-2',
+          bytes(f.u.mem_read(entry+0x8c,1))==b'\0' and f.read(f.pcp_owner+0x334)==0 and f.read(req+0x7c)==0 and f.read(req+0x78)==2)
+    slot0=struct.unpack('<I',bytes(f.u.mem_read(f.base+symbols['z7_pcp_buf'],4)))[0]
+    check('held-job-ring-slot-holds-the-exact-JPEG-and-Nikons-memory-is-unchanged',
+          bytes(f.u.mem_read(slot0,len(jpeg)))==jpeg and bytes(f.u.mem_read(f.pcp_src,0x48000))==src and word(f,'z7_pcp_held')==1)
+    pcp_job(f,102,outside=True);card(f)
+    check('copy-failure-runs-Nikons-own-writer-inside-the-lock',calls(f)==['enter','writer','aux','leave','event'] and
+          word(f,'z7_pcp_held')==1 and word(f,'z7_pcp_state')==2)
+
+    # Mixed output stops holding and the burst.
+    g=run(f);half(g);tick(g);pcp_job(g,103,kind=1);card(g)
+    check('non-JPEG-job-goes-to-Nikons-writer-and-latches-JPEG-only',calls(g)==['enter','writer','aux','leave','event'] and word(g,'z7_pcp_mixed')==1)
+    tick(g);check('non-JPEG-stops-the-burst-and-shows-JPEG?',calls(g)[-1:]==['stop'] and word(g,'z7_pcp_state')==4 and
+          (put(g,'z7_settings_view',5) or labels(g).get(241)=='JPEG?'))
+    g=run(f);half(g);tick(g);pcp_job(g,103,count=2);card(g)
+    check('two-file-request-NEF-plus-JPEG-is-never-held',calls(g)==['enter','writer','aux','leave','event'] and word(g,'z7_pcp_mixed')==1)
+
+    # Window save: four held frames, full press, release, writers quiet.
+    f=run(f,index=1);half(f);tick(f)
+    t0=f.read(f.base+symbols['z7_pcp_last_job_ms'])
+    saved={}
+    for n,dt in ((201,0),(202,400),(203,700),(204,900)):
+        f.clock_offset+=dt-(0 if n==201 else prev);prev=dt
+        saved[n]=pcp_job(f,n,seed=n);card(f)
+    f.clock_offset+=50
+    f.input_forwarded=[];f.call(dispatch,2)
+    check('full-press-during-burst-is-consumed-and-freezes',word(f,'z7_pcp_frozen')==1 and not any(x&2 for x in f.input_forwarded))
+    tick(f);pcp_job(f,205,seed=205);card(f)
+    check('after-the-full-press-jobs-go-to-Nikon',f.pre_native==[(0x100ab0aa,1,0,0,0)] and word(f,'z7_pcp_held')==4 and word(f,'z7_pcp_state')==3)
+    f.pcp['objects']={pcp_id(n):0x0b0b0000+n for n in (203,)};f.pcp['paths']={0x0b0b0000+203:PCP_DCIM+'DSC_0203.JPG'}
+    f.call(dispatch,4);half(f,False);f.pcp['calls']=[];tick(f)
+    check('full-release-is-consumed-and-stops-the-burst',calls(f)==['stop'] and word(f,'z7_pcp_state')==4)
+    tick(f);check('save-waits-for-Nikon-to-go-quiet',not any(k.endswith('.JPG') for k in f.sound_files))
+    f.clock_offset+=1000;tick(f)
+    files={k:v for k,v in f.sound_files.items() if k.endswith('.JPG')}
+    check('saves-only-the-window-in-number-order-to-Nikons-path-or-PC_nnnn',
+          files=={PCP_DCIM+'DSC_0203.JPG':saved[203],'A:'+chr(92)+'PC_0204.JPG':saved[204]} and
+          [e[1] for e in f.sound_events if e[0]=='create' and e[1].endswith('.JPG')]==[PCP_DCIM+'DSC_0203.JPG','A:'+chr(92)+'PC_0204.JPG'] and
+          word(f,'z7_pcp_state')==1)
+    f.clock_offset+=2500;tick(f)
+    data=f.sound_files.get(PCP_LOG,b'')
+    ok=len(data)==PCP_HEAD+16*PCP_GEN+64*PCP_FRAME
+    if ok:
+        h=struct.unpack_from('<15I',data);g1=struct.unpack_from('<14I',data,PCP_HEAD+PCP_GEN*1)
+        fr=[struct.unpack_from('<8I',data,PCP_HEAD+16*PCP_GEN+PCP_FRAME*k) for k in range(4)]
+        ok=h[:2]==(0x5043375a,1) and h[4]==8 and h[7]==1 and h[8]==4 and g1[0]==1 and g1[6:10]==(4,1,2,0) and \
+           [x[2] for x in fr]==[pcp_id(n) for n in (201,202,203,204)] and [x[6] for x in fr]==[4,4,2,2]
+    check('log-records-the-generation-and-each-frame',ok)
+    tick(f);check('no-new-burst-while-the-shutter-is-up',len(f.fires)==1)
+    half(f);tick(f);check('a-new-half-press-starts-a-new-generation',len(f.fires)==2 and word(f,'z7_pcp_gen')==2)
+
+    # Half released without a full press: nothing saved.
+    f=run(f);half(f);tick(f);pcp_job(f,301);card(f);half(f,False);tick(f)
+    check('half-release-stops-the-burst',calls(f)[-1:]==['stop'] and word(f,'z7_pcp_state')==4)
+    pcp_job(f,302);card(f)
+    check('frames-still-in-the-pipeline-after-stop-are-held-not-written',word(f,'z7_pcp_held')==2 and 'writer' not in calls(f))
+    f.clock_offset+=1000;tick(f)
+    check('without-a-full-press-nothing-is-saved',not any(k.endswith('.JPG') for k in f.sound_files) and word(f,'z7_pcp_state')==1)
+    put(f,'z7_settings_view',5);press(f,3);press(f,3);press(f,3);press(f,3);tick(f)
+    check('turning-it-Off-returns-all-memory',word(f,'z7_pcp_window_index')==0 and not f.heap_live and word(f,'z7_pcp_state')==0)
+
+    # A small ring keeps the newest frames.
+    f=run(f,heap_mb=70);half(f);tick(f)
+    for n in range(401,406):pcp_job(f,n,seed=n);card(f);f.clock_offset+=50
+    f.call(dispatch,2);tick(f);f.call(dispatch,4);half(f,False);tick(f);f.clock_offset+=1000;tick(f)
+    files=sorted(k for k in f.sound_files if k.endswith('.JPG'))
+    check('a-three-slot-ring-saves-the-newest-three-in-the-window',word(f,'z7_pcp_slots')==3 and
+          files==['A:'+chr(92)+'PC_%04d.JPG'%n for n in (403,404,405)])
+
+    # Nikon never ends the burst: bounded wait, re-stop, give up after 10 s.
+    f=run(f);half(f);tick(f);f.u.mem_write(PCP_CAPTURE,b'\x02');half(f,False);tick(f)
+    for _ in range(12):f.clock_offset+=1000;tick(f)
+    check('a-burst-that-does-not-stop-is-retried-then-abandoned-after-10-s',calls(f).count('stop')>=3 and word(f,'z7_pcp_state')==1 and word(f,'z7_pcp_error')==4)
+    f=run(f);f.pcp['release_code']=0x1c;half(f);tick(f,3)
+    check('refused-burst-waits-for-a-new-half-press',len(f.fires)==1 and word(f,'z7_pcp_state')==1 and word(f,'z7_pcp_rearm_block')==1)
+
+
+SECTIONS=('color','precap','precap-copy')
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     for n in ('host','module','output','clip'):p.add_argument('--'+n,type=Path,required=True)
     p.add_argument('--merge-nefs',type=Path,nargs=4,required=True,help='Four uncompressed camera NEFs (private)')
     p.add_argument('--merge-tif',type=Path,required=True,help='PC core aligned output for the same NEFs (check_z7_pixel_merge.py)')
     p.add_argument('--merge-result',type=Path,required=True,help='check_z7_pixel_merge.py result.json for the same run (plans, colour)')
-    p.add_argument('--colour-only',action='store_true',help='Development run of the colour-table logger checks only')
+    p.add_argument('--only',choices=SECTIONS,help='Scoped gate: run only this feature section (see tools/run_z7_scoped_gates.py)')
+    p.add_argument('--colour-only',action='store_true',help='Same as --only color')
     p.add_argument('--warm-only',action='store_true',help='Development run omitting cold preference reloads; report scope records this')
     a=p.parse_args();out=require_private_output(a.output)
     h=json.loads((a.host/'module-host.emulator.json').read_text());raw=(a.host/'module-host.emulator.main.bin').read_bytes()
@@ -734,10 +946,22 @@ def main():
         tick(f)
     def moves(f):return [r['payload'] for r in f.requests if r['opcode']==0xf1f1]
     f=load();restore=snapshot(f)
-    if a.colour_only:
-        colour_log_checks(f,restore,check,tick,word,symbols)
-        if 'z7_tint_root' in symbols:tint_checks(f,restore,check,tick,word,symbols)
-        print(json.dumps(dict(passed=True,checks=len(checks),scope='colour logger only')));return
+    if a.colour_only:a.only='color'
+    if a.only:
+        need={'color':'z7_clr_hook_a','precap':'z7_pre_hook_file','precap-copy':'z7_prc_card'}[a.only]
+        assert need in symbols,'module has no %s section'%a.only
+        if a.only=='color':
+            colour_log_checks(f,restore,check,tick,word,symbols)
+            if 'z7_tint_root' in symbols:tint_checks(f,restore,check,tick,word,symbols)
+        elif a.only=='precap':
+            precap_checks(f,restore,check,tick,word,symbols)
+            if 'z7_pcp_card_take' in symbols:precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put)
+        elif a.only=='precap-copy':
+            precap_checks(f,restore,check,tick,word,symbols)
+            precap_copy_checks(f,restore,check,tick,word,symbols)
+        out.write_text(json.dumps(dict(passed=True,count=len(checks),checks=checks,section=a.only,module_sha256=m['module_sha256'],
+                                       host_main_sha256=h['main_payload_sha256'],camera_access=False,card_written=False),indent=2)+'\n',encoding='utf-8')
+        print(json.dumps(dict(passed=True,checks=len(checks),section=a.only)));return
     f.call(0x1049d133)
     check('original-NEF-row-writes-quality-501-to-one',f.properties[0x501]==1 and f.quality_writes==[1])
     check('original-quality-converter-identifies-NEF-only',f.call(0x104a6443,0,1,0)==13)
@@ -1019,6 +1243,8 @@ def main():
         precap_checks(f,restore,check,tick,word,symbols)
     if 'z7_prc_card' in symbols:
         precap_copy_checks(f,restore,check,tick,word,symbols)
+    if 'z7_pcp_card_take' in symbols:
+        precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put)
     if 'z7_tint_root' in symbols:
         tint_checks(f,restore,check,tick,word,symbols)
     if a.warm_only:

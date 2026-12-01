@@ -1,0 +1,51 @@
+"""Synthetic checks for the Z7PCAP.DAT decoder (JPEG pre-capture v1) (MIT)."""
+import struct
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
+from decode_z7_precap_run import decode
+
+
+def dcf(n, folder=114, kind=0):
+    return (((folder << 14) | n) << 5) | kind
+
+
+def log(frames, gens):
+    head = struct.pack('<15I', 0x5043375A, 1, 32, 56, 8, 16 << 20, 1, len(gens), len(frames), 1, 0, 3, 0x04100038, 0, len(frames))
+    g = bytearray(16 * 56)
+    for x in gens:
+        struct.pack_into('<14I', g, (x[0] % 16) * 56, *x)
+    f = bytearray(64 * 32)
+    for seq, x in enumerate(frames):
+        struct.pack_into('<8I', f, (seq % 64) * 32, *x)
+    return head + bytes(g) + bytes(f)
+
+
+class PrecapRunLog(unittest.TestCase):
+    def test_generation_and_frames(self):
+        frames = [(1, 100, dcf(201), 9000, 0, 40, 4, 0), (1, 500, dcf(202), 9100, 1, 41, 2, 1), (1, 900, dcf(203), 9200, 2, 42, 2, 0x12)]
+        gens = [(1, 50, 0, 950, 1200, 2400, 3, 1, 2, 0, dcf(201), dcf(203), 500, 0)]
+        d = decode(log(frames, gens))
+        self.assertEqual(d['header']['slots'], 8)
+        self.assertEqual(d['generations'][0]['press_after_start_ms'], 900)
+        self.assertEqual([f['number'] for f in d['frames']], [201, 202, 203])
+        self.assertEqual([f['state_text'] for f in d['frames']], ['dropped', 'saved', 'saved'])
+        self.assertEqual(d['frames'][1]['path'], 'Nikon path')
+        self.assertEqual(d['frames'][2]['path'], 'A:\PC_nnnn.JPG')
+        self.assertEqual(d['frames'][2]['write_error'], 1)
+
+    def test_ring_keeps_latest_64(self):
+        frames = [(1, i, dcf(i + 1), 1, i % 8, 1, 4, 0) for i in range(70)]
+        d = decode(log(frames, [(1, 0, 0, 0, 0, 0, 70, 0, 0, 0, dcf(1), dcf(70), 300, 0)]))
+        self.assertEqual([f['seq'] for f in d['frames']], list(range(6, 70)))
+        self.assertEqual(d['frames'][0]['number'], 7)
+
+    def test_rejects_other_files(self):
+        with self.assertRaises(ValueError):
+            decode(b'\0' * 60)
+
+
+if __name__ == '__main__':
+    unittest.main()

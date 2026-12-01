@@ -41,8 +41,15 @@ static void z7_pn_input_dispatch(uint32_t flags)
     for (uint32_t i=0;i<14u;++i) if (flags&(1u<<i)) {
         uint32_t callback=VM_W(PN_INPUT_CALLBACKS+i*4u),consume=0;
         if (callback==PN_FULL_UP) {
+#ifdef Z7_PRECAP
+            if (z7_pcp_full_up()) consume=1; else
+#endif
             consume=__atomic_exchange_n(&z7_pn_full_owned,0u,__ATOMIC_ACQ_REL);
         } else if (callback==PN_FULL_DOWN) {
+#ifdef Z7_PRECAP
+            /* A full press during a pre-capture burst freezes the ring. */
+            if (z7_pcp_full_down()) continue;   /* consumed: Nikon never sees it */
+#endif
             consume=z7_pn_full_owned || z7_pn_busy();
             if (!consume && z7_pn_mode && VM_W(0xa201d510u)==0u &&
                 !*(volatile uint8_t *)(uintptr_t)0xa18237c6u && !sm_menu_visible()) consume=1;

@@ -289,6 +289,9 @@ static uint32_t sm_action(uint32_t object)
     if (z7_settings_view == 5) {
         if (row == 0) z7_sl_menu_next();
         else if (row == 1) z7_sf_menu_next();
+#ifdef Z7_PRECAP
+        else if (row == 3) z7_pcp_menu_next();
+#endif
         else if (row == 6) z7_settings_view = 0;
         ++z7_settings_actions;
         sm_render(object);
@@ -402,7 +405,11 @@ static uint32_t sm_render(uint32_t object)
     const char *title = !z7_settings_view ? "Display settings" : z7_settings_view == 1 ? roots[z7_settings_preset + 1] : "Shooting information";
 #ifdef Z7_SOUND_FOLDER
 #ifdef Z7_PIXEL_MENU
+#ifdef Z7_PRECAP
+    static const char *const sound_rows[7] = {"Shutter volume", "Shutter sound", "Pixel shift", "JPEG pre-capture", "", "", "Back"};
+#else
     static const char *const sound_rows[7] = {"Shutter volume", "Shutter sound", "Pixel shift", "", "", "", "Back"};
+#endif
     static const char *const pixel_rows[7] = {"Frames", "Arm series", "Status", "", "", "", "Back"};
     if (z7_settings_view == 5) { names = sound_rows; title = "Extras"; }
     if (z7_settings_view == 7) { names = pixel_rows; title = "Pixel shift"; }
@@ -484,7 +491,11 @@ static uint32_t sm_render(uint32_t object)
 #ifdef Z7_SOUND_FOLDER
         if (z7_settings_view==5) {
             sm_text_put(231+physical_row,names[row]);
+#ifdef Z7_PRECAP
+            sm_text_put(238+physical_row,row==0 ? z7_sl_value_text() : row==1 ? z7_sf_value_text() : row==3 ? z7_pcp_value_text() : "");
+#else
             sm_text_put(238+physical_row,row==0 ? z7_sl_value_text() : row==1 ? z7_sf_value_text() : "");
+#endif
             continue;
         }
 #endif

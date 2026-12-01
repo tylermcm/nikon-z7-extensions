@@ -128,7 +128,29 @@ __attribute__((naked,used)) void name(void) \
         ".ltorg\n"); \
 }
 PRE_HOOK(z7_pre_hook_file,0,0x100aae57)
+#ifdef Z7_PRECAP
+/* Pre-capture: log, then ask precap.h whether it takes this job; if not,
+ * the stock dispatcher runs with every register as received. */
+__attribute__((used,noinline)) uint32_t z7_pcp_card_take(uint32_t flags);
+__attribute__((naked,used)) void z7_pre_hook_card(void)
+{
+    __asm__ volatile(
+        "push {r0, r1, r2, r3, r12, lr}\n"
+        "movs r2, #1\n"
+        "bl z7_pre_record\n"
+        "ldr r0, [sp]\n"
+        "bl z7_pcp_card_take\n"
+        "cmp r0, #0\n"
+        "pop {r0, r1, r2, r3, r12, lr}\n"
+        "bne 1f\n"
+        "ldr r12, =0x100ab0ab\n"
+        "bx r12\n"
+        "1: bx lr\n"
+        ".ltorg\n");
+}
+#else
 PRE_HOOK(z7_pre_hook_card,1,0x100ab0ab)
+#endif
 PRE_HOOK(z7_pre_hook_notify,2,0x101f5d3b)
 __attribute__((noinline)) static void z7_pre_save(void)
 {
@@ -168,4 +190,7 @@ __attribute__((noinline)) static void z7_pre_worker(void)
     if (n==z7_pre_written || z7_pre_saves+z7_pre_save_errors>=PRE_MAX_SAVES) return;
     if (now-z7_pre_last_ms>=PRE_QUIET_MS || now-z7_pre_save_ms>=PRE_BUSY_MS) { z7_pre_save_ms=now;z7_pre_save(); }
 }
+#ifdef Z7_PRECAP
+#include "precap.h"
+#endif
 #endif

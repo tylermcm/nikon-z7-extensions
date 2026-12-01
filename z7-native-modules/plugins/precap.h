@@ -1,0 +1,420 @@
+/* SPDX-License-Identifier: MIT. JPEG pre-capture v1, original Z7 C 3.80.
+ * Concept from JKWTCN's MIT z7ii-extensions plugins/pre_capture (Z7 II): while
+ * the shutter is half-pressed the module runs a continuous burst and keeps
+ * each JPEG in its own RAM ring instead of letting Nikon write it; a full
+ * press saves the frames from the chosen time before it. Every Z7 address
+ * below was derived from the Z7 C 3.80 firmware; none is a Z7 II address.
+ *
+ * Burst: Nikon's release call 0x101ECFB0(request, callback), the same call
+ * pixel shift uses on the camera. Request {mode 0, destination 0 (camera
+ * setting), no AF, +8 = 1 continuous, frames 8}: the capture call stores +8
+ * as its continuous flag (0x101ED28C, read with release mode 0x1319) as on
+ * the Z7 II, and Nikon's own remote burst (0x10520ED4) fills the same layout.
+ * Stop: 0x101ED3DF(&mode), which stops only while the capture state byte
+ * (0xA18B83C0, read by 0x101EDEF7) reports a continuous burst (2).
+ *
+ * Hold-back: the card task dispatcher (slot 0xA23435E4, stock 0x100AB0AB)
+ * is wrapped by z7_pcp_card_take below. Outside a pre-capture burst the
+ * stock dispatcher runs with every register as received. During one it does what the stock dispatcher
+ * and card writer (0x100AB0AA, 0x100AAFE0) do - writer lock 0xA2343644,
+ * the writer's checks, result byte entry+0x8C, lease release
+ * 0x10129155(owner[+0x330+4n], 0xE), count to 0, done notify
+ * [0xA188D798](0x041A0002, 0), request flags +0x78 |= 2, aux 0x100AAE78,
+ * unlock, done event 0xA234362C - except for the export 0x10324568 that
+ * writes the file: instead the JPEG (Nikon's part getter 0x1026F6AF) is
+ * copied into a ring slot. Any check or copy that fails runs Nikon's own
+ * writer instead, so that frame is written as usual. Only single-file JPEG
+ * jobs are held (count 1, DCF kind 0 or 3); a multi-file request (NEF+JPEG)
+ * or any non-JPEG job is left to Nikon and ends holding for the burst.
+ *
+ * Full press during the burst: consumed (Nikon does not start a second
+ * capture), the ring freezes and later jobs go to Nikon's writer while the
+ * button stays down. Release: stop, wait for the writers, then write the
+ * held frames whose card job arrived within the window before the press to
+ * the path Nikon reserved for them (file object 0x103F7D6D / path
+ * 0x103F80CF / release 0x103F7A4D; else A:\PC_nnnn.JPG) with the
+ * camera-proven file calls 0x1027C0DB / 0x1027C049 / 0x1027BFCD. Other held
+ * frames are dropped; their file numbers stay unused.
+ *
+ * Not like upstream (v1): no DMA, no reservation rollback, no metadata
+ * refresh. Saved frames are plain files, so camera playback may list them
+ * only after the card is mounted again (power cycle). Log A:\Z7PCAP.DAT.
+ */
+#ifndef Z7_PRECAP_H
+#define Z7_PRECAP_H
+#ifndef Z7_PRECAP_LOG
+#error pre-capture builds on the writer log (precap_log.h)
+#endif
+enum {
+    PCP_OFF=0u, PCP_IDLE=1u, PCP_RUNNING=2u, PCP_FROZEN=3u, PCP_STOPPING=4u,
+    PCP_SLOTS=8u, PCP_SLOT_BYTES=16u<<20, PCP_MIN_SLOTS=3u, PCP_PARTS=6u,
+    PCP_FRAMES=64u, PCP_GENS=16u, PCP_MAX_RUN_MS=30000u, PCP_STOP_WAIT_MS=10000u,
+    PCP_QUIET_MS=600u,
+    PCP_E_MEMORY=1u, PCP_E_REFUSED=2u, PCP_E_MIXED=3u, PCP_E_STOP=4u,
+    /* frame states */
+    PCF_EMPTY=0u, PCF_HELD=1u, PCF_SAVED=2u, PCF_SAVE_FAILED=3u, PCF_DROPPED=4u
+};
+#define PCP_STATE 0xa188d78cu
+#define PCP_LOCK 0xa2343644u
+#define PCP_DONE_EVENT 0xa234362cu
+#define PCP_CAPTURE_STATE 0xa18b83c0u
+#define PCP_RELEASE_SLOT (0xa238ba48u+0x38u*4u)
+#define PCP_SW0 0xa1f90aa4u
+static const uint16_t z7_pcp_windows[5]={0,300,500,700,1000};
+struct z7_pcp_request { uint8_t mode,destination,af_mode,sub; uint32_t af,continuous,wordc,frames; };
+_Static_assert(sizeof(struct z7_pcp_request)==0x14,"pre-capture request");
+static const struct z7_pcp_request z7_pcp_request={0,0,0,0,0,1,0,8};
+/* One record per held frame, newest last (ring of 64). */
+struct pcp_frame { uint32_t gen,ms,id,bytes,slot,copy_ms,state,save; };
+struct pcp_gen { uint32_t gen,start_ms,result,press_ms,stop_ms,end_ms,held,passed,saved,failed,first_id,last_id,window_ms,flags; };
+struct pcp_file {
+    uint32_t magic,version,frame_bytes,gen_bytes,slots,slot_bytes,alloc_tries,generations,
+        held,passed,refusals,events,last_event,errors,frames;
+    struct pcp_gen g[PCP_GENS];
+    struct pcp_frame f[PCP_FRAMES];
+};
+static _Alignas(64) struct pcp_file z7_pcp_log;
+static uint8_t *z7_pcp_buf[PCP_SLOTS];
+static void *z7_pcp_raw[PCP_SLOTS];
+static struct pcp_frame *z7_pcp_slot_frame[PCP_SLOTS];
+volatile uint32_t z7_pcp_window_index,z7_pcp_state,z7_pcp_slots,z7_pcp_error,z7_pcp_gen,z7_pcp_hook_busy,
+    z7_pcp_frozen,z7_pcp_press_ms,z7_pcp_full_owned,z7_pcp_rearm_block,z7_pcp_multi,z7_pcp_mixed,
+    z7_pcp_next_slot,z7_pcp_last_job_ms,z7_pcp_stop_ms,z7_pcp_log_pending,z7_pcp_log_saves,z7_pcp_log_errors,
+    z7_pcp_events,z7_pcp_last_event,z7_pcp_held,z7_pcp_passed,z7_pcp_restop_ms;
+static uint32_t sm_menu_visible(void);
+static struct pcp_gen *z7_pcp_cur(void) { return &z7_pcp_log.g[z7_pcp_gen%PCP_GENS]; }
+static uint32_t pcp_ram(uint32_t p,uint32_t n) { return p>=0xa0000000u && p<0xb0000000u && n<=0xb0000000u-p; }
+static uint32_t z7_pcp_window_ms(void) { return z7_pcp_windows[z7_pcp_window_index<5u ? z7_pcp_window_index : 0u]; }
+static uint32_t z7_pcp_holding(void)
+{
+    uint32_t s=__atomic_load_n(&z7_pcp_state,__ATOMIC_ACQUIRE);
+    return (s==PCP_RUNNING || s==PCP_STOPPING) && !__atomic_load_n(&z7_pcp_frozen,__ATOMIC_ACQUIRE) && !z7_pcp_mixed;
+}
+
+/* ---- Nikon's card task ---- */
+/* Copy the JPEG of a single-file job (record, DCF kind) into dst. */
+__attribute__((noinline)) static uint32_t z7_pcp_copy(uint32_t record,uint32_t kind,uint8_t *dst,uint32_t *bytes)
+{
+    uint32_t total=PRE_W(record+0x18u);
+    if (PRE_W(record+0x1cu) || total<8u || total>PCP_SLOT_BYTES || PRE_W(record+0x34u)>1u) return 5;
+    uint32_t sum=0;
+    for (uint32_t i=0;i<PCP_PARTS;++i) {
+        uint32_t comp=VM_F(0x1026f701u,uint32_t,uint32_t,uint32_t)(kind,i),part[3]={0,0,0};
+        uint32_t r=VM_F(0x1026f6afu,uint32_t,uint32_t,uint32_t,uint32_t,uint32_t *)(kind,record,comp,part);
+        if (r==1u) continue;
+        if (r || part[1]<part[2]) return 6;
+        uint32_t n=part[1]-part[2];
+        if (!pcp_ram(part[0],n) || n>total-sum || part[2]>total-sum-n || part[2]>512u) return 7;
+        VM_F(0x101e9f39u,void,const void *,uint32_t)((const void *)(uintptr_t)part[0],n);
+        const volatile uint8_t *src=(const volatile uint8_t *)(uintptr_t)part[0];
+        for (uint32_t k=0;k<n;++k) dst[sum+k]=src[k];
+        for (uint32_t k=0;k<part[2];++k) dst[sum+n+k]=0;
+        sum+=n+part[2];
+    }
+    if (sum!=total) return 8;
+    if (dst[0]!=0xffu || dst[1]!=0xd8u) return 9;
+    *bytes=total;return 0;
+}
+/* The stock card writer 0x100AAFE0 with its export replaced by the copy.
+ * Returns 1 when the job was held and answered, 0 to run Nikon's writer. */
+__attribute__((noinline)) static uint32_t z7_pcp_hold(uint32_t request)
+{
+    if (!pre_ram(request,0x4740u) || PRE_W(request+4u)) return 0;
+    uint32_t owner=PRE_W(request+0xcu),n=PRE_W(request+0x7cu);
+    if (n>1u) { z7_pcp_multi=request;__atomic_store_n(&z7_pcp_mixed,1u,__ATOMIC_RELEASE);return 0; }
+    if (z7_pcp_multi==request) { z7_pcp_multi=0;return 0; }
+    if (n!=1u || !pre_ram(owner,0x340u)) return 0;
+    uint32_t context=PRE_W(owner+0x3a4u);
+    if (!pcp_ram(context,0x24a0u) || *(volatile uint8_t *)(uintptr_t)(context+0xa3u)) return 0;
+    uint8_t destination=*(volatile uint8_t *)(uintptr_t)(context+0x249eu);
+    if ((destination && destination!=2u) || !PRE_W(owner+0x330u)) return 0;
+    uint32_t entry=request+0x90u*n-0x10u,record=entry+0x30u,id=PRE_W(record);
+    uint32_t kind=VM_F(0x103098cfu,uint32_t,uint32_t)(id);
+    if (kind!=0u && kind!=3u) {
+        __atomic_store_n(&z7_pcp_mixed,1u,__ATOMIC_RELEASE);return 0;
+    }
+    uint32_t slot=z7_pcp_next_slot<z7_pcp_slots ? z7_pcp_next_slot : 0u;   /* no divide helper */
+    struct pcp_frame *old=z7_pcp_slot_frame[slot];
+    if (old && old->state==PCF_HELD) old->state=PCF_DROPPED;
+    z7_pcp_slot_frame[slot]=0;
+    uint32_t start=z7_pn_now(),bytes=0;
+    if (z7_pcp_copy(record,kind,z7_pcp_buf[slot],&bytes)) return 0;
+    /* Stock writer from here, minus the export (0x10324568). */
+    if (!VM_F(0x103f7defu,uint32_t,uint32_t)(id)) VM_F(0x102d8919u,uint32_t,uint32_t)(PRE_W(PCP_STATE+0x20u));
+    *(volatile uint8_t *)(uintptr_t)(entry+0x8cu)=0;
+    uint32_t lease=owner+0x330u+4u*n;
+    VM_F(0x10129155u,void,uint32_t,uint32_t)(PRE_W(lease),0xeu);
+    PRE_W(lease)=0;
+    PRE_W(request+0x7cu)=0;
+    VM_F(PRE_W(PCP_STATE+0xcu),void,uint32_t,uint32_t)(0x041a0002u,0);
+    PRE_W(request+0x78u)|=2u;
+    uint32_t seq=z7_pcp_log.frames++;
+    struct pcp_frame *f=&z7_pcp_log.f[seq%PCP_FRAMES];
+    f->gen=z7_pcp_gen;f->ms=start;f->id=id;f->bytes=bytes;f->slot=slot;
+    f->copy_ms=z7_pn_now()-start;f->save=0;f->state=PCF_HELD;
+    z7_pcp_slot_frame[slot]=f;z7_pcp_next_slot=slot+1u;
+    struct pcp_gen *g=z7_pcp_cur();
+    if (!g->held) g->first_id=id;
+    g->last_id=id;++g->held;++z7_pcp_held;
+    return 1;
+}
+/* Card dispatcher hook (precap_log.h), on Nikon's card task: returns 0 to
+ * let the hook jump to the stock dispatcher with every register as received,
+ * or 1 after doing the dispatcher's work itself for a pre-capture job. */
+__attribute__((used,noinline)) uint32_t z7_pcp_card_take(uint32_t flags)
+{
+    if (!(flags&1u)) return 0;
+    __atomic_add_fetch(&z7_pcp_hook_busy,1u,__ATOMIC_ACQ_REL);
+    if (!z7_pcp_holding()) {
+        if (__atomic_load_n(&z7_pcp_state,__ATOMIC_ACQUIRE)>=PCP_RUNNING) { ++z7_pcp_cur()->passed;++z7_pcp_passed; }
+        z7_pcp_last_job_ms=z7_pn_now();
+        __atomic_sub_fetch(&z7_pcp_hook_busy,1u,__ATOMIC_ACQ_REL);
+        return 0;
+    }
+    VM_F(0x101c345du,void,uint32_t)(PCP_LOCK);
+    uint32_t request=PRE_W(PCP_STATE+0x18u);
+    if (!z7_pcp_hold(request)) {
+        ++z7_pcp_cur()->passed;++z7_pcp_passed;
+        VM_F(0x100aafe1u,uint32_t,uint32_t)(request);
+    }
+    VM_F(0x100aae79u,void,uint32_t)(PRE_W(PCP_STATE+0x18u));
+    VM_F(0x101c344du,void,uint32_t,uint32_t)(PCP_LOCK,0x32u);
+    z7_pcp_last_job_ms=z7_pn_now();
+    __atomic_sub_fetch(&z7_pcp_hook_busy,1u,__ATOMIC_ACQ_REL);
+    VM_F(0x10170be9u,void,uint32_t,uint32_t)(PCP_DONE_EVENT,1u);
+    return 1;
+}
+
+/* ---- input task (from z7_pn_input_dispatch): full down/up only ---- */
+static uint32_t z7_pcp_full_down(void)
+{
+    if (__atomic_load_n(&z7_pcp_state,__ATOMIC_ACQUIRE)!=PCP_RUNNING || z7_pcp_mixed) return 0;
+    z7_pcp_press_ms=z7_pn_now();
+    __atomic_store_n(&z7_pcp_full_owned,1u,__ATOMIC_RELEASE);
+    __atomic_store_n(&z7_pcp_frozen,1u,__ATOMIC_RELEASE);
+    return 1;
+}
+static uint32_t z7_pcp_full_up(void) { return __atomic_exchange_n(&z7_pcp_full_owned,0u,__ATOMIC_ACQ_REL); }
+
+/* ---- capture task: release progress (record only) ---- */
+static uint32_t z7_pcp_callback(uint32_t event,const uint32_t *arg,uint32_t c,uint32_t d)
+{
+    (void)arg;(void)c;(void)d;
+    __atomic_store_n(&z7_pcp_last_event,event,__ATOMIC_RELEASE);
+    __atomic_add_fetch(&z7_pcp_events,1u,__ATOMIC_RELEASE);
+    return 0;
+}
+
+/* ---- module worker ---- */
+static void z7_pcp_free(void)
+{
+    for (uint32_t i=0;i<PCP_SLOTS;++i) {
+        if (z7_pcp_raw[i]) VM_F(0x1016fe4bu,void,void *)(z7_pcp_raw[i]);
+        z7_pcp_raw[i]=0;z7_pcp_buf[i]=0;z7_pcp_slot_frame[i]=0;
+    }
+    z7_pcp_slots=0;
+}
+/* Up to eight 16 MB slots, keeping one more 16 MB block free for Nikon. */
+static uint32_t z7_pcp_alloc(void)
+{
+    ++z7_pcp_log.alloc_tries;
+    uint32_t n=0;
+    for (;n<PCP_SLOTS+1u;++n) {
+        void *raw=VM_F(0x1016fe39u,void *,uint32_t,uint32_t)(PCP_SLOT_BYTES+192u,0);
+        if (!raw) break;
+        if (n==PCP_SLOTS) { VM_F(0x1016fe4bu,void,void *)(raw);++n;break; }
+        z7_pcp_raw[n]=raw;z7_pcp_buf[n]=(uint8_t *)(((uintptr_t)raw+63u)&~(uintptr_t)63u);
+    }
+    if (n<=PCP_SLOTS) {   /* heap ran out: give the last slot back as headroom */
+        if (n) { --n;VM_F(0x1016fe4bu,void,void *)(z7_pcp_raw[n]);z7_pcp_raw[n]=0;z7_pcp_buf[n]=0; }
+    } else n=PCP_SLOTS;
+    z7_pcp_slots=n;z7_pcp_next_slot=0;
+    if (n<PCP_MIN_SLOTS) { z7_pcp_free();return 0; }
+    return 1;
+}
+static uint32_t z7_pcp_half_now(void) { return !!(VM_W(PCP_SW0)&0xa0000000u); }
+static uint32_t z7_pcp_ready(void)
+{
+    return z7_pcp_half_now() && !z7_pcp_rearm_block && !z7_pn_mode && !z7_pn_busy() &&
+        VM_W(0xa201d510u)==0u && !*(volatile uint8_t *)(uintptr_t)0xa18237c6u && !sm_menu_visible() &&
+        VM_F(0x1016fef3u,uint32_t,uint32_t)(0x576u)==1u &&
+        !*(volatile uint8_t *)(uintptr_t)PCP_CAPTURE_STATE && !VM_W(PCP_RELEASE_SLOT) &&
+        (z7_pre_installed&2u) && PRE_W(PRE_SLOT_CARD)!=PRE_NATIVE_CARD;
+}
+static uint32_t z7_pcp_write(const char *path,const uint8_t *data,uint32_t bytes)
+{
+    uint32_t fd=VM_F(0x1027c0dbu,uint32_t,const char *,uint32_t)(path,0),actual=0,r=0;
+    if ((int32_t)fd<0) return 1;
+    while (bytes && !r) {
+        uint32_t n=bytes>0x40000u ? 0x40000u : bytes;
+        VM_F(0x101e9f39u,void,const void *,uint32_t)(data,n);
+        r=VM_F(0x1027c049u,uint32_t,uint32_t,const void *,uint32_t,uint32_t *)(fd,data,n,&actual);
+        if (!r && actual!=n) r=1;
+        data+=n;bytes-=n;
+    }
+    uint32_t closed=VM_F(0x1027bfcdu,uint32_t,uint32_t)(fd);
+    return r || closed ? 2u : 0u;
+}
+/* Nikon's reserved path for this DCF id (A:\DCIM\...\xxxx.JPG), else A:\PC_nnnn.JPG.
+ * Returns 1 for Nikon's path, 2 for the fallback. */
+static char z7_pcp_path_buf[64];
+static uint32_t z7_pcp_path(uint32_t id)
+{
+    uint32_t object=VM_F(0x103f7d6du,uint32_t,uint32_t)(id),used=0;
+    if (object) {
+        uint32_t p=VM_F(0x103f80cfu,uint32_t,uint32_t)(object),n=0;
+        if (p && pcp_ram(p,64u)) {
+            const volatile char *s=(const volatile char *)(uintptr_t)p;
+            while (n<63u && s[n]) { z7_pcp_path_buf[n]=s[n];++n; }
+            z7_pcp_path_buf[n]=0;
+            used=n>=16u && n<63u && s[0]=='A' && s[1]==':' && s[2]=='\\' && s[3]=='D' &&
+                (s[n-3]=='J' || s[n-3]=='j') && s[n-4]=='.';
+        }
+        VM_F(0x103f7a4du,void,uint32_t)(object);
+    }
+    if (used) return 1;
+    static const char a[]="A:\\PC_";
+    char *p=z7_pcp_path_buf;
+    for (uint32_t i=0;a[i];++i) *p++=a[i];
+    uint32_t number=(id>>5)&0x3fffu;
+    for (uint32_t i=4u;i--;) { p[i]=(char)('0'+number%10u);number/=10u; }
+    p+=4;*p++='.';*p++='J';*p++='P';*p++='G';*p=0;
+    return 2;
+}
+/* Frozen generation, writers quiet: write the window in file-number order. */
+__attribute__((noinline)) static void z7_pcp_save(void)
+{
+    struct pcp_gen *g=z7_pcp_cur();
+    uint32_t window=z7_pcp_window_ms(),press=z7_pcp_press_ms;
+    g->window_ms=window;
+    for (;;) {
+        struct pcp_frame *next=0;uint32_t slot=0;
+        for (uint32_t i=0;i<z7_pcp_slots;++i) {
+            struct pcp_frame *f=z7_pcp_slot_frame[i];
+            if (!f || f->state!=PCF_HELD || f->gen!=z7_pcp_gen) continue;
+            int32_t before=(int32_t)(press-f->ms);
+            if (before>(int32_t)window) { f->state=PCF_DROPPED;continue; }
+            if (!next || f->id<next->id) { next=f;slot=i; }
+        }
+        if (!next) break;
+        uint32_t kind=z7_pcp_path(next->id);
+        uint32_t r=z7_pcp_write(z7_pcp_path_buf,z7_pcp_buf[slot],next->bytes);
+        next->save=kind|r<<4;
+        next->state=r ? PCF_SAVE_FAILED : PCF_SAVED;
+        if (r) ++g->failed; else ++g->saved;
+    }
+}
+static void z7_pcp_drop_all(void)
+{
+    for (uint32_t i=0;i<z7_pcp_slots;++i) {
+        struct pcp_frame *f=z7_pcp_slot_frame[i];
+        if (f && f->state==PCF_HELD) f->state=PCF_DROPPED;
+    }
+}
+static void z7_pcp_save_log(void)
+{
+    struct pcp_file *l=&z7_pcp_log;
+    l->magic=0x5043375au;l->version=1;l->frame_bytes=sizeof(struct pcp_frame);l->gen_bytes=sizeof(struct pcp_gen);
+    l->slots=z7_pcp_slots;l->slot_bytes=PCP_SLOT_BYTES;l->generations=z7_pcp_gen;
+    l->held=z7_pcp_held;l->passed=z7_pcp_passed;l->events=z7_pcp_events;l->last_event=z7_pcp_last_event;l->errors=z7_pcp_error;
+    if (z7_pcp_write("A:\\Z7PCAP.DAT",(const uint8_t *)l,sizeof(*l))) ++z7_pcp_log_errors;
+    else { ++z7_pcp_log_saves;z7_pcp_log_pending=0; }
+}
+static void z7_pcp_start(uint32_t now)
+{
+    ++z7_pcp_gen;
+    struct pcp_gen *g=z7_pcp_cur();
+    for (uint32_t i=0;i<sizeof(*g)/4u;++i) ((volatile uint32_t *)g)[i]=0;
+    g->gen=z7_pcp_gen;g->start_ms=now;
+    z7_pcp_frozen=0;z7_pcp_multi=0;z7_pcp_mixed=0;
+    __atomic_store_n(&z7_pcp_state,PCP_RUNNING,__ATOMIC_RELEASE);
+    uint32_t r=VM_F(0x101ecfb1u,uint32_t,const struct z7_pcp_request *,
+        uint32_t (*)(uint32_t,const uint32_t *,uint32_t,uint32_t))(&z7_pcp_request,z7_pcp_callback);
+    g->result=r;
+    if (r) {
+        __atomic_store_n(&z7_pcp_state,PCP_IDLE,__ATOMIC_RELEASE);
+        ++z7_pcp_log.refusals;z7_pcp_rearm_block=1;g->flags|=1u;g->end_ms=now;z7_pcp_log_pending=1;
+    }
+}
+static void z7_pcp_stop(uint32_t now)
+{
+    uint32_t mode=0;
+    z7_pcp_stop_ms=z7_pcp_restop_ms=now;z7_pcp_cur()->stop_ms=now;
+    __atomic_store_n(&z7_pcp_state,PCP_STOPPING,__ATOMIC_RELEASE);
+    VM_F(0x101ed3dfu,uint32_t,const uint32_t *)(&mode);
+}
+__attribute__((noinline)) static void z7_pcp_worker(void)
+{
+    uint32_t now=z7_pn_now(),state=z7_pcp_state,want=z7_pcp_window_index!=0u;
+    if (state==PCP_OFF) {
+        if (want && !z7_pcp_error && (z7_pre_installed&2u)) {
+            if (z7_pcp_alloc()) __atomic_store_n(&z7_pcp_state,PCP_IDLE,__ATOMIC_RELEASE);
+            else z7_pcp_error=PCP_E_MEMORY;
+        }
+        if (!want) z7_pcp_error=0;
+        return;
+    }
+    if (state==PCP_IDLE) {
+        if (!want) {   /* the card hook never touches the ring outside a burst */
+            __atomic_store_n(&z7_pcp_state,PCP_OFF,__ATOMIC_RELEASE);
+            z7_pcp_free();
+            if (z7_pcp_log_pending) z7_pcp_save_log();
+            return;
+        }
+        if (z7_pcp_rearm_block && !z7_pcp_half_now()) z7_pcp_rearm_block=0;
+        if (z7_pcp_ready()) { z7_pcp_start(now);return; }
+        if (z7_pcp_log_pending && now-z7_pcp_last_job_ms>=2000u) z7_pcp_save_log();
+        return;
+    }
+    if (state==PCP_RUNNING) {
+        if (__atomic_load_n(&z7_pcp_frozen,__ATOMIC_ACQUIRE)) {
+            z7_pcp_cur()->press_ms=z7_pcp_press_ms;
+            __atomic_store_n(&z7_pcp_state,PCP_FROZEN,__ATOMIC_RELEASE);return;
+        }
+        if (!z7_pcp_half_now() || z7_pcp_mixed || now-z7_pcp_cur()->start_ms>=PCP_MAX_RUN_MS) {
+            if (z7_pcp_mixed) { z7_pcp_cur()->flags|=2u;z7_pcp_error=PCP_E_MIXED; }
+            z7_pcp_stop(now);
+        }
+        return;
+    }
+    if (state==PCP_FROZEN) {
+        if (!__atomic_load_n(&z7_pcp_full_owned,__ATOMIC_ACQUIRE) || now-z7_pcp_press_ms>=PCP_MAX_RUN_MS) z7_pcp_stop(now);
+        return;
+    }
+    /* PCP_STOPPING: wait for Nikon to end the burst and the writers to go quiet. */
+    uint32_t capturing=*(volatile uint8_t *)(uintptr_t)PCP_CAPTURE_STATE;
+    if (now-z7_pcp_stop_ms<PCP_STOP_WAIT_MS) {
+        if (capturing==2u && now-z7_pcp_restop_ms>=500u) {
+            uint32_t mode=0;z7_pcp_restop_ms=now;VM_F(0x101ed3dfu,uint32_t,const uint32_t *)(&mode);
+        }
+        if (capturing || __atomic_load_n(&z7_pcp_hook_busy,__ATOMIC_ACQUIRE) ||
+            *(volatile uint8_t *)(uintptr_t)(PCP_STATE+1u) || now-z7_pcp_last_job_ms<PCP_QUIET_MS) return;
+    } else {
+        if (__atomic_load_n(&z7_pcp_hook_busy,__ATOMIC_ACQUIRE)) return;
+        z7_pcp_cur()->flags|=4u;z7_pcp_error=PCP_E_STOP;
+    }
+    /* No new job can be held from here on (state leaves STOPPING first). */
+    uint32_t frozen=z7_pcp_frozen;
+    __atomic_store_n(&z7_pcp_state,PCP_IDLE,__ATOMIC_RELEASE);
+    while (__atomic_load_n(&z7_pcp_hook_busy,__ATOMIC_ACQUIRE)) z7_vm_sleep(1);
+    if (frozen) z7_pcp_save();
+    z7_pcp_drop_all();
+    z7_pcp_cur()->end_ms=z7_pn_now();
+    z7_pcp_frozen=0;z7_pcp_rearm_block=1;z7_pcp_log_pending=1;
+}
+
+/* ---- menu (Extras, row 3) ---- */
+static void z7_pcp_menu_next(void)
+{
+    uint32_t s=z7_pcp_state;
+    if (s!=PCP_OFF && s!=PCP_IDLE) return;
+    z7_pcp_window_index=(z7_pcp_window_index+1u)%5u;
+}
+static const char *z7_pcp_value_text(void)
+{
+    static const char *const text[5]={"Off","0.3 s","0.5 s","0.7 s","1 s"};
+    if (z7_pcp_window_index && z7_pcp_error==PCP_E_MEMORY) return "No mem";
+    if (z7_pcp_window_index && z7_pcp_error==PCP_E_MIXED) return "JPEG?";
+    return text[z7_pcp_window_index<5u ? z7_pcp_window_index : 0u];
+}
+#endif

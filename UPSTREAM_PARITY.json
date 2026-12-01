@@ -108,7 +108,7 @@
       "name": "JPEG pre-capture",
       "upstream_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/jpeg-pre-capture.md",
       "status": "in_progress",
-      "remaining": "Z7 writer hooks confirmed in QEMU; read-only writer log (8d04120d) awaits a camera run, then the JPEG ring and full-press save",
+      "remaining": "Full v1 candidate 8c639ffd (half-press burst, JPEG ring, full-press window save, Extras menu) passes offline gates and awaits a camera run; then DMA copy, reservation rollback, metadata refresh and Photo shooting menu placement",
       "local_review": "JPEG_PRECAPTURE_RESEARCH.md",
       "hardware_parity_verified": false
     },

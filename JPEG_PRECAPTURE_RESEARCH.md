@@ -1,7 +1,6 @@
-# JPEG pre-capture on the original Z7: research and first probe
+# JPEG pre-capture on the original Z7: research, probes and the v1 candidate
 
-Status: **research done; read-only writer log `d5e4167f` and optional shadow-copy
-probe `c9730f20` prepared (neither run on the camera yet).** Target: JKWTCN's MIT [Z7II JPEG pre-capture](https://github.com/JKWTCN/z7ii-extensions/blob/8916ac34ede308aa713fda9d54c790f33749b910/docs/jpeg-pre-capture.md)
+Status: **full v1 candidate `8c639ffd` prepared (JPEG pre-capture from the menu, offline gates passed); not run on the camera yet.** Earlier probes: writer log `d5e4167f`, shadow copy `c9730f20`. Target: JKWTCN's MIT [Z7II JPEG pre-capture](https://github.com/JKWTCN/z7ii-extensions/blob/8916ac34ede308aa713fda9d54c790f33749b910/docs/jpeg-pre-capture.md)
 (`plugins/pre_capture/`, unchanged between `8b76a65e` and `8916ac34`). Every Z7
 address below was derived from the Z7 C 3.80 firmware and checked there; no
 Z7II address is reused.
@@ -188,27 +187,106 @@ match byte for byte, or differ only where Nikon's finalizer stamps the file
 (a few EXIF bytes). The copy runs on Nikon's card task, so the first three
 frames of a burst may be written slightly later than usual.
 
+## Step 3: pre-capture v1 (`8c639ffd`, prepared, not camera-tested)
+
+The whole feature in one build, written before the step-1/2 camera logs so
+it can be tested whenever the camera is free. Every check that fails falls
+back to Nikon's own behaviour for that frame: the photo is written as usual.
+
+| Candidate | Value |
+| --- | --- |
+| Source | `z7-native-modules/plugins/precap.h`, `lcd_precap_checkpoint.c` (`--precap`) |
+| Module | 63,048 bytes, SHA-256 `8c639ffd7ab171739f8bcc4024cde9bd6072e52d6b25f36084bd9f8ed71a366b` |
+| Menu | Display settings > Extras > **JPEG pre-capture**: Off / 0.3 s / 0.5 s / 0.7 s / 1 s (not saved; Off after power-on) |
+| Files | saved frames under Nikon's own names (`A:\DCIM\...`) or `A:\PC_nnnn.JPG`; logs `A:\Z7PCAP.DAT`, `A:\Z7PRE.DAT` |
+
+**How it works on the Z7.**
+
+1. *Memory.* Turning it on takes up to eight 16 MB ring slots from Nikon's
+   heap and always leaves one more 16 MB block free; fewer than three slots
+   shows `No mem`. Turning it Off returns them.
+2. *Burst.* With silent photography on, a half-press starts one continuous
+   burst through Nikon's release call `0x101ECFB0`, the call pixel shift
+   already uses on the camera. The request is `{mode 0, destination 0, no AF,
+   +8 = 1, frames 8}`: the Z7 capture call stores `+8` as its continuous flag
+   (`0x101ED28C`, checked against release mode `0x1319`), and Nikon's own
+   remote burst (`0x10520ED4`) fills the same layout. Nikon keeps focusing
+   from your half-press. Nothing starts while pixel shift is on, a menu is
+   open or Nikon is already capturing.
+3. *Hold-back.* The card task dispatcher (`0xA23435E4`) does what Nikon's
+   dispatcher and card writer do (writer lock `0xA2343644`, the writer's
+   checks, result byte, lease release `0x10129155(lease, 0xE)`, count to 0,
+   done notify `0x041A0002`, flags `+0x78 |= 2`, aux `0x100AAE78`, unlock,
+   done event `0xA234362C`) except the export `0x10324568` that writes the
+   file; instead the JPEG is copied into the oldest ring slot through Nikon's
+   part getter. Only single-file JPEG jobs are held. A two-file request
+   (NEF+JPEG) or a non-JPEG job is written by Nikon and ends the burst with
+   `JPEG?` in the menu.
+4. *Full press.* Consumed while the burst runs (Nikon does not start a
+   second capture). The ring freezes; frames that arrive while you hold the
+   button are written by Nikon as usual.
+5. *Release.* The burst stops (`0x101ED3DF`, re-sent every 0.5 s while Nikon
+   still reports a continuous burst, abandoned after 10 s). Once the writers
+   are quiet, the held frames whose card job arrived within the window before
+   the press are written in file-number order to the path Nikon reserved for
+   them (file object `0x103F7D6D`, path `0x103F80CF`), or to `A:\PC_nnnn.JPG`
+   if Nikon gives no usable path, with the file calls every log module uses.
+   Other held frames are dropped; their numbers stay unused. A half-press
+   released without a full press saves nothing.
+
+**Known limits of v1.** No DMA copy (a CPU copy on Nikon's card task, timed
+in the log), no reservation rollback and no metadata refresh, so camera
+playback may only list the saved frames after the card is mounted again
+(power cycle). The window is measured from when each card job arrives, which
+trails the exposure by Nikon's pipeline delay; frames from that delay are
+written by Nikon anyway, so the saved span is the window plus that delay.
+JPEGs over 16 MB are written by Nikon rather than held.
+
+Decode the log with `tools/decode_z7_precap_run.py Z7PCAP.DAT`.
+
+Offline: 196 capture checks including 36 for pre-capture (off by default with
+Nikon's dispatcher unchanged; Extras row and its five values; eight slots
+with headroom, five on a smaller heap, `No mem`; no burst without a
+half-press, without silent photography, with pixel shift on or while Nikon
+captures; one continuous request with the module callback; a held job
+follows Nikon's writer order without the writer and is answered byte for
+byte; ring holds the exact JPEG and Nikon's memory is untouched; copy failure
+and non-JPEG or two-file jobs go to Nikon's writer; full press consumed and
+frozen; later jobs go to Nikon; release stops the burst; save waits for
+quiet and writes only the window, in number order, to Nikon's path or
+`PC_nnnn`; log contents; re-arm only on a new half-press; half release saves
+nothing; Off returns all memory; a three-slot ring keeps the newest three;
+a burst that will not stop is retried then abandoned; a refused burst waits
+for a new half-press). A deliberately wrong window in a throwaway build fails
+the save check. Display suite 277, emulator menus 59 twice, repository tests
+135. The merge, colour probe, writer log and shadow copy builds still
+rebuild byte for byte.
+
+**Camera check** (when convenient; the step-1/2 logs are no longer needed
+first, but `Z7PRE.DAT` is written by this build too):
+
+1. Silent photography on, Continuous H (extended), **JPEG normal or basic,
+   size L**, one card.
+2. Display settings > Extras > JPEG pre-capture: **0.5 s**.
+3. Half-press for about 2 s (the camera should burst silently with nothing
+   written yet), then press fully for about 1 s, then let go.
+4. Wait 10 s, then half-press for 2 s and let go without a full press.
+5. Wait 10 s, power off, bring the card back.
+
+Expected: about 0.5 s worth of frames from before the press plus the frames
+taken while it was held, nothing from step 4. If the camera stops responding,
+power-cycle it; the build changes nothing that survives a restart (the menu
+starts at Off).
+
 ## Next steps
 
-1. **Camera run of step 1 or step 2.** The log shows which writer path each
-   JPEG takes (card task vs file task), how many events one frame makes, the
-   record layout and destination byte during an H+ burst, and whether the
-   JPEG parts live in this processor's RAM. Step 2 also shows whether a copy
-   taken just before Nikon's write is byte-identical to the file Nikon saves.
-2. **Burst control probe.** Start a module-driven continuous burst with
-   `0x101ECFB0` (upstream's request is continuous with an 8-frame quota) and
-   stop it with `0x101ED3DF` while the half-press is held, writing to the card
-   as normal. This shows the Z7 accepts and stops module bursts; nothing is
-   held back yet.
-3. **Ring and hold-back.** During the half-press burst, keep each JPEG in the
-   step-2 buffers instead of letting the card job write it (upstream answers
-   the card job from its own task with the record's result and lease release,
-   which the Z7 writer twin maps field for field: result byte entry `+0x8C`,
-   lease owner `+0x330` released with `0x10129155(lease, 0xE)`, done notify
-   `0x041A0002`). Expired frames give their DCF reservation back.
-4. **Full press.** Freeze the ring, write the frames inside the window
-   (0.3-1 s) through Nikon's file object API (`0x103F7D6D` open by id,
-   `0x103F7E1D` prepare, `0x103F7F07` write, `0x1026FADD` finalize) and let
-   the burst continue normally while the button is held.
-5. **Menu.** Pre-capture switch, window and start source in the Photo shooting
-   menu next to Pixel shift shooting.
+1. **Camera run of the v1 candidate** (`8c639ffd`), steps above. Its logs answer
+   what the step-1/2 probes would have: the writer path, whether the JPEG
+   parts are in this processor's RAM (held frames count up), copy time per
+   frame, and whether Nikon accepts the continuous request and the stop.
+2. **Fixes from that run**, then the remaining upstream pieces: DMA or a
+   faster copy if the CPU copy slows the burst, reservation rollback and
+   metadata refresh so playback lists the saved frames at once, and a
+   window measured from the exposure rather than from the card job.
+3. **Menu placement.** Move the switch from Display settings > Extras into
+   the Photo shooting menu next to Pixel shift shooting, as upstream has it.

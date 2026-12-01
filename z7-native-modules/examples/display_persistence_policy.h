@@ -169,6 +169,9 @@ static void persistence_worker(void)
 #ifdef Z7_PRECAP_LOG
         z7_pre_worker();
 #endif
+#ifdef Z7_PRECAP
+        z7_pcp_worker();
+#endif
 #endif
         __atomic_store_n(&z7_pm_lock,0u,__ATOMIC_RELEASE);
     }

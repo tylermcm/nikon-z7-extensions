@@ -1,6 +1,6 @@
 # JPEG pre-capture on the original Z7: research, probes and the v1 candidate
 
-Status: **full v1 candidate `be6ea8f2` prepared (JPEG pre-capture from the menu, offline gates passed); not run on the camera yet.** Earlier probes: writer log `d5e4167f`, shadow copy `c9730f20`. Target: JKWTCN's MIT [Z7II JPEG pre-capture](https://github.com/JKWTCN/z7ii-extensions/blob/8916ac34ede308aa713fda9d54c790f33749b910/docs/jpeg-pre-capture.md)
+Status: **full v1 candidate `c24db7d1` prepared (JPEG pre-capture from the menu, offline gates passed); not run on the camera yet.** Earlier probes: writer log `d5e4167f`, shadow copy `c9730f20`. Target: JKWTCN's MIT [Z7II JPEG pre-capture](https://github.com/JKWTCN/z7ii-extensions/blob/8916ac34ede308aa713fda9d54c790f33749b910/docs/jpeg-pre-capture.md)
 (`plugins/pre_capture/`, unchanged between `8b76a65e` and `8916ac34`). Every Z7
 address below was derived from the Z7 C 3.80 firmware and checked there; no
 Z7II address is reused.
@@ -187,7 +187,7 @@ match byte for byte, or differ only where Nikon's finalizer stamps the file
 (a few EXIF bytes). The copy runs on Nikon's card task, so the first three
 frames of a burst may be written slightly later than usual.
 
-## Step 3: pre-capture v1 (`be6ea8f2`, prepared, not camera-tested)
+## Step 3: pre-capture v1 (`c24db7d1`, prepared, not camera-tested)
 
 The whole feature in one build, written before the step-1/2 camera logs so
 it can be tested whenever the camera is free. Every check that fails falls
@@ -196,7 +196,7 @@ back to Nikon's own behaviour for that frame: the photo is written as usual.
 | Candidate | Value |
 | --- | --- |
 | Source | `z7-native-modules/plugins/precap.h`, `lcd_precap_checkpoint.c` (`--precap`) |
-| Module | 64,200 bytes, SHA-256 `be6ea8f2f2416214c1955e5e16f2e413e377df356a5480d3fd252b43a48344c0`, module ID `1AEF5F1D` (Display settings > Extras > Version; see FIRMWARE_VERSION.md). Earlier: `8c639ffd`, `ae4a681f`, `f9bdb972` |
+| Module | 64,648 bytes, SHA-256 `c24db7d162c1aa7be3d7b4cd05b59a948e0a01a949793dc4a46024777eb1c87f`, module ID `9A963B09` (Display settings > Extras > Version). Earlier: `8c639ffd`, `ae4a681f`, `f9bdb972`, `be6ea8f2` |
 | Menu | Display settings > Extras > **JPEG pre-capture**: Off / 0.3 / 0.5 / 0.7 / 1.0 (seconds; not saved, Off after power-on). `Mem!` = not enough memory, `JPG!` = not JPEG-only |
 | Files | saved frames under Nikon's own names (`A:\DCIM\...`) or `A:\PC_nnnn.JPG`; logs `A:\Z7PCAP.DAT`, `A:\Z7PRE.DAT` |
 
@@ -300,6 +300,12 @@ unit tests 136, frozen builds byte for byte.
 changed): capture audit 208, display suite 277, emulator menus 59, unit
 tests 136, frozen builds byte for byte.
 
+`c24db7d1` (Dec 1) also fixes a latent crash in the Pixel shift shooting row of
+the Photo shooting menu (its event list was copied without Nikon's
+terminator; see LCD_PIXEL_SHIFT_CAMERA_TEST.md) and adds the label rebind
+for that row's blank name. Scoped gates: capture audit 208, display suite
+277, emulator menus 59, unit tests 136, frozen builds byte for byte.
+
 **Camera check** (when convenient; the step-1/2 logs are no longer needed
 first, but `Z7PRE.DAT` is written by this build too):
 
@@ -318,7 +324,7 @@ starts at Off).
 
 ## Next steps
 
-1. **Camera run of the v1 candidate** (`be6ea8f2`), steps above. Check Display settings > Extras > Version first: it should read `Module 1AEF5F1D`. Its logs answer
+1. **Camera run of the v1 candidate** (`c24db7d1`), steps above. Check Display settings > Extras > Version first: it should read `Module 9A963B09`. Its logs answer
    what the step-1/2 probes would have: the writer path, whether the JPEG
    parts are in this processor's RAM (held frames count up), copy time per
    frame, and whether Nikon accepts the continuous request and the stop.

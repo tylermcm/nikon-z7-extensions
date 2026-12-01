@@ -540,6 +540,21 @@ where the new paint code never runs still trigger it, so the cause is not
 found. No label fix is staged, and the probe now records the module load
 address (`module_base`) for this investigation.
 
+**Root cause of the emulator stop (Dec 1).** It was not an emulator gap: it
+was a crash. With an opt-in model of the NOR flash's command interface in the
+emulator, Nikon's code identifies the flash chip and writes its exception
+report there: a prefetch abort in the menu task, jumping to `0x22C`. Our
+appended Photo shooting row copies only the first 18 rows of row 0's event
+list, but that list has 102 rows and ends with a terminator row (event
+`0x2F2`). Without the terminator Nikon's dispatcher reads past our copy into
+whatever the module stores next, so the result depends on the module's
+layout: the shipped builds happen to survive, the label-fix and padding
+variants did not. Copying the whole list including the terminator
+(`Z7_PHOTO_MENU_FULL_EVENTS`) removes the crash: the label-fix variant now
+passes all 59 emulator menu checks. The label fix itself
+(`Z7_PHOTO_MENU_LABEL_REBIND`) is in the pre-capture candidate and needs a
+camera run to show whether the row name appears.
+
 ## Camera test session 8 (`d7efbd21`, Nov 28): OK cancel works
 
 A 4-shot group was cancelled with OK after the first click. The log shows

@@ -4,7 +4,18 @@
  */
 #define PN_PHOTO_OBJECT (0xa1833548u+0x29u*44u)
 static uint32_t z7_pn_photo_meta[7],z7_pn_photo_callbacks[8];
-static uint32_t z7_pn_photo_controls[34][7],z7_pn_photo_maps[34],z7_pn_photo_events[18][4];
+/* Each Photo menu row's event list ends with a row whose event is 0x2F2
+ * (row 0's first list: 102 rows, terminator at row 101, ROM 0x113F27A8).
+ * Copying only 18 rows without the terminator let Nikon's dispatcher scan
+ * past the copy into module data: a padding-only variant jumped to 0x22C
+ * (prefetch abort in APPMENU, emulator with the flash model, Dec 1). With
+ * Z7_PHOTO_MENU_FULL_EVENTS the whole list, terminator included, is copied. */
+#ifdef Z7_PHOTO_MENU_FULL_EVENTS
+enum { PN_PHOTO_EVENTS=128u, PN_PHOTO_EVENT_END=0x2f2u };
+#else
+enum { PN_PHOTO_EVENTS=18u };
+#endif
+static uint32_t z7_pn_photo_controls[34][7],z7_pn_photo_maps[34],z7_pn_photo_events[PN_PHOTO_EVENTS][4];
 static uint32_t z7_pn_photo_origin;
 static uint32_t z7_pn_photo_open(void)
 {
@@ -12,9 +23,58 @@ static uint32_t z7_pn_photo_open(void)
     z7_settings_view=7;z7_pn_photo_origin=1;
     return F(0x10404c43u,uint32_t,uint32_t,uint32_t)(2,0);
 }
+#ifdef Z7_PHOTO_MENU_LABEL_REBIND
+/* Z7_PHOTO_MENU_LABEL_REBIND. Camera (cb8cb929..d7efbd21): the appended row's name was blank. As with
+ * Display settings (commit 101e67e), the entry callback alone registers label
+ * 47; a cold/recreated row can be built without it. Reseed the shared text
+ * before Nikon's paint callback (10494F0C) and rebind the row's name widget
+ * once per new widget, repair or re-entry. The row is found the way Nikon's
+ * own paint code finds its rows: 10402B96(object, control id) -> entry index;
+ * the name widget is pool pointer [reserved + index] (pool layout per
+ * 103FCF8C: u16 +0 count, u16 +4 reserved, +8 pointers). Nothing allocated. */
+#define PN_PHOTO_CONTROL_ID 0x7c01u
+static const char z7_pn_photo_text[]="Pixel shift shooting";
+static uint32_t z7_pn_photo_widget,z7_pn_photo_dirty;
+static void sm_bind_text(uint32_t object,uint32_t label);
+static uint32_t z7_pn_photo_seed(void)
+{
+    uint32_t record=0xa2019e78u+47u*12u,buffer=W(record+4),length=sizeof(z7_pn_photo_text)-1u;
+    if (!ram(buffer&~3u,56)) return 0;
+    uint32_t same=W(record)==length && !W(record+8);
+    if (same) for (uint32_t j=0;j<=length;++j)
+        if (B(buffer+j)!=(uint8_t)z7_pn_photo_text[j]) { same=0;break; }
+    if (!same) {
+        F(0x103fbb5du,void,const char *,uint32_t,uint32_t)(z7_pn_photo_text,47,0);
+        z7_pn_photo_dirty=1;
+    }
+    return 1;
+}
+static uint32_t z7_pn_photo_decorate(uint32_t object)
+{
+    uint32_t ready=object==PN_PHOTO_OBJECT && z7_pn_photo_seed();
+    uint32_t result=F(0x10494f0du,uint32_t,uint32_t)(object);
+    if (!ready) return result;
+    uint32_t pool=W(object+36);
+    if (!pool || !ram(pool,12)) return result;
+    int32_t index=F(0x10402b97u,int32_t,uint32_t,uint32_t)(object,PN_PHOTO_CONTROL_ID);
+    uint32_t count=*(volatile uint16_t *)(uintptr_t)pool,reserved=*(volatile uint16_t *)(uintptr_t)(pool+4);
+    uint32_t pointers=W(pool+8);
+    if (index<0 || !pointers || reserved+(uint32_t)index>=count || !ram(pointers,count*4u)) return result;
+    uint32_t row=W(pointers+(reserved+(uint32_t)index)*4u);
+    if (!row || !ram(row,0x48) || W(row+8)!=47u) return result;
+    if (row!=z7_pn_photo_widget || z7_pn_photo_dirty) {
+        sm_bind_text(row,47);z7_pn_photo_widget=row;z7_pn_photo_dirty=0;
+    }
+    return result;
+}
+#endif
 static uint32_t z7_pn_photo_enter(uint32_t object)
 {
+#ifdef Z7_PHOTO_MENU_LABEL_REBIND
+    z7_pn_photo_seed();z7_pn_photo_widget=0;z7_pn_photo_dirty=1;
+#else
     F(0x103fbb5du,void,const char *,uint32_t,uint32_t)("Pixel shift shooting",47,0);
+#endif
     return F(0x10494eedu,uint32_t,uint32_t)(object);
 }
 static uint32_t z7_pn_photo_prepare(void)
@@ -30,18 +90,27 @@ static uint32_t z7_pn_photo_prepare(void)
         z7_pn_photo_maps[i]=W(m[4]+4*i);
         for (uint32_t j=0;j<7;++j) z7_pn_photo_controls[i][j]=W(m[3]+(i*7+j)*4);
     }
-    uint32_t source=z7_pn_photo_maps[0],activations=0;
+    uint32_t source=z7_pn_photo_maps[0],activations=0,ended=0;
+#ifdef Z7_PHOTO_MENU_FULL_EVENTS
+    for (uint32_t i=0;i<PN_PHOTO_EVENTS && !ended;++i) {
+        if (!readable(source+i*16u,16u)) return 0;
+#else
     if (!readable(source,sizeof(z7_pn_photo_events))) return 0;
+    ended=1;
     for (uint32_t i=0;i<18;++i) {
+#endif
         for (uint32_t j=0;j<4;++j) z7_pn_photo_events[i][j]=W(source+(i*4+j)*4);
         uint32_t event=z7_pn_photo_events[i][0];
+#ifdef Z7_PHOTO_MENU_FULL_EVENTS
+        if (event==PN_PHOTO_EVENT_END) { ended=1;continue; }
+#endif
         if (event==0x239u || event==0x252u || event==0x25fu) {
             if (z7_pn_photo_events[i][1]!=0x10404f89u || z7_pn_photo_events[i][3]!=0x2au) return 0;
             z7_pn_photo_events[i][1]=(uint32_t)(uintptr_t)z7_pn_photo_open;
             z7_pn_photo_events[i][2]=0;z7_pn_photo_events[i][3]=0x3a0; ++activations;
         }
     }
-    if (activations!=3u) return 0;
+    if (activations!=3u || !ended) return 0;
     for (uint32_t j=0;j<7;++j) z7_pn_photo_controls[33][j]=z7_pn_photo_controls[0][j];
     z7_pn_photo_controls[33][0]=47;z7_pn_photo_controls[33][1]=0xffff;
     z7_pn_photo_controls[33][2]=0xffff;z7_pn_photo_controls[33][3]=0;
@@ -52,6 +121,10 @@ static uint32_t z7_pn_photo_prepare(void)
     z7_pn_photo_meta[4]=(uint32_t)(uintptr_t)z7_pn_photo_maps;
     z7_pn_photo_meta[5]=0x00080022u;
     z7_pn_photo_callbacks[0]=(uint32_t)(uintptr_t)z7_pn_photo_enter;
+#ifdef Z7_PHOTO_MENU_LABEL_REBIND
+    if (z7_pn_photo_callbacks[4]!=0x10494f0du) return 0;  /* paint callback must be Nikon's */
+    z7_pn_photo_callbacks[4]=(uint32_t)(uintptr_t)z7_pn_photo_decorate;
+#endif
     return 1;
 }
 static void z7_pn_photo_publish(void)

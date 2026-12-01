@@ -108,7 +108,7 @@
       "name": "JPEG pre-capture",
       "upstream_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/jpeg-pre-capture.md",
       "status": "in_progress",
-      "remaining": "Full v1 candidate be6ea8f2 (half-press burst, JPEG ring, full-press window save, Nikon reservation rollback and metadata refresh, Extras menu) passes offline gates; first camera run refused for memory, fixed build awaits a run; then DMA copy if needed and Photo shooting menu placement",
+      "remaining": "Full v1 candidate c24db7d1 (half-press burst, JPEG ring, full-press window save, Nikon reservation rollback and metadata refresh, Extras menu) passes offline gates; first camera run refused for memory, fixed build awaits a run; then DMA copy if needed and Photo shooting menu placement",
       "local_review": "JPEG_PRECAPTURE_RESEARCH.md",
       "hardware_parity_verified": false
     },
@@ -171,7 +171,7 @@
       "name": "Pixel shift shooting",
       "upstream_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/pixel-shift.md",
       "status": "partial",
-      "remaining": "Four-shot v2 camera result and corrected real-NEF merge exist. Current offline candidate adds Photo shooting entry, full-press worker bridge, Nikon delay choices, numeric 00-30 second interval, native folder/reset controls, reversible NEF-only quality and saved preferences with boot Off. AE bracketing remains unavailable. Physical input, timing, quality restoration, folder durability, new workflow and 8/16/32 geometry are unverified; expanded merge is synthetic only. NX Studio tags, in-camera merge, interruption/recovery and full hardware parity remain unfinished.",
+      "remaining": "Four-shot v2 camera result and corrected real-NEF merge exist. Current offline candidate adds Photo shooting entry, full-press worker bridge, Nikon delay choices, numeric 00-30 second interval, native folder/reset controls, reversible NEF-only quality and saved preferences with boot Off. AE bracketing remains unavailable. Physical input, timing, quality restoration, folder durability, new workflow and 8/16/32 geometry are unverified; expanded merge is synthetic only. NX Studio tags, in-camera merge, interruption/recovery and full hardware parity remain unfinished. Dec 1: the Photo menu row copied its event list without the 0x2F2 terminator (layout-dependent crash in variants); fixed with the label rebind in candidate c24db7d1, awaiting a camera run.",
       "local_review": "LCD_PIXEL_NATIVE_TEST.md",
       "hardware_parity_verified": false
     },

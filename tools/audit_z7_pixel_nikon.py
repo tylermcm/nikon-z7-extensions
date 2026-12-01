@@ -769,7 +769,8 @@ def precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put):
     check('precap-off-card-hook-calls-the-stock-dispatcher-unchanged',f.pre_native==[(0x100ab0aa,1,0,0,0)] and not f.pcp['calls'] and word(f,'z7_pcp_held')==0)
     put(f,'z7_settings_view',5);lab=labels(f)
     check('extras-page-shows-JPEG-pre-capture-row-Off',lab.get(234)=='JPEG pre-capture' and lab.get(241)=='Off' and
-          (lab.get(235)=='Back' or (lab.get(235)=='Version' and lab.get(236)=='Back')))
+          (lab.get(235)=='Back' or (lab.get(235)=='Version' and (lab.get(236)=='Back' or
+           ('z7_waf_choice' in symbols and lab.get(236)=='Wide-area L size' and lab.get(237)=='Back')))))
     press(f,3);lab=labels(f)
     check('menu-row-cycles-to-0.3',word(f,'z7_pcp_window_index')==1 and lab.get(241)=='0.3')
     seen=[lab.get(241)]
@@ -912,7 +913,9 @@ def precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put):
 def about_checks(f,restore,check,tick,word,symbols,labels,press,put,module_id):
     """Firmware version page: Extras > Version shows the module ID the build tool recorded."""
     f=restore();put(f,'z7_settings_view',5);lab=labels(f)
-    check('extras-page-has-a-Version-row-above-Back',lab.get(235)=='Version' and lab.get(242)=='' and lab.get(236)=='Back')
+    wide='z7_waf_choice' in symbols   # the Wide-area L size row sits between Version and Back
+    check('extras-page-has-a-Version-row-above-Back',lab.get(235)=='Version' and lab.get(242)=='' and
+          (lab.get(236)=='Wide-area L size' and lab.get(237)=='Back' if wide else lab.get(236)=='Back'))
     press(f,4);lab=labels(f)
     check('Version-opens-the-firmware-version-page',word(f,'z7_settings_view')==20 and lab.get(230,'').startswith('Firmware version'))
     check('module-ID-on-the-camera-equals-the-build-record',lab.get(231)=='Module '+module_id and len(module_id)==8)
@@ -921,8 +924,76 @@ def about_checks(f,restore,check,tick,word,symbols,labels,press,put,module_id):
     press(f,0);check('text-lines-do-nothing-when-pressed',word(f,'z7_settings_view')==20)
     press(f,2);check('Back-returns-to-Extras',word(f,'z7_settings_view')==5)
 
+# Wide-area L size (wide_af_size.h). Z7 C 3.80 AF geometry: ROM banks of 8
+# modes x 9 profiles of 28-byte rows; Nikon's boot loader 0x1016D816 copies
+# them to RAM (assisted QEMU, qemu-af-select-02: the RAM copies equal ROM after
+# boot); the live block is rebuilt from a RAM bank on each AF setup.
+WAF_FRAME,WAF_ROM,WAF_RAM,WAF_LIVE,WAF_FLAG=0x114b64dc,(0x114b6528,0x114b6d50),(0xa2368604,0xa2368e2c),0xa2367ddc,0xa18b60d5
+WAF_BANK=72*28;WAF_L=(4*9*28,5*9*28)   # Wide-area L (mode 4) rows inside a bank
 
-SECTIONS=('color','precap','precap-copy','about')
+
+def waf_scale(row,steps,frame):
+    """Python model of upstream's wide_geometry_scale_row (steps of 1/20, 25 keeps the grid, 40 reaches the edges)."""
+    l,t,r,b,w,h,px,py,sx,sy,c,n=row
+    if not (w and h and sx and sy and c and n and l<r and t<b) or steps==20:return row
+    def ext(stock,e):
+        if steps<=25:return stock*steps//20
+        base=stock*25//20
+        return e if base>=e else base+(e-base)*(steps-25)//15
+    def axis(e,low,high,size,pitch,count):
+        rs=ext(size,e);start=low+size//2-rs//2;end=high+rs-size+start-low
+        if steps>25:
+            avail=e-rs;iv=count-1
+            if avail<iv:count,pitch,iv=1,1,0
+            elif iv and pitch*iv>avail:pitch=avail//iv
+            start=min(max(start,0),avail-pitch*iv);end=start+rs+pitch*iv
+        return start&0xffff,end&0xffff,rs,pitch,count
+    l,r,w,sx,c=axis(frame[0],l,r,w,sx,c);t,b,h,sy,n=axis(frame[1],t,b,h,sy,n)
+    return (l,t,r,b,w,h,px,py,sx,sy,c,n)
+
+
+def waf_checks(f,restore,check,word,labels,press,put):
+    """Extras > Wide-area L size rewrites only Wide-area L, in both RAM banks and the live block."""
+    rd=lambda a,n:bytes(f.u.mem_read(a,n))
+    mapped=[(lo,hi) for lo,hi,_ in f.u.mem_regions()]
+    for page in sorted({a&~0xfff for a in (WAF_FLAG,WAF_LIVE,WAF_RAM[0],WAF_RAM[1]+WAF_BANK)} |
+                       {a&~0xfff for a in range(WAF_LIVE,WAF_RAM[1]+WAF_BANK,0x1000)}):
+        if not any(lo<=page<=hi for lo,hi in mapped):f.u.mem_map(page,0x1000)   # Nikon AF RAM, absent from this harness
+    rom=[rd(a,WAF_BANK) for a in WAF_ROM];frame=struct.unpack('<2H',rd(WAF_FRAME,4))
+    rows=lambda data:[struct.unpack_from('<10H2I',data,WAF_L[0]+28*p) for p in range(9)]
+    def expect(bank,steps):
+        out=bytearray(rom[bank])
+        for p,row in enumerate(rows(rom[bank])):struct.pack_into('<10H2I',out,WAF_L[0]+28*p,*waf_scale(row,steps,frame))
+        return bytes(out)
+    def seed(f,live_bank=0):
+        for a,data in zip(WAF_RAM,rom):f.u.mem_write(a,data)   # as Nikon's loader leaves them
+        f.u.mem_write(WAF_LIVE,rom[live_bank]);f.u.mem_write(WAF_FLAG,bytes([live_bank]))
+    state=lambda f:([rd(a,WAF_BANK) for a in WAF_RAM],rd(WAF_LIVE,WAF_BANK))
+    check('ROM-holds-Wide-area-L-as-on-the-Z7II',frame==(8256,5504) and rows(rom[0])[0][4:6]==(2244,1503) and rows(rom[1])[4][4:6]==(2486,1665))
+    f=restore();seed(f);put(f,'z7_settings_view',5);lab=labels(f)
+    check('extras-page-has-Wide-area-L-size-above-Back',lab.get(235)=='Version' and lab.get(236)=='Wide-area L size' and
+          lab.get(243)=='Std' and lab.get(237)=='Back')
+    for steps,text in ((10,'1/2'),(15,'3/4'),(30,'Big'),(40,'Max')):
+        press(f,5);banks,live=state(f)
+        check('%s-rewrites-only-Wide-area-L-in-both-banks-and-the-live-block'%text,labels(f).get(243)==text and
+              banks==[expect(0,steps),expect(1,steps)] and live==expect(0,steps) and word(f,'z7_waf_applied')==steps)
+        new=rows(banks[0])+rows(banks[1])
+        check('%s-rows-stay-valid-inside-the-frame'%text,all(r[0]<r[2]<=frame[0] and r[1]<r[3]<=frame[1] and r[4] and r[8] and r[10]
+                                                            for r in new if r[4]))
+    press(f,5);banks,live=state(f)
+    check('Std-restores-Nikons-rows-byte-for-byte',labels(f).get(243)=='Std' and banks==rom and live==rom[0] and word(f,'z7_waf_applied')==0)
+    f=restore();seed(f,live_bank=1);put(f,'z7_settings_view',5);press(f,5);banks,live=state(f)
+    check('live-block-follows-the-bank-Nikon-copied-last',live==expect(1,10) and banks==[expect(0,10),expect(1,10)])
+    f=restore();seed(f);put(f,'z7_settings_view',5)
+    f.u.mem_write(WAF_RAM[1]+WAF_L[0]+28*4,struct.pack('<H',999));before=state(f)
+    press(f,5)
+    check('unexpected-bank-rows-refuse-and-change-nothing',state(f)==before and labels(f).get(243)=='N/A' and
+          word(f,'z7_waf_choice')==0 and word(f,'z7_waf_applied')==0)
+    f=restore();seed(f);put(f,'z7_settings_view',5);press(f,6)
+    check('Back-still-leaves-Extras',word(f,'z7_settings_view')==0)
+
+
+SECTIONS=('color','precap','precap-copy','about','wide-af')
 
 
 def main():
@@ -993,7 +1064,7 @@ def main():
     f=load();restore=snapshot(f)
     if a.colour_only:a.only='color'
     if a.only:
-        need={'color':'z7_clr_hook_a','precap':'z7_pre_hook_file','precap-copy':'z7_prc_card','about':'z7_about_hash'}[a.only]
+        need={'color':'z7_clr_hook_a','precap':'z7_pre_hook_file','precap-copy':'z7_prc_card','about':'z7_about_hash','wide-af':'z7_waf_choice'}[a.only]
         assert need in symbols,'module has no %s section'%a.only
         if a.only=='color':
             colour_log_checks(f,restore,check,tick,word,symbols)
@@ -1003,6 +1074,8 @@ def main():
             if 'z7_pcp_card_take' in symbols:precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put)
         elif a.only=='about':
             about_checks(f,restore,check,tick,word,symbols,labels,press,put,m['module_id'])
+        elif a.only=='wide-af':
+            waf_checks(f,restore,check,word,labels,press,put)
         elif a.only=='precap-copy':
             precap_checks(f,restore,check,tick,word,symbols)
             precap_copy_checks(f,restore,check,tick,word,symbols)
@@ -1294,6 +1367,8 @@ def main():
         precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put)
     if 'z7_about_hash' in symbols:
         about_checks(f,restore,check,tick,word,symbols,labels,press,put,m['module_id'])
+    if 'z7_waf_choice' in symbols:
+        waf_checks(f,restore,check,word,labels,press,put)
     if 'z7_tint_root' in symbols:
         tint_checks(f,restore,check,tick,word,symbols)
     if a.warm_only:

@@ -24,6 +24,12 @@
 #endif
 #include "../plugins/about_page.h"
 #endif
+#ifdef Z7_WIDE_AF
+#ifndef Z7_ABOUT
+#error The Wide-area L size row follows Version on the Extras page
+#endif
+#include "../plugins/wide_af_size.h"
+#endif
 struct z7_display_settings z7_menu_settings;
 #ifdef Z7_SETTINGS_PERSISTENCE
 static void persistence_commit(const struct z7_display_settings *);
@@ -311,6 +317,9 @@ static uint32_t sm_action(uint32_t object)
 #ifdef Z7_ABOUT
         else if (row == 4) z7_settings_view = Z7_ABOUT_VIEW;
 #endif
+#ifdef Z7_WIDE_AF
+        else if (row == 5) z7_waf_menu_next();
+#endif
         else if (row == 6) z7_settings_view = 0;
         ++z7_settings_actions;
         sm_render(object);
@@ -434,7 +443,9 @@ static uint32_t sm_render(uint32_t object)
     const char *title = !z7_settings_view ? "Display settings" : z7_settings_view == 1 ? roots[z7_settings_preset + 1] : "Shooting information";
 #ifdef Z7_SOUND_FOLDER
 #ifdef Z7_PIXEL_MENU
-#if defined(Z7_ABOUT)
+#if defined(Z7_WIDE_AF)
+    static const char *const sound_rows[7] = {"Shutter volume", "Shutter sound", "Pixel shift", "JPEG pre-capture", "Version", "Wide-area L size", "Back"};
+#elif defined(Z7_ABOUT)
     static const char *const sound_rows[7] = {"Shutter volume", "Shutter sound", "Pixel shift", "JPEG pre-capture", "Version", "", "Back"};
 #elif defined(Z7_PRECAP)
     static const char *const sound_rows[7] = {"Shutter volume", "Shutter sound", "Pixel shift", "JPEG pre-capture", "", "", "Back"};
@@ -535,6 +546,8 @@ static uint32_t sm_render(uint32_t object)
             /* Measurement-only builds (never staged): one test string per row,
              * rendered by Nikon's font in the emulator to measure pixel widths. */
             sm_text_put(238+physical_row,physical_row<5u ? z7_width_probe_values[physical_row] : row==0 ? z7_sl_value_text() : row==1 ? z7_sf_value_text() : z7_pcp_value_text());
+#elif defined(Z7_WIDE_AF)
+            sm_text_put(238+physical_row,row==0 ? z7_sl_value_text() : row==1 ? z7_sf_value_text() : row==3 ? z7_pcp_value_text() : row==5 ? z7_waf_value_text() : "");
 #elif defined(Z7_PRECAP)
             sm_text_put(238+physical_row,row==0 ? z7_sl_value_text() : row==1 ? z7_sf_value_text() : row==3 ? z7_pcp_value_text() : "");
 #else

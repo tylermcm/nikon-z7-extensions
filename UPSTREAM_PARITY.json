@@ -144,8 +144,8 @@
       "name": "Custom wide-area AF (C1/C2)",
       "upstream_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/custom-wide-area-af.md",
       "status": "research",
-      "remaining": "Z7 AF geometry mapped: ROM block 0x114B64D8 (same 28-byte rows as the Z7 II, 72 per bank), loaded by 0x1016D816 into RAM banks A 0xA23685BC / B 0xA2368DE4, and 0x10167FD6 copies the chosen bank into the live block 0xA2367D94 (rows 0xA2367DDC). Mode selection, request timing, menus and camera runs remain",
-      "local_review": null,
+      "remaining": "Z7 AF geometry mapped (ROM C 3.80): ROM block 0x114B64DC (same 28-byte rows as the Z7 II, 8 modes x 9 profiles per bank), copied once at boot by 0x1016D816 into RAM bank rows A 0xA2368604 / B 0xA2368E2C; two copiers (0x10167FD6 from AF setup, 0x1016F190) rebuild the live rows 0xA2367DDC from a RAM bank; readers index live + mode*252 + profile*28 with mode = the photo AF-area value (4 = Wide-area L, 2244x1503 as on the Z7 II). Prototype 'Wide-area L size' (wide_af_size.h, --wide-af, Extras row, Std/1/2/3/4/Big/Max) rewrites Wide-area L in both RAM banks and the live block with upstream's scaling, restores Nikon's rows on Std (14 offline checks). The emulator does not run AF setup, so AF use, the drawn area and re-centering need camera runs; C1/C2 presets, subject detection, menus and persistence remain",
+      "local_review": "WIDE_AREA_AF_RESEARCH.md",
       "hardware_parity_verified": false
     },
     {

@@ -31,7 +31,7 @@ CLIP = '.private/builds/20261125-shutter-click-02/SHUTTER1.WAV'
 NEFS = ['.private/photos/20261128-uncompressed-run/DSC_%d.NEF' % n for n in range(8678, 8682)]
 MERGE = '.private/research/20261128-align2/aligned-a'
 SOURCES = {'precap': 'lcd_precap_checkpoint.c', 'precap-copy': 'lcd_precap_copy_checkpoint.c',
-           'precap-log': 'lcd_precap_log_checkpoint.c', 'pixel-nikon-menu': 'lcd_pixel_nikon_checkpoint.c',
+           'precap-log': 'lcd_precap_log_checkpoint.c', 'wide-af': 'lcd_wide_af_checkpoint.c', 'pixel-nikon-menu': 'lcd_pixel_nikon_checkpoint.c',
            'color-log': 'lcd_color_log_checkpoint.c', 'color-tint': 'lcd_color_tint_checkpoint.c',
            'color-style': 'lcd_color_style_checkpoint.c', 'color-probe': 'lcd_color_probe_checkpoint.c'}
 # Function name -> gates. First match wins; no match means every gate.
@@ -39,6 +39,7 @@ RULES = [
     (r'^z7_(pcp|pre)_', ['capture:precap'], 'JPEG pre-capture and its writer log'),
     (r'^z7_prc_', ['capture:precap-copy'], 'pre-capture shadow copy'),
     (r'^z7_about_', ['capture:about'], 'firmware version page'),
+    (r'^z7_waf_', ['capture:wide-af'], 'Wide-area L size'),
     (r'^z7_(clr|tint|style|probe|cpxs)', ['capture:color'], 'color tables'),
     (r'^(z7_(pn|pm|vm|vs|vr|vp|pmg)_|pmg_)', ['capture:full'], 'pixel shift, merge and their input/menus'),
     (r'^(sm_|z7_settings_view|\.Lswitch\.table\.(sm_|z7_lcd_release)|z7_lcd_release)', ['display', 'qemu'], 'settings menus'),

@@ -1,6 +1,9 @@
 # Subject tracking and focus improvements (original Z7)
 
-Status: **research**, offline only. Nothing is built yet.
+Status: **research**, offline only.
+- Reacquire after occlusion has a prototype build (see below). It has never
+  run on a camera and is not a card candidate.
+- Subject tracking is not built yet.
 
 Upstream: JKWTCN's MIT z7ii-extensions at `126a292`. The two features are
 documented in
@@ -82,15 +85,85 @@ The two AF properties are the photo AF-area value `0x568` and focus mode
 `0x567`; see [AF_SHORTCUT_RESEARCH.md](AF_SHORTCUT_RESEARCH.md). They are the
 Z7 counterparts of upstream's `0x56C` / `0x56B`.
 
-## Still to find before a port
+## Reacquire prototype (`z7-native-modules/plugins/track_reacquire.h`)
+
+- **Build.** `tools/build_z7_lcd_volatile.py --reacquire` (define
+  `Z7_REACQUIRE`). It is the `--wide-af` build plus a **Focus** page:
+  Display settings > Extras > Focus holds Wide-area L size, **Reacquire**
+  (Off / On) and Back. Extras had no free row, so Focus takes the Wide-area L
+  size row. The `--wide-af` and `--precap` builds are unchanged byte for byte.
+- **Switch.**
+  - On puts the module's step in both RAM handler slots; Off puts Nikon's step
+    back. So Off is the stock tracker, not a pass-through.
+  - Either way it refuses, changing nothing and showing N/A, unless:
+    - both slots hold one of the two steps;
+    - Nikon's step and matcher prologues and their work-block and template
+      literals are still the expected values.
+  - The setting is volatile, so every power-on starts Off.
+- **Step.**
+  - Upstream's step, ported with the Z7 addresses. The Z7 step matches the
+    Z 7II's instruction for instruction, with the same job and work-block
+    offsets:
+    - work-block extent `+0x10`, match state `+0x18` to `+0x44`, model
+      `+0x2A4`;
+    - job `+0x180` and `+0x184` (the two tracking sources Nikon's setup
+      loads).
+  - Evidence for each:
+    - The step's own offsets are identical.
+    - `+0x10` is read at the same offset in both matchers.
+    - `+0x180` and `+0x184` are loaded at the same offsets by the twin setup
+      code.
+    - No instruction reading `+0x2A4` was found on either camera. Its offset
+      is inferred: the neighboring fields from `+0x290` to `+0x2C8` sit at
+      the same offsets at all six twin sites.
+- **Gates not ported.** Upstream also gates on:
+  - its Subject tracking selection;
+  - the Auto-area byte in the job;
+  - a standby word;
+  - a subject-type check;
+  - the live-view state bytes.
+
+  The Z7 job has no Auto-area byte: Nikon's Z7 setup never stores one, and the
+  Z 7II's `+0x17C` word sits at `+0x178`. The other gates have no Z7 twins
+  yet. So on the Z7, the module's step runs for any native tracking that uses
+  the first source, and only assists during weak-match streaks.
+
+### Checks
+
+Offline (`--only reacquire` in `tools/audit_z7_pixel_nikon.py`, 20 checks).
+The module's step runs in the Unicorn harness, with Nikon's step, matcher,
+helpers and clock answered by stubs. The checks cover:
+
+1. ROM guard words.
+2. The switch fills or restores both slots, refuses an unknown slot, and
+   completes a half-installed pair.
+3. Off and every gated case call Nikon's step.
+4. Clean matches deliver both outputs as Nikon's step does.
+5. During a weak streak the matcher is seeded with the last clean position.
+6. Assists are at least 80 ms apart, and the anchor expires after 400 ms.
+7. A failed assisted match restores Nikon's position.
+8. Status 1 is left to Nikon's recovery.
+9. Positions outside the image never become the anchor.
+
+`--only wide-af` (16 checks) covers Wide-area L size on the Focus page.
+
+### What only the camera can show
+
+- That Nikon's tracker reaches the slots: the slot addresses come from an
+  assisted QEMU boot that ran no AF.
+- Whether the tracker task rebuilds its handler table (dropping the module's
+  step). The row then shows Off again.
+- Whether assisted matches actually hold a subject through an occlusion.
+
+## Still to find before a full port
 
 - **Tracking helpers.** The Z7 twins of Nikon's tracking-state getter
   (`0x1061DCBF`) and of the exit (`0x10553EED`) and cancel (`0x106332FF`)
   routines. The Z7 GUI code differs more here, so these need caller-based
   search.
-- **Work-block fields.** Upstream reads two fields outside the step: the
-  model at `+0x2A4` and the extent at `+0x10`. Their Z7 offsets are not yet
-  checked.
+- **Work-block fields.** `+0x10` is confirmed. `+0x2A4` is inferred from its
+  neighbors (see above); a camera run with the diagnostic counter would
+  settle it.
 - **Live-view and menu gates.** Upstream's `tracking_live` test reads the
   output, scene, menu and playback state bytes. The pre-capture and AF-area
   shortcut work already has some Z7 counterparts.

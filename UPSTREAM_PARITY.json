@@ -162,7 +162,7 @@
       "name": "Focus improvements",
       "upstream_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/focus-improvements.md",
       "status": "research",
-      "remaining": "Reacquire after occlusion maps to the Z7: tracker step 0x100B85F7 (twin of 0x102711ED) in RAM handler slots 0xA18BB70C/0xA18BC90C (QEMU), matcher 0x10100ED3, work block 0xA238FD6C, match state 0xA18F226C/22BC/235C. Still needed: two work-block fields, the module step and its Unicorn checks, a menu switch, persistence and camera runs",
+      "remaining": "Reacquire after occlusion prototype (track_reacquire.h, --reacquire, Extras > Focus > Reacquire Off/On, volatile): On puts the module's port of upstream's step in Nikon's tracker handler slots 0xA18BB70C/0xA18BC90C (step 0x100B85F7, matcher 0x10100ED3, work block 0xA238FD6C), Off restores Nikon's step; 20 offline Unicorn checks. Upstream's Auto-area, standby, subject-type and live-view gates have no Z7 twins yet (the Z7 job has no Auto-area byte). Slot addresses come from QEMU without AF, so camera runs, persistence and the Setup-menu placement remain",
       "local_review": "SUBJECT_TRACKING_RESEARCH.md",
       "hardware_parity_verified": false
     },

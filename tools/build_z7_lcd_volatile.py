@@ -55,6 +55,7 @@ def main():
     profiles.add_argument('--pixel-nikon-menu',action='store_true',help='EXPERIMENTAL: Nikon-style pixel shift settings, 4/8/16/32 frames')
     profiles.add_argument('--precap',action='store_true',help='EXPERIMENTAL: JPEG pre-capture v1 (Extras > JPEG pre-capture) on the pixel-shift Nikon-menu build, with the writer log (A:\\Z7PRE.DAT, A:\\Z7PCAP.DAT)')
     profiles.add_argument('--wide-af',action='store_true',help='EXPERIMENTAL: the --precap build plus Extras > Wide-area L size (wide_af_size.h), volatile; no camera run yet')
+    profiles.add_argument('--reacquire',action='store_true',help='EXPERIMENTAL: the --wide-af build with Extras > Focus (Wide-area L size, Reacquire after occlusion: track_reacquire.h), volatile; no camera run yet')
     profiles.add_argument('--precap-copy',action='store_true',help='EXPERIMENTAL: pre-capture writer log plus a read-only shadow copy of the first three JPEG card jobs (A:\\Z7PC1-3.JPG)')
     profiles.add_argument('--precap-log',action='store_true',help='EXPERIMENTAL: pixel-shift Nikon-menu build plus a read-only JPEG pre-capture probe logging the still-image writers (A:\\Z7PRE.DAT)')
     profiles.add_argument('--color-probe',action='store_true',help='EXPERIMENTAL: colour-log build plus the CPXS response probe (14 photo uploads in the first 10 minutes, one known colour-table change each)')
@@ -73,6 +74,8 @@ def main():
         a.color_tint=True
     if a.color_tint:
         a.color_log=True
+    if a.reacquire:
+        a.wide_af=True
     if a.wide_af:
         a.precap=True
     if a.precap_copy or a.precap:
@@ -110,6 +113,8 @@ def main():
         source=ROOT/'z7-native-modules/plugins/lcd_precap_checkpoint.c'
     if a.wide_af:
         source=ROOT/'z7-native-modules/plugins/lcd_wide_af_checkpoint.c'
+    if a.reacquire:
+        source=ROOT/'z7-native-modules/plugins/lcd_reacquire_checkpoint.c'
     if a.color_tint:
         source=ROOT/'z7-native-modules/plugins/lcd_color_tint_checkpoint.c'
     if a.color_style:
@@ -154,6 +159,8 @@ def main():
         meta['configuration']['precap']=True
     if a.wide_af:
         meta['configuration']['wide_af']=True
+    if a.reacquire:
+        meta['configuration']['reacquire']=True
     if a.color_tint:
         meta['configuration']['color_tint']=True
     if a.color_style:

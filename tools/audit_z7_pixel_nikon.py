@@ -99,6 +99,8 @@ class NikonUnit(MenuUnit):
             if flags&8:held=False
         return held
     def hook(self,u,address,size,context):
+        if getattr(self,'trk',None) and address in self.trk:
+            self.trk[address](u);return
         if self.tint_stubs and address in self.tint_stubs:
             # Native calls the relocated worker B makes (state, reply, events):
             # answered here so the worker's own flow runs; the uploader records.
@@ -770,7 +772,7 @@ def precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put):
     put(f,'z7_settings_view',5);lab=labels(f)
     check('extras-page-shows-JPEG-pre-capture-row-Off',lab.get(234)=='JPEG pre-capture' and lab.get(241)=='Off' and
           (lab.get(235)=='Back' or (lab.get(235)=='Version' and (lab.get(236)=='Back' or
-           ('z7_waf_choice' in symbols and lab.get(236)=='Wide-area L size' and lab.get(237)=='Back')))))
+           ('z7_waf_choice' in symbols and lab.get(236)==('Focus' if 'z7_trk_step' in symbols else 'Wide-area L size') and lab.get(237)=='Back')))))
     press(f,3);lab=labels(f)
     check('menu-row-cycles-to-0.3',word(f,'z7_pcp_window_index')==1 and lab.get(241)=='0.3')
     seen=[lab.get(241)]
@@ -915,7 +917,7 @@ def about_checks(f,restore,check,tick,word,symbols,labels,press,put,module_id):
     f=restore();put(f,'z7_settings_view',5);lab=labels(f)
     wide='z7_waf_choice' in symbols   # the Wide-area L size row sits between Version and Back
     check('extras-page-has-a-Version-row-above-Back',lab.get(235)=='Version' and lab.get(242)=='' and
-          (lab.get(236)=='Wide-area L size' and lab.get(237)=='Back' if wide else lab.get(236)=='Back'))
+          (lab.get(236)==('Focus' if 'z7_trk_step' in symbols else 'Wide-area L size') and lab.get(237)=='Back' if wide else lab.get(236)=='Back'))
     press(f,4);lab=labels(f)
     check('Version-opens-the-firmware-version-page',word(f,'z7_settings_view')==20 and lab.get(230,'').startswith('Firmware version'))
     check('module-ID-on-the-camera-equals-the-build-record',lab.get(231)=='Module '+module_id and len(module_id)==8)
@@ -952,8 +954,10 @@ def waf_scale(row,steps,frame):
     return (l,t,r,b,w,h,px,py,sx,sy,c,n)
 
 
-def waf_checks(f,restore,check,word,labels,press,put):
-    """Extras > Wide-area L size rewrites only Wide-area L, in both RAM banks and the live block."""
+def waf_checks(f,restore,check,word,labels,press,put,focus=False):
+    """Extras > Wide-area L size (or Extras > Focus > Wide-area L size) rewrites only Wide-area L,
+    in both RAM banks and the live block."""
+    view,row,name,value,back=(21,0,231,238,6) if focus else (5,5,236,243,6)
     rd=lambda a,n:bytes(f.u.mem_read(a,n))
     mapped=[(lo,hi) for lo,hi,_ in f.u.mem_regions()]
     for page in sorted({a&~0xfff for a in (WAF_FLAG,WAF_LIVE,WAF_RAM[0],WAF_RAM[1]+WAF_BANK)} |
@@ -971,29 +975,147 @@ def waf_checks(f,restore,check,word,labels,press,put):
     state=lambda f:([rd(a,WAF_BANK) for a in WAF_RAM],rd(WAF_LIVE,WAF_BANK))
     check('ROM-holds-Wide-area-L-as-on-the-Z7II',frame==(8256,5504) and rows(rom[0])[0][4:6]==(2244,1503) and rows(rom[1])[4][4:6]==(2486,1665))
     f=restore();seed(f);put(f,'z7_settings_view',5);lab=labels(f)
-    check('extras-page-has-Wide-area-L-size-above-Back',lab.get(235)=='Version' and lab.get(236)=='Wide-area L size' and
-          lab.get(243)=='Std' and lab.get(237)=='Back')
+    if focus:
+        check('extras-page-has-a-Focus-row-above-Back',lab.get(235)=='Version' and lab.get(236)=='Focus' and
+              lab.get(243)=='' and lab.get(237)=='Back')
+        press(f,5);lab=labels(f)
+        check('Focus-opens-a-page-with-Wide-area-L-size-Reacquire-and-Back',word(f,'z7_settings_view')==21 and
+              lab.get(230,'').startswith('Focus') and lab.get(231)=='Wide-area L size' and lab.get(238)=='Std' and
+              lab.get(232)=='Reacquire' and lab.get(239)=='Off' and lab.get(233)=='Back' and lab.get(240)=='')
+    else:
+        check('extras-page-has-Wide-area-L-size-above-Back',lab.get(235)=='Version' and lab.get(236)=='Wide-area L size' and
+              lab.get(243)=='Std' and lab.get(237)=='Back')
     for steps,text in ((10,'1/2'),(15,'3/4'),(30,'Big'),(40,'Max')):
-        press(f,5);banks,live=state(f)
-        check('%s-rewrites-only-Wide-area-L-in-both-banks-and-the-live-block'%text,labels(f).get(243)==text and
+        press(f,row);banks,live=state(f)
+        check('%s-rewrites-only-Wide-area-L-in-both-banks-and-the-live-block'%text,labels(f).get(value)==text and
               banks==[expect(0,steps),expect(1,steps)] and live==expect(0,steps) and word(f,'z7_waf_applied')==steps)
         new=rows(banks[0])+rows(banks[1])
         check('%s-rows-stay-valid-inside-the-frame'%text,all(r[0]<r[2]<=frame[0] and r[1]<r[3]<=frame[1] and r[4] and r[8] and r[10]
                                                             for r in new if r[4]))
-    press(f,5);banks,live=state(f)
-    check('Std-restores-Nikons-rows-byte-for-byte',labels(f).get(243)=='Std' and banks==rom and live==rom[0] and word(f,'z7_waf_applied')==0)
-    f=restore();seed(f,live_bank=1);put(f,'z7_settings_view',5);press(f,5);banks,live=state(f)
+    press(f,row);banks,live=state(f)
+    check('Std-restores-Nikons-rows-byte-for-byte',labels(f).get(value)=='Std' and banks==rom and live==rom[0] and word(f,'z7_waf_applied')==0)
+    f=restore();seed(f,live_bank=1);put(f,'z7_settings_view',view);press(f,row);banks,live=state(f)
     check('live-block-follows-the-bank-Nikon-copied-last',live==expect(1,10) and banks==[expect(0,10),expect(1,10)])
-    f=restore();seed(f);put(f,'z7_settings_view',5)
+    f=restore();seed(f);put(f,'z7_settings_view',view)
     f.u.mem_write(WAF_RAM[1]+WAF_L[0]+28*4,struct.pack('<H',999));before=state(f)
-    press(f,5)
-    check('unexpected-bank-rows-refuse-and-change-nothing',state(f)==before and labels(f).get(243)=='N/A' and
+    press(f,row)
+    check('unexpected-bank-rows-refuse-and-change-nothing',state(f)==before and labels(f).get(value)=='N/A' and
           word(f,'z7_waf_choice')==0 and word(f,'z7_waf_applied')==0)
+    if focus:
+        f=restore();seed(f);put(f,'z7_settings_view',21);press(f,2)
+        check('Focus-Back-returns-to-Extras',word(f,'z7_settings_view')==5)
     f=restore();seed(f);put(f,'z7_settings_view',5);press(f,6)
     check('Back-still-leaves-Extras',word(f,'z7_settings_view')==0)
 
 
-SECTIONS=('color','precap','precap-copy','about','wide-af')
+# Reacquire after occlusion (track_reacquire.h). Z7 C 3.80 twins of the Z 7II
+# tracker (SUBJECT_TRACKING_RESEARCH.md): step 0x100B85F7 in the RAM handler
+# slots for messages 0x202/0x205, matcher 0x10100ED3, work block 0xA238FD6C.
+TRK_SLOTS=(0xa18bb70c,0xa18bc90c);TRK_STEP=0x100b85f7;TRK_MATCH=0x10100ed3
+TRK_WORK=0xa238fd6c;TRK_STATUS=0xa18f226c;TRK_TEMPLATE=0xa18f22bc;TRK_WEAK=0xa18f235c
+TRK_HELPERS=dict(job_frame=0x100b851d,attach=0x100b6e73,deliver=0x100f922f,send_a=0x100f9485,send_b=0x100f94b7,clock=0x103ffa2d)
+TRK_JOB=0xa3e0e000
+
+
+def trk_checks(f,restore,check,word,labels,press,put,symbols):
+    """Extras > Focus > Reacquire swaps Nikon's tracker step for the module's in both RAM
+    slots; the module's step seeds the matcher from the last clean position."""
+    rd=lambda a,n:bytes(f.u.mem_read(a,n))
+    wr=lambda a,v:f.u.mem_write(a,struct.pack('<I',v))
+    rw=lambda a:struct.unpack('<I',rd(a,4))[0]
+    mine=(f.base+symbols['z7_trk_step'])|1
+    check('ROM-still-holds-the-tracker-step-matcher-and-literals',rw(TRK_STEP-1)==0x4604b57c and rw(TRK_MATCH-1)==0x4fffe92d and
+          rw(0x100b875c)==TRK_WORK and rw(0x10100fb8)==TRK_TEMPLATE)
+    def setup(f):
+        mapped=[(lo,hi) for lo,hi,_ in f.u.mem_regions()]
+        for page in sorted({a&~0xfff for a in TRK_SLOTS+(TRK_WORK,TRK_WORK+0x2a4,TRK_STATUS,TRK_WEAK,TRK_JOB,TRK_JOB+0x184)}):
+            if not any(lo<=page<=hi for lo,hi in mapped):f.u.mem_map(page,0x1000)   # Nikon tracker RAM, absent from this harness
+        for s in TRK_SLOTS:wr(s,TRK_STEP)   # as the assisted QEMU boot leaves them
+    f=restore();setup(f);put(f,'z7_settings_view',21);lab=labels(f)
+    check('Reacquire-starts-Off-with-Nikons-step-in-both-slots',lab.get(239)=='Off' and [rw(s) for s in TRK_SLOTS]==[TRK_STEP]*2 and
+          word(f,'z7_trk_enabled')==0)
+    press(f,1);lab=labels(f)
+    check('On-puts-the-module-step-in-both-slots',lab.get(239)=='On' and [rw(s) for s in TRK_SLOTS]==[mine]*2 and word(f,'z7_trk_enabled')==1)
+    press(f,1);lab=labels(f)
+    check('Off-puts-Nikons-step-back-in-both-slots',lab.get(239)=='Off' and [rw(s) for s in TRK_SLOTS]==[TRK_STEP]*2 and word(f,'z7_trk_enabled')==0)
+    f=restore();setup(f);put(f,'z7_settings_view',21);wr(TRK_SLOTS[1],0x10203041);press(f,1);lab=labels(f)
+    check('unexpected-slot-refuses-and-changes-nothing',lab.get(239)=='N/A' and [rw(s) for s in TRK_SLOTS]==[TRK_STEP,0x10203041] and
+          word(f,'z7_trk_enabled')==0)
+    f=restore();setup(f);put(f,'z7_settings_view',21);wr(TRK_SLOTS[0],mine);press(f,1)
+    check('half-installed-slots-complete-on-On',[rw(s) for s in TRK_SLOTS]==[mine]*2 and word(f,'z7_trk_enabled')==1)
+
+    # The step itself, with Nikon's routines answered by stubs.
+    def run(f,frames,enabled=True,job_fields=None,template=0):
+        """frames: (ms, status_before, weak_before, result, position_after, weak_after, status_after)."""
+        log=dict(native=0,seeds=[],matches=0,sends=[]);clock=[0];script=[]
+        def native(u):log['native']+=1;f.ret(0x77)
+        def match(u):
+            log['matches']+=1;log['seeds'].append(rw(TRK_WORK+0x44))
+            result,pos,weak,status=script.pop(0)
+            wr(TRK_WORK+0x44,pos);f.u.mem_write(TRK_WEAK,struct.pack('<H',weak));f.u.mem_write(TRK_STATUS,bytes([status]));f.ret(result)
+        f.trk={TRK_STEP&~1:native,TRK_MATCH&~1:match,
+               TRK_HELPERS['job_frame']&~1:lambda u:f.ret(0x1234),TRK_HELPERS['attach']&~1:lambda u:f.ret(1),
+               TRK_HELPERS['deliver']&~1:lambda u:f.ret(1),
+               TRK_HELPERS['send_a']&~1:lambda u:(log['sends'].append('a'),f.ret(0)),
+               TRK_HELPERS['send_b']&~1:lambda u:(log['sends'].append('b'),f.ret(0)),
+               TRK_HELPERS['clock']&~1:lambda u:f.ret(clock[0])}
+        put(f,'z7_trk_enabled',1 if enabled else 0)
+        f.u.mem_write(TRK_JOB,bytes(0x200));wr(TRK_JOB+0x180,0xa3e0e800)
+        for k,v in (job_fields or {}).items():wr(TRK_JOB+k,v)
+        f.u.mem_write(TRK_WORK,bytes(0x2c0));wr(TRK_WORK+0x2a4,1);wr(TRK_WORK+0x10,(480<<16)|640)
+        f.u.mem_write(TRK_WORK+0x3c,struct.pack('<H',32));wr(TRK_WORK+0x20,0x5000);wr(TRK_WORK+0x1c,1);wr(TRK_WORK+0x28,0x6000)
+        f.u.mem_write(TRK_TEMPLATE,bytes([template]));f.u.mem_write(TRK_STATUS,bytes(1));f.u.mem_write(TRK_WEAK,bytes(2))
+        rets=[]
+        for ms,status_before,weak_before,result,pos,weak,status in frames:
+            clock[0]=ms
+            if status_before is not None:f.u.mem_write(TRK_STATUS,bytes([status_before]))
+            if weak_before is not None:f.u.mem_write(TRK_WEAK,struct.pack('<H',weak_before))
+            script.append((result,pos,weak,status))
+            rets.append(f.call(f.base+symbols['z7_trk_step'],TRK_JOB))
+        f.trk=None
+        return log,rets
+    P=lambda x,y:(y<<16)|x
+    f=restore();setup(f)
+    log,rets=run(f,[(1000,None,None,0,P(100,100),0,0)],enabled=False)
+    check('Off-step-runs-Nikons-step-unchanged',log['native']==1 and log['matches']==0 and rets==[0x77])
+    for label,fields in (('job-busy',{4:1}),('job-stopped',{0x80:1}),('no-tracking-source',{0x180:0}),('other-tracking-source',{0x184:1})):
+        f=restore();setup(f);log,rets=run(f,[(1000,None,None,0,P(100,100),0,0)],job_fields=fields)
+        check('%s-falls-back-to-Nikons-step'%label,log['native']==1 and log['matches']==0)
+    f=restore();setup(f)
+    log,rets=run(f,[(1000,None,None,0,P(100,100),0,0),(1033,None,None,0,P(104,100),0,0),
+                    (1066,None,None,0,P(300,200),1,0),     # weak match drifts away
+                    (1150,None,None,0,P(110,102),1,0),     # assisted: seeded with the anchor
+                    (1160,None,None,0,P(310,210),1,0),     # 10 ms later: no second assist
+                    (1240,None,None,0,P(112,104),1,0),     # 90 ms after the assist: assisted again
+                    (1500,None,None,0,P(320,220),1,0)])    # 467 ms after the anchor: expired
+    seeds=log['seeds']
+    check('clean-matches-run-Nikons-matcher-and-deliver-both-outputs',log['native']==0 and log['matches']==7 and rets==[0]*7 and
+          log['sends'][:2]==['a','b'])
+    check('weak-streak-seeds-the-matcher-with-the-last-clean-position',seeds[3]==P(104,100) and word(f,'z7_trk_assists')==2)
+    check('assists-are-at-least-80-ms-apart',seeds[4]==P(110,102) and seeds[5]==P(104,100))
+    check('anchor-expires-after-400-ms',seeds[6]==P(112,104))
+    f=restore();setup(f)
+    log,rets=run(f,[(1000,None,None,0,P(100,100),0,0),(1033,None,None,0,P(104,100),0,0),
+                    (1066,None,None,0,P(300,200),1,0),(1150,None,None,5,P(999,999),1,0)])
+    check('failed-assisted-match-restores-Nikons-position',log['seeds'][3]==P(104,100) and rw(TRK_WORK+0x44)==P(300,200) and
+          rw(TRK_WORK+0x40)==P(300,200))
+    f=restore();setup(f)
+    log,rets=run(f,[(1000,None,None,0,P(100,100),0,0),(1033,None,None,0,P(104,100),0,0),
+                    (1066,None,None,0,P(300,200),1,1),(1150,1,None,0,P(310,200),1,1)])
+    check('Nikon-recovery-status-1-is-left-alone',log['seeds'][3]==P(300,200) and log['native']==0)
+    f=restore();setup(f)
+    log,rets=run(f,[(1000,2,None,0,P(100,100),0,0)])
+    check('status-above-1-falls-back-to-Nikons-step',log['native']==1 and log['matches']==0)
+    f=restore();setup(f)
+    log,rets=run(f,[(1000,None,None,0,P(100,100),0,0)],template=1)
+    check('template-not-ready-falls-back-to-Nikons-step',log['native']==1 and log['matches']==0)
+    f=restore();setup(f)
+    log,rets=run(f,[(1000,None,None,0,P(100,100),0,0),(1033,None,None,0,P(630,100),0,0),
+                    (1066,None,None,0,P(300,200),1,0),(1150,None,None,0,P(310,200),1,0)])
+    check('positions-outside-the-image-never-become-the-anchor',log['seeds'][3]==P(300,200) and word(f,'z7_trk_assists')==0)
+
+
+SECTIONS=('color','precap','precap-copy','about','wide-af','reacquire')
 
 
 def main():
@@ -1064,7 +1186,7 @@ def main():
     f=load();restore=snapshot(f)
     if a.colour_only:a.only='color'
     if a.only:
-        need={'color':'z7_clr_hook_a','precap':'z7_pre_hook_file','precap-copy':'z7_prc_card','about':'z7_about_hash','wide-af':'z7_waf_choice'}[a.only]
+        need={'color':'z7_clr_hook_a','precap':'z7_pre_hook_file','precap-copy':'z7_prc_card','about':'z7_about_hash','wide-af':'z7_waf_choice','reacquire':'z7_trk_step'}[a.only]
         assert need in symbols,'module has no %s section'%a.only
         if a.only=='color':
             colour_log_checks(f,restore,check,tick,word,symbols)
@@ -1075,7 +1197,9 @@ def main():
         elif a.only=='about':
             about_checks(f,restore,check,tick,word,symbols,labels,press,put,m['module_id'])
         elif a.only=='wide-af':
-            waf_checks(f,restore,check,word,labels,press,put)
+            waf_checks(f,restore,check,word,labels,press,put,focus='z7_trk_step' in symbols)
+        elif a.only=='reacquire':
+            trk_checks(f,restore,check,word,labels,press,put,symbols)
         elif a.only=='precap-copy':
             precap_checks(f,restore,check,tick,word,symbols)
             precap_copy_checks(f,restore,check,tick,word,symbols)
@@ -1368,7 +1492,9 @@ def main():
     if 'z7_about_hash' in symbols:
         about_checks(f,restore,check,tick,word,symbols,labels,press,put,m['module_id'])
     if 'z7_waf_choice' in symbols:
-        waf_checks(f,restore,check,word,labels,press,put)
+        waf_checks(f,restore,check,word,labels,press,put,focus='z7_trk_step' in symbols)
+    if 'z7_trk_step' in symbols:
+        trk_checks(f,restore,check,word,labels,press,put,symbols)
     if 'z7_tint_root' in symbols:
         tint_checks(f,restore,check,tick,word,symbols)
     if a.warm_only:

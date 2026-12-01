@@ -143,8 +143,8 @@
       "id": "custom-wide-area-af",
       "name": "Custom wide-area AF (C1/C2)",
       "upstream_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/custom-wide-area-af.md",
-      "status": "not_ported",
-      "remaining": "AF geometry/detection capabilities need original-Z7 review",
+      "status": "research",
+      "remaining": "Z7 AF geometry table found: ROM 0x114B64DC (same 28-byte row format; bank A matches the Z7II in 98 of 108 rows) and one live RAM copy at 0xA2368604 (base 0xA23685BC, code 0x10167000-0x1016F400). Selection/request path, menus and camera runs remain",
       "local_review": null,
       "hardware_parity_verified": false
     },

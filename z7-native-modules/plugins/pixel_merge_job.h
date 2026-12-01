@@ -139,13 +139,23 @@ static const char *z7_pmg_status_text(void)
         p=z7_pmg_digits(p,v,v>9u ? 2u : 1u);*p++='%';*p=0;
         return z7_pmg_value;
     }
+#ifdef Z7_VALUES_FIT_CARD   /* values no wider than "Card" in Nikon's font: OK, E12, Rdy */
+    if (s==PMG_SAVED) return "OK";
+    if (s==PMG_FAILED) {
+        char *p=z7_pmg_value;*p++='E';
+#else
     if (s==PMG_SAVED) return "Saved";
     if (s==PMG_FAILED) {
         char *p=z7_pmg_value;*p++='E';*p++='r';*p++='r';*p++=' ';
+#endif
         p=z7_pmg_digits(p,z7_pmg_error,z7_pmg_error>9u ? 2u : 1u);*p=0;
         return z7_pmg_value;
     }
+#ifdef Z7_VALUES_FIT_CARD
+    return z7_pmg_ready ? "Rdy" : "--";
+#else
     return z7_pmg_ready ? "Ready" : "--";
+#endif
 }
 /* Menu action; the worker does the work. */
 static void z7_pmg_start(void)

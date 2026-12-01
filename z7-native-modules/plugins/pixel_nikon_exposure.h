@@ -18,8 +18,13 @@ static uint32_t z7_pn_exp_saved[6],z7_pn_exp_applied[6];
 static int32_t z7_pn_base_tv,z7_pn_base_av,z7_pn_job_ev[9];
 static const uint8_t z7_pn_ae_sizes[]={2,2,3,3,1,3,5,7,9};
 static const uint8_t z7_pn_ae_sixths[]={2,3,4,6,8,9,10,12,14,15,16,18};
+#ifdef Z7_VALUES_FIT_CARD   /* values no wider than "Card" in Nikon's font */
+static const char *const z7_pn_ae_count_names[]={"2F-","2F+","3F-","3F+","0F","3F","5F","7F","9F"};
+static const char *const z7_pn_ae_step_names[]={"0.3","0.5","0.7","1.0","1.3","1.5","1.7","2.0","2.3","2.5","2.7","3.0"};
+#else
 static const char *const z7_pn_ae_count_names[]={"2F (-)","2F (+)","3F (-)","3F (+)","0F","3F","5F","7F","9F"};
 static const char *const z7_pn_ae_step_names[]={"0.3 EV","0.5 EV","0.7 EV","1.0 EV","1.3 EV","1.5 EV","1.7 EV","2.0 EV","2.3 EV","2.5 EV","2.7 EV","3.0 EV"};
+#endif
 static uint32_t z7_pn_prop(uint32_t key) { return VM_F(0x104065a5u,uint32_t,uint32_t)(key); }
 static uint32_t z7_pn_step_allowed(uint32_t index)
 {

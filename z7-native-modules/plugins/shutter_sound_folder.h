@@ -61,7 +61,11 @@ static void z7_sf_menu_next(void)
 static const char *z7_sf_value_text(void)
 {
     uint32_t s=__atomic_load_n(&z7_sf_selected,__ATOMIC_ACQUIRE);
+#ifdef Z7_VALUES_FIT_CARD
+    if (!__atomic_load_n(&z7_sf_available,__ATOMIC_ACQUIRE)) return "N/A";   /* "None" is 1 px wider than "Card" */
+#else
     if (!__atomic_load_n(&z7_sf_available,__ATOMIC_ACQUIRE)) return "None";
+#endif
     return s<SF_SOUNDS ? z7_sf_text[s] : "--";
 }
 /* Resident worker: load the selection when idle, then play a pending preview. */

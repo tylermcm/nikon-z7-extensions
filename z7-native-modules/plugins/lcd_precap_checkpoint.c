@@ -4,4 +4,6 @@
  */
 #define Z7_PRECAP_LOG 1
 #define Z7_PRECAP 1
+#define Z7_ABOUT 1
+#define Z7_VALUES_FIT_CARD 1
 #include "lcd_pixel_nikon_checkpoint.c"

@@ -768,7 +768,8 @@ def precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put):
     jpeg=pcp_job(f,101);card(f)
     check('precap-off-card-hook-calls-the-stock-dispatcher-unchanged',f.pre_native==[(0x100ab0aa,1,0,0,0)] and not f.pcp['calls'] and word(f,'z7_pcp_held')==0)
     put(f,'z7_settings_view',5);lab=labels(f)
-    check('extras-page-shows-JPEG-pre-capture-row-Off',lab.get(234)=='JPEG pre-capture' and lab.get(241)=='Off' and lab.get(235)=='Back')
+    check('extras-page-shows-JPEG-pre-capture-row-Off',lab.get(234)=='JPEG pre-capture' and lab.get(241)=='Off' and
+          (lab.get(235)=='Back' or (lab.get(235)=='Version' and lab.get(236)=='Back')))
     press(f,3);lab=labels(f)
     check('menu-row-cycles-to-0.3',word(f,'z7_pcp_window_index')==1 and lab.get(241)=='0.3')
     seen=[lab.get(241)]
@@ -908,7 +909,20 @@ def precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put):
     check('refused-burst-waits-for-a-new-half-press',len(f.fires)==1 and word(f,'z7_pcp_state')==1 and word(f,'z7_pcp_rearm_block')==1)
 
 
-SECTIONS=('color','precap','precap-copy')
+def about_checks(f,restore,check,tick,word,symbols,labels,press,put,module_id):
+    """Firmware version page: Extras > Version shows the module ID the build tool recorded."""
+    f=restore();put(f,'z7_settings_view',5);lab=labels(f)
+    check('extras-page-has-a-Version-row-above-Back',lab.get(235)=='Version' and lab.get(242)=='' and lab.get(236)=='Back')
+    press(f,4);lab=labels(f)
+    check('Version-opens-the-firmware-version-page',word(f,'z7_settings_view')==20 and lab.get(230,'').startswith('Firmware version'))
+    check('module-ID-on-the-camera-equals-the-build-record',lab.get(231)=='Module '+module_id and len(module_id)==8)
+    check('firmware-line-and-Back',lab.get(232)=='Firmware C 3.80' and lab.get(233)=='Back' and
+          all(lab.get(238+i)=='' for i in range(7)))
+    press(f,0);check('text-lines-do-nothing-when-pressed',word(f,'z7_settings_view')==20)
+    press(f,2);check('Back-returns-to-Extras',word(f,'z7_settings_view')==5)
+
+
+SECTIONS=('color','precap','precap-copy','about')
 
 
 def main():
@@ -979,7 +993,7 @@ def main():
     f=load();restore=snapshot(f)
     if a.colour_only:a.only='color'
     if a.only:
-        need={'color':'z7_clr_hook_a','precap':'z7_pre_hook_file','precap-copy':'z7_prc_card'}[a.only]
+        need={'color':'z7_clr_hook_a','precap':'z7_pre_hook_file','precap-copy':'z7_prc_card','about':'z7_about_hash'}[a.only]
         assert need in symbols,'module has no %s section'%a.only
         if a.only=='color':
             colour_log_checks(f,restore,check,tick,word,symbols)
@@ -987,6 +1001,8 @@ def main():
         elif a.only=='precap':
             precap_checks(f,restore,check,tick,word,symbols)
             if 'z7_pcp_card_take' in symbols:precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put)
+        elif a.only=='about':
+            about_checks(f,restore,check,tick,word,symbols,labels,press,put,m['module_id'])
         elif a.only=='precap-copy':
             precap_checks(f,restore,check,tick,word,symbols)
             precap_copy_checks(f,restore,check,tick,word,symbols)
@@ -1172,7 +1188,7 @@ def main():
     check('merge-records-the-completed-4-shot-group-files',word(f,'z7_pmg_ready')==1 and
           [word(f,'z7_pmg_keys')] and all(f.read(f.base+symbols['z7_pmg_keys']+4*i)==((114<<14)|(8678+i))<<5 for i in range(4)))
     put(f,'z7_settings_view',7);lab=labels(f)
-    check('root-row-7-is-In-camera-merge-showing-Ready','In-camera merge' in lab.values() and 'Ready' in lab.values())
+    check('root-row-7-is-In-camera-merge-showing-Ready','In-camera merge' in lab.values() and ('Ready' in lab.values() or 'Rdy' in lab.values()))
     press(f,6)
     check('merge-page-names-the-exact-files',word(f,'z7_settings_view')==18 and 'DSC_8678-8681' in labels(f).values())
     merge_ready=snapshot(f);heap_before=dict(f.heap_live)
@@ -1276,6 +1292,8 @@ def main():
         precap_copy_checks(f,restore,check,tick,word,symbols)
     if 'z7_pcp_card_take' in symbols:
         precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put)
+    if 'z7_about_hash' in symbols:
+        about_checks(f,restore,check,tick,word,symbols,labels,press,put,m['module_id'])
     if 'z7_tint_root' in symbols:
         tint_checks(f,restore,check,tick,word,symbols)
     if a.warm_only:

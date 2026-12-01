@@ -38,6 +38,7 @@ SOURCES = {'precap': 'lcd_precap_checkpoint.c', 'precap-copy': 'lcd_precap_copy_
 RULES = [
     (r'^z7_(pcp|pre)_', ['capture:precap'], 'JPEG pre-capture and its writer log'),
     (r'^z7_prc_', ['capture:precap-copy'], 'pre-capture shadow copy'),
+    (r'^z7_about_', ['capture:about'], 'firmware version page'),
     (r'^z7_(clr|tint|style|probe|cpxs)', ['capture:color'], 'color tables'),
     (r'^(z7_(pn|pm|vm|vs|vr|vp|pmg)_|pmg_)', ['capture:full'], 'pixel shift, merge and their input/menus'),
     (r'^(sm_|z7_settings_view|\.Lswitch\.table\.(sm_|z7_lcd_release)|z7_lcd_release)', ['display', 'qemu'], 'settings menus'),
@@ -129,7 +130,7 @@ def main():
     chosen, why = gates_for(diff['changed'] + diff['added'])   # removed code has nothing left to test
     frozen = json.loads((ROOT / 'tools/z7_frozen_builds.json').read_text())['builds']
     plan = list(chosen) + ['unit'] + ['rebuild:' + f for f in frozen if f != a.flag]
-    skipped = [g for g in ALL + ['capture:precap', 'capture:precap-copy', 'capture:color'] if g not in chosen and not ('capture:full' in chosen and g.startswith('capture:'))]
+    skipped = [g for g in ALL + ['capture:precap', 'capture:precap-copy', 'capture:color', 'capture:about'] if g not in chosen and not ('capture:full' in chosen and g.startswith('capture:'))]
     print('changed %d, added %d, removed %d, unchanged %d' % (len(diff['changed']), len(diff['added']), len(diff['removed']), diff['unchanged']))
     for g in plan:
         print('RUN  %-20s %s' % (g, why.get(g, 'always (cheap)')))

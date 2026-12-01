@@ -2,8 +2,8 @@
  "schema": 1,
  "date": "2026-11-30",
  "feature": "jpeg-pre-capture-v1-candidate",
- "module_sha256": "f9bdb9723ba1c92fb69070a7053220b843c3da57dfcce1f61cdfed4e83b6845b",
- "module_bytes": 63560,
+ "module_sha256": "be6ea8f2f2416214c1955e5e16f2e413e377df356a5480d3fd252b43a48344c0",
+ "module_bytes": 64200,
  "builds_on": "c9730f20 shadow copy, d5e4167f writer log",
  "menu": "Display settings > Extras > JPEG pre-capture: Off / 0.3 / 0.5 / 0.7 / 1 s (not saved)",
  "design": "half-press: continuous burst 0x101ECFB0 {0,0,0,0,0,1,0,8}; card dispatcher does Nikon writer 0x100AAFE0 work minus export 0x10324568, JPEG into 8x16 MB heap ring; full press consumed, ring frozen; release: stop 0x101ED3DF, window frames written to Nikon path (0x103F7D6D/0x103F80CF) or A:\\PC_nnnn.JPG",
@@ -83,15 +83,37 @@
     "JPG!": 70
    },
    "card_px": 75
+  },
+  "scoped_gates_be6ea8f2": {
+   "scoped": true,
+   "baseline": "f9bdb972",
+   "ran": {
+    "display": 277,
+    "qemu": 59,
+    "capture:full": 208,
+    "unit": "Ran 136 tests in 17.311s",
+    "rebuild:pixel-nikon-menu": "de08429d",
+    "rebuild:color-probe": "fb8a2716",
+    "rebuild:precap-log": "d5e4167f",
+    "rebuild:precap-copy": "c9730f20"
+   },
+   "diff": {
+    "changed": 10,
+    "added": 5,
+    "removed": 0,
+    "unchanged": 575
+   }
   }
  },
  "camera_tested": false,
  "staged": false,
- "supersedes": "ae4a681f",
+ "supersedes": "f9bdb972",
  "hardening": "32-byte block copy; metadata invalidate 0x103F815B + refresh 0x1035FE93 after saving under Nikon names; rollback 0x1031DCD5 for held frames never written; each guarded by stock code words",
  "camera_run_1": {
   "module": "ae4a681f",
   "result": "menu showed \"No mem\" (clipped): fewer than three 16 MB heap slots; nothing written to the card"
  },
- "fix": "slot sizes 16/12/8/6/4 MB with heap probe logged on refusal; menu values measured in Nikon font to fit \"Card\" (75 px)"
+ "fix": "slot sizes 16/12/8/6/4 MB with heap probe logged on refusal; menu values measured in Nikon font to fit \"Card\" (75 px)",
+ "module_id": "1AEF5F1D",
+ "adds": "Version page (module ID) and menu values that fit \"Card\""
 }

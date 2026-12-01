@@ -46,14 +46,25 @@ static void z7_pn_save_worker(void);
 static uint32_t z7_pn_busy(void) { return z7_pm_running || z7_pm_requested || z7_pn_full_pending || z7_pn_job_active || z7_vm_stage==2u; }
 static uint32_t z7_pn_delay_ms(void) { return 1000u*z7_pn_delays[z7_pn_delay_index<6u ? z7_pn_delay_index : 0u]; }
 static uint32_t z7_pn_interval_ms(void) { return 1000u*(z7_pn_interval_index<=30u ? z7_pn_interval_index : 0u); }
+/* Z7_VALUES_FIT_CARD: no menu value may be wider than "Card" in Nikon's
+ * font (75 px; tools/measure_z7_menu_value_width.py). Builds without it
+ * keep their old strings, so frozen candidates rebuild unchanged. */
 static const char *z7_pn_delay_text(void) {
+#ifdef Z7_VALUES_FIT_CARD
+    static const char *const text[]={"Off","1 s","2 s","3 s","5 s","10s"};
+#else
     static const char *const text[]={"Off","1 s","2 s","3 s","5 s","10 s"};
+#endif
     return text[z7_pn_delay_index<6u ? z7_pn_delay_index : 0u];
 }
 static const char *z7_pn_seconds_text(uint32_t value) {
     if (value>30u) value=0;
     z7_pn_interval_buffer[0]=(char)('0'+value/10u);z7_pn_interval_buffer[1]=(char)('0'+value%10u);
+#ifdef Z7_VALUES_FIT_CARD
+    z7_pn_interval_buffer[2]='s';z7_pn_interval_buffer[3]=0;   /* "05s": "05 s" is wider than "Card" */
+#else
     z7_pn_interval_buffer[2]=' ';z7_pn_interval_buffer[3]='s';z7_pn_interval_buffer[4]=0;
+#endif
     return z7_pn_interval_buffer;
 }
 static const char *z7_pn_interval_text(void) { return z7_pn_seconds_text(z7_pn_interval_index); }
@@ -121,9 +132,15 @@ static const char *z7_pn_label(uint32_t view,uint32_t row)
 static const char *z7_pn_value(uint32_t view,uint32_t row)
 {
     if (view==7u) {
+#ifdef Z7_VALUES_FIT_CARD
+        /* Every value fits inside "Card" (measured in Nikon's font). */
+        if (!row) return z7_vm_stage==5u ? "..." : z7_pn_raw_error || z7_pn_exposure_owned || z7_pn_job_error==2u ? "Rbt!" : z7_pn_mode ? "On" :
+            z7_pn_job_error==6u ? "M?" : z7_pn_job_error ? "Fail" : "Off";
+#else
         /* Six characters fit the value column ("Stopped" clipped on the camera). */
         if (!row) return z7_vm_stage==5u ? "Wait" : z7_pn_raw_error || z7_pn_exposure_owned || z7_pn_job_error==2u ? "Reboot" : z7_pn_mode ? "On" :
             z7_pn_job_error==6u ? "Use M" : z7_pn_job_error ? "Failed" : "Off";
+#endif
         if (row==1u) return z7_pm_count_text();
         if (row==2u) return z7_pn_delay_text();
         if (row==3u) return z7_pn_interval_text();

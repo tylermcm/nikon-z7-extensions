@@ -108,7 +108,7 @@
       "name": "JPEG pre-capture",
       "upstream_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/jpeg-pre-capture.md",
       "status": "in_progress",
-      "remaining": "Full v1 candidate f9bdb972 (half-press burst, JPEG ring, full-press window save, Nikon reservation rollback and metadata refresh, Extras menu) passes offline gates; first camera run refused for memory, fixed build awaits a run; then DMA copy if needed and Photo shooting menu placement",
+      "remaining": "Full v1 candidate be6ea8f2 (half-press burst, JPEG ring, full-press window save, Nikon reservation rollback and metadata refresh, Extras menu) passes offline gates; first camera run refused for memory, fixed build awaits a run; then DMA copy if needed and Photo shooting menu placement",
       "local_review": "JPEG_PRECAPTURE_RESEARCH.md",
       "hardware_parity_verified": false
     },
@@ -245,6 +245,23 @@
       "status": "not_ported",
       "remaining": "Added upstream after the f298964 pin (preview.49-52, Nov 28-29). Upstream plugins/movie_raw is ~300 KB: RAW12 frames (3826x2158 lossless / uncompressed, 2070x1166 for 1080p) streamed to CFexpress with NVMe/PCI timing, exFAT prefetch and size segments into a .ZRV container, PCM audio and MOV sync, converted on a PC to CinemaDNG (tools/zrv_cinemadng). Not reviewed for the original Z7; a port means re-deriving the card bandwidth path. Large, not started.",
       "local_review": null,
+      "hardware_parity_verified": false
+    },
+    {
+      "id": "firmware-version",
+      "name": "Custom firmware version",
+      "upstream_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/12ffacd63725c7acf6e9edc3bce9a87fd85d37af/docs/firmware-version.md",
+      "status": "in_progress",
+      "remaining": "Display settings > Extras > Version shows the module ID (computed on the camera, equal to module.json module_id) and the C 3.80 target; host revision line not yet shown; offline checks only",
+      "local_review": "FIRMWARE_VERSION.md",
+      "hardware_parity_verified": false
+    },
+    {
+      "id": "ibis-calibration",
+      "name": "Pixel shift half-step calibration",
+      "upstream_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/12ffacd63725c7acf6e9edc3bce9a87fd85d37af/docs/IBIS-calibration.md",
+      "status": "not_ported",
+      "remaining": "Added upstream after the f298964 pin. In-camera calibration of the half-step D7 commands from measured RAW shifts; the Z7 uses PC-measured scales (x 20 / y 18 steps per pixel) today",
       "hardware_parity_verified": false
     }
   ],

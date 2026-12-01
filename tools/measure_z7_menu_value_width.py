@@ -31,10 +31,9 @@ def ink(image, row):
     return (min(xs), max(xs)) if xs else None
 
 
-def measure_set(index, strings, work):
+def build_set(index, strings, work):
     from build_z7_module import build
     from build_z7_module_host import ZIG
-    from PIL import Image
     values = ['Card'] + strings
     d = work / ('set%d' % index); d.mkdir(parents=True)
     src = d / 'probe.c'
@@ -48,6 +47,11 @@ def measure_set(index, strings, work):
     module.update(meta, module_sha256=hashlib.sha256(packet).hexdigest(), file_bytes=len(packet), function_details=details,
                   do_not_stage=True, measurement_only=values)
     (d / 'Z7APP.BIN').write_bytes(packet); (d / 'module.json').write_text(json.dumps(module))
+    return d, values
+
+
+def measure_set(d, values):
+    from PIL import Image
     subprocess.run([sys.executable, 'tools/probe_z7_display_module.py', '--build', HOST, '--module', str(d), '--view', 'settings-root',
                     '--output', str(d / 'ui')], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
     image = Image.open(d / 'ui' / 'shutter-sound-page.png').convert('RGB')
@@ -63,8 +67,9 @@ def main():
     work = ROOT / '.private/tmp' / ('value-width-' + hashlib.sha256('|'.join(a.strings).encode()).hexdigest()[:8])
     assert not work.exists(), work
     sets = [a.strings[i:i + 4] for i in range(0, len(a.strings), 4)]
+    built = [build_set(i, s, work) for i, s in enumerate(sets)]   # compile everything before any emulator run
     with ThreadPoolExecutor(max_workers=2) as pool:
-        results = list(pool.map(lambda x: measure_set(*x), [(i, s, work) for i, s in enumerate(sets)]))
+        results = list(pool.map(lambda x: measure_set(*x), built))
     card = {r[1] for res in results for r in res if r[0] == 'Card'}
     assert len(card) == 1 and None not in card, card   # every set must render "Card" the same
     left, right = card.pop()

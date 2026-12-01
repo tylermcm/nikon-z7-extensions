@@ -18,6 +18,12 @@
 #endif
 #include "../plugins/af_buttons_lcd.h"
 #endif
+#ifdef Z7_ABOUT
+#if !defined(Z7_PRECAP) || !defined(Z7_SOUND_FOLDER)
+#error The Version row follows JPEG pre-capture on the Extras page
+#endif
+#include "../plugins/about_page.h"
+#endif
 struct z7_display_settings z7_menu_settings;
 #ifdef Z7_SETTINGS_PERSISTENCE
 static void persistence_commit(const struct z7_display_settings *);
@@ -285,6 +291,16 @@ static uint32_t sm_action(uint32_t object)
         return 0;
     }
 #endif
+#ifdef Z7_ABOUT
+    if (z7_settings_view == Z7_ABOUT_VIEW) {
+        if (row == 6) z7_settings_view = 5;
+        ++z7_settings_actions;
+        sm_render(object);
+        sm_focus(object, z7_settings_view == 5 ? 4 : 2);
+        sm_redraw_request();
+        return 0;
+    }
+#endif
 #ifdef Z7_SOUND_FOLDER
     if (z7_settings_view == 5) {
         if (row == 0) z7_sl_menu_next();
@@ -292,10 +308,16 @@ static uint32_t sm_action(uint32_t object)
 #ifdef Z7_PRECAP
         else if (row == 3) z7_pcp_menu_next();
 #endif
+#ifdef Z7_ABOUT
+        else if (row == 4) z7_settings_view = Z7_ABOUT_VIEW;
+#endif
         else if (row == 6) z7_settings_view = 0;
         ++z7_settings_actions;
         sm_render(object);
         if (!z7_settings_view) sm_focus(object, 6);
+#ifdef Z7_ABOUT
+        if (z7_settings_view == Z7_ABOUT_VIEW) sm_focus(object, 2);   /* Back: the lines above are text only */
+#endif
         sm_redraw_request();
         return 0;
     }
@@ -381,6 +403,9 @@ static uint32_t sm_render(uint32_t object)
 #ifdef Z7_AF_BUTTONS_MENU
         && z7_settings_view != 6
 #endif
+#ifdef Z7_ABOUT
+        && z7_settings_view != Z7_ABOUT_VIEW
+#endif
 #ifdef Z7_PIXEL_MENU
 #ifdef Z7_PIXEL_NIKON_MENU
         && !(z7_settings_view>=7u && z7_settings_view<=18u)
@@ -395,7 +420,11 @@ static uint32_t sm_render(uint32_t object)
     static const char *const extra[7] = {"Other information", "Focal length", "", "", "", "", "Back"};
 #ifdef Z7_HIGHLIGHT_PREFERENCES
     static const char *const highlights[7] = {"Show on this page", "Pattern (all pages)", "Threshold (all pages)", "", "", "", "Back"};
+#ifdef Z7_VALUES_FIT_CARD
+    static const char *const patterns[3] = {"OFF", "T1", "T2"};   /* no wider than "Card" in Nikon's font */
+#else
     static const char *const patterns[3] = {"OFF", "Type 1", "Type 2"};
+#endif
     static const char *const thresholds[8] = {"255", "248", "235", "224", "213", "202", "191", "180"};
     const char *const *names = z7_settings_view == 4 ? highlights :
         !z7_settings_view ? roots : z7_settings_view == 1 ? preset : z7_settings_view == 2 ? info : extra;
@@ -405,7 +434,9 @@ static uint32_t sm_render(uint32_t object)
     const char *title = !z7_settings_view ? "Display settings" : z7_settings_view == 1 ? roots[z7_settings_preset + 1] : "Shooting information";
 #ifdef Z7_SOUND_FOLDER
 #ifdef Z7_PIXEL_MENU
-#ifdef Z7_PRECAP
+#if defined(Z7_ABOUT)
+    static const char *const sound_rows[7] = {"Shutter volume", "Shutter sound", "Pixel shift", "JPEG pre-capture", "Version", "", "Back"};
+#elif defined(Z7_PRECAP)
     static const char *const sound_rows[7] = {"Shutter volume", "Shutter sound", "Pixel shift", "JPEG pre-capture", "", "", "Back"};
 #else
     static const char *const sound_rows[7] = {"Shutter volume", "Shutter sound", "Pixel shift", "", "", "", "Back"};
@@ -430,6 +461,9 @@ static uint32_t sm_render(uint32_t object)
     uint32_t save_status = persistence_display_status();
 #ifdef Z7_PIXEL_MENU
 #ifdef Z7_PIXEL_NIKON_MENU
+#ifdef Z7_ABOUT
+    if (z7_settings_view==Z7_ABOUT_VIEW) title="Firmware version"; else
+#endif
     if (z7_settings_view>=5u) title=z7_settings_view>=7u ? z7_pn_title(z7_settings_view) : "Extras"; else
 #else
     if (z7_settings_view >= 5) title = z7_settings_view == 7 ? "Pixel shift" : "Extras"; else
@@ -485,6 +519,12 @@ static uint32_t sm_render(uint32_t object)
         if (z7_settings_view==6) {
             sm_text_put(231+physical_row,names[row]);
             sm_text_put(238+physical_row,row<AB_ROWS ? z7_ab_value_text(row) : "");
+            continue;
+        }
+#endif
+#ifdef Z7_ABOUT
+        if (z7_settings_view==Z7_ABOUT_VIEW) {
+            sm_text_put(231+physical_row,z7_about_label(row));sm_text_put(238+physical_row,"");
             continue;
         }
 #endif

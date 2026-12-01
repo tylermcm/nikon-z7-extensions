@@ -9,6 +9,21 @@ from build_z7_module_host import ZIG
 from prepare_flash_review import require_private_output
 
 
+def module_id(packet,meta,functions):
+    """The ID the Version page shows (about_page.h): FNV-1a over the module's
+    code up to the read-only constant z7_about_mark, relocated words as offsets
+    from the load address. The mark must follow every function."""
+    end=meta['symbols']['z7_about_mark']
+    assert all((f['address']&~1)+f['bytes']<=end for f in functions.values()),'z7_about_mark does not follow all code'
+    image=packet[64:64+meta['image_bytes']];top=meta['image_bytes']+meta['bss_bytes']
+    h=0x811c9dc5
+    for p in range(0,end-3,4):
+        w=int.from_bytes(image[p:p+4],'little')
+        for i in range(4):h=((h^((w>>(8*i))&255))*0x01000193)&0xffffffff
+    assert all(int.from_bytes(image[o:o+4],'little')<top for o in meta['relocations'])
+    return h
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,required=True)
     profiles=p.add_mutually_exclusive_group()
@@ -121,6 +136,8 @@ def main():
                 configuration=dict(persistent_settings=persistent,worker_registration_enabled=persistent,initial_grid_delta_only=startup,grid_layout_persistence=grid_persistence,settings_root_entry=settings_root,settings_category_entry=settings_category,settings_label_refresh=label_refresh,histogram_presets=histogram_presets,movie_battery=movie_battery,information_page=information_page,photo_highlights=photo_highlights,combined_preferences=photo_highlights,movie_orientation=a.movie_orientation,shutter_sound=a.shutter_sound or a.sound_lab or a.shutter_sound_9 or a.shutter_sound_exif or a.inverted_playback or a.sound_folder or a.folder_playback or a.vr_probe or a.vr_move or a.vr_restore or a.pixel_series or a.pixel_release or a.pixel_probe or a.pixel_calib or a.pixel_shift or a.pixel_shift2 or a.pixel_deadzone or a.af_buttons,sound_lab=a.sound_lab,sound_levels=9 if (a.shutter_sound_9 or a.shutter_sound_exif or a.inverted_playback or a.sound_folder or a.folder_playback or a.vr_probe or a.vr_move or a.vr_restore or a.pixel_series or a.pixel_release or a.pixel_probe or a.pixel_calib or a.pixel_shift or a.pixel_shift2 or a.pixel_deadzone or a.af_buttons) else 7 if a.shutter_sound else None,exif_orientation=a.shutter_sound_exif or a.inverted_playback or a.sound_folder or a.folder_playback or a.vr_probe or a.vr_move or a.vr_restore or a.pixel_series or a.pixel_release or a.pixel_probe or a.pixel_calib or a.pixel_shift or a.pixel_shift2 or a.pixel_deadzone or a.af_buttons,inverted_playback=a.inverted_playback or a.folder_playback or a.vr_probe or a.vr_move or a.vr_restore or a.pixel_series or a.pixel_release or a.pixel_probe or a.pixel_calib or a.pixel_shift or a.pixel_shift2 or a.pixel_deadzone or a.af_buttons,sound_folder=a.sound_folder or a.folder_playback or a.vr_probe or a.vr_move or a.vr_restore or a.pixel_series or a.pixel_release or a.pixel_probe or a.pixel_calib or a.pixel_shift or a.pixel_shift2 or a.pixel_deadzone or a.af_buttons,vr_probe=a.vr_probe,vr_move=a.vr_move or a.vr_restore or a.pixel_series or a.pixel_release or a.pixel_probe or a.pixel_calib or a.pixel_shift or a.pixel_shift2 or a.pixel_deadzone,vr_restore=a.vr_restore or a.pixel_series or a.pixel_release or a.pixel_probe or a.pixel_calib or a.pixel_shift or a.pixel_shift2 or a.pixel_deadzone,pixel_series=a.pixel_series or a.pixel_release or a.pixel_probe or a.pixel_calib or a.pixel_shift or a.pixel_shift2 or a.pixel_deadzone,pixel_release=a.pixel_release or a.pixel_probe or a.pixel_calib or a.pixel_shift or a.pixel_shift2 or a.pixel_deadzone,pixel_probe=a.pixel_probe or a.pixel_calib or a.pixel_deadzone,pixel_calib=a.pixel_calib,pixel_shift=a.pixel_shift or a.pixel_shift2,pixel_shift2=a.pixel_shift2,pixel_deadzone=a.pixel_deadzone,af_buttons=a.af_buttons),
                 scope=('Combined LCD highlights/grid/page v4 preferences in separate Z7EXT slots; DSP/CFG read-only fallback; guarded offline movie publication' if a.movie_orientation else 'Combined LCD highlights/grid/page v4 preferences in separate Z7EXT slots; DSP/CFG read-only fallback' if photo_highlights else 'LCD preferences including grid shape, separate Z7DSP slots/v3 payload; legacy Z7CFG read-only fallback' if grid_persistence else 'Four compact LCD DISP presets, native grid/horizon/info groups/battery/focal; v1 preference journal, RAM-only grid layout' if persistent else 'Four compact LCD DISP presets, native grid/horizon/info groups/battery/focal; all preferences volatile'))
     meta['configuration']['pixel_menu']=a.pixel_menu
+    if 'z7_about_mark' in meta['symbols']:
+        meta['module_id']='%08X'%module_id(packet,meta,functions)
     meta['configuration']['pixel_nikon_menu']=a.pixel_nikon_menu
     if a.color_log:
         meta['configuration']['color_log']=True

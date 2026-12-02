@@ -117,3 +117,23 @@ Scoped gates in the cloud (`run_z7_scoped_gates.py --flag precap-af-wide
 Unavailable here, because the inputs exist only on the owner's PC: the
 pixel-line display suite and the full capture audit (sample NEFs). The code
 those gates cover is unchanged from `c24db7d1`.
+
+**Hardening (cloud, Dec 2).** On the Wide-L build `6bcac49e`, which holds
+the AF-buttons code too:
+
+- `tools/audit_z7_settings_fuzz.py`: **138 checks**. 132 damaged or hostile
+  `Z7AFB.DAT` / `Z7WAF.DAT` files: missing, empty, every truncation, extra
+  bytes, 32 bit flips each, out-of-range values with a matching check word,
+  another file's magic, seeded random files. Each one loads either as the
+  exact valid record (2 cases) or as the defaults (128 cases), never as a
+  partial value. The file is read once and never rewritten on its own, and the
+  AF tables hold Nikon's rows or the exact model rows. A walk through every
+  AF-button value, with real button presses, and every Wide-L preset finds
+  only legal AF-area writes. A write guard checks that the module's own code
+  never stores into Nikon RAM outside the nine Wide-L rows and the readout
+  words the display presets rewrite by design. A positive control proves
+  the guard sees the module's stores.
+- `tools/check_z7_module_budget.py`: the host's own header, CRC and relocation
+  checks pass on `c24db7d1`, `7fe303d3`, `6bcac49e` and `e33474d1`. This
+  build needs 997,372 bytes of memory (host limit 4 MiB), 4,352 more than
+  `c24db7d1`.

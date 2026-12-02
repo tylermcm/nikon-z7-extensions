@@ -3,7 +3,7 @@
 The Z7II feature extends ordinary movie recording beyond 29:59 using its native
 task callbacks. The original-Z7 C 3.80 capacity and configuration layouts differ;
 no Z7II callback or RAM address is installed here. The pinned upstream target is
-recorded in [the parity inventory](UPSTREAM_PARITY.json).
+recorded in [the feature inventory](ROADMAP.json).
 
 ## Native binding and experiment
 

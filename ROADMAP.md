@@ -1,22 +1,34 @@
-# Original-Z7 feature parity work
+# Original-Z7 roadmap
 
-The target is JKWTCN's Z7II feature set at
-[`f298964`](https://github.com/JKWTCN/z7ii-extensions/tree/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339)
-(`v0.1.0-preview.35`), observed November 24, 2026. Its README lists 22 headline
-features. The original vendored source pin remains unchanged; this comparison
-does not replace component licenses or substitute Z7II bindings for Z7 bindings.
+This project builds its own feature set for the original Nikon Z7 (C 3.80).
+Earlier work aimed at feature parity with
+[JKWTCN's Z7II extensions](https://github.com/JKWTCN/z7ii-extensions). That
+goal is retired as of December 2, 2026: tracking a second, fast-moving
+codebase meant reverse engineering two firmwares instead of one.
 
-[The feature inventory](UPSTREAM_PARITY.json) records each upstream document,
-local implementation state and remaining work. `partial` means a feature has
-some implementation, not full parity. `research` means native foundations or a
-separate prototype exist. No entry is marked hardware parity verified.
+Going forward:
+
+- Features are chosen, designed and named for the original Z7. Each is
+  researched against Z7 C 3.80 directly.
+- The Z7II project remains credited prior art ([CREDITS.md](CREDITS.md),
+  [UPSTREAMS.json](UPSTREAMS.json)). It is a place to look for ideas or help
+  with a similar feature. Its releases are no longer tracked or matched, and
+  no Z7II bindings are substituted for Z7 bindings.
+- Vendored upstream source pins and component licenses are unchanged.
+
+[The feature inventory](ROADMAP.json) records each feature's state and
+remaining work. `partial` means some implementation exists; `research` means
+native foundations or a separate prototype exist; `idea` means nothing is
+built and nothing is committed. A `reference_doc` link points at similar
+prior art where one exists. Older research notes that mention parity describe
+the earlier goal and are kept as historical records.
 
 The current API44 LCD checkpoints include saved grids, four custom DISP presets,
 conditional focal display and battery percentage. Newer candidates add LCD
 histogram/horizon composition, movie LCD battery admission and the native full
 Information display. Their camera gates remain recorded in the exact reviews.
 Center cross already supplies one internal horizontal and vertical line, the
-2x2 layout; matching upstream output coverage and rounding remains to assess.
+2x2 layout.
 
 The combined LCD integration includes [photo highlight stripes](LCD_HIGHLIGHTS_INTEGRATION.md).
 Its native warning renderer requires the experimental API72 host, so it cannot
@@ -29,11 +41,9 @@ adds guarded offline callback publication after display initialization. It passe
 startup integration checks but still lacks task-quiescence and playable-video
 verification. It is not cleared for camera use.
 
-Work proceeds through display consolidation, portrait and remaining output
-support, movie controls, sound/playback, AF/capture features, then network/gallery
-and composition-reference features. Native bindings and available capabilities
-must be assessed for the original Z7. In particular, dual-card UI and sensor-shift
-calibration cannot be assumed to transfer unchanged.
+Priorities are set by what is useful on the original Z7 and what its native
+services can support, checked against this firmware directly. Dual-card UI,
+sensor-shift calibration and other capabilities of later bodies are not assumed.
 
 The owner requested deferring the brief startup grid transition. Feature work
 continues without making that cosmetic issue a prerequisite. Camera updates

@@ -45,6 +45,13 @@ def slack(row):
     return (x1 - x0) - ((nx - 1) * sx + w), (y1 - y0) - ((ny - 1) * sy + h)
 
 
+def nikon_accepts(row):
+    """Nikon's row check at 0x10164794 (C 3.80): x1, y1, boxW, boxH, stepX,
+    stepY and the 32-bit nX/nY must all be nonzero, else the box is skipped."""
+    x0, y0, x1, y1, w, h, _, _, sx, sy, nx, nx_hi, ny, ny_hi = row
+    return all((x1, y1, w, h, sx, sy, nx | nx_hi << 16, ny | ny_hi << 16))
+
+
 def _axis(lo, hi, box, step, count, percent):
     span = hi - lo
     new_box = (box * percent + 50) // 100

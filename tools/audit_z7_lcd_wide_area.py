@@ -106,6 +106,7 @@ def main():
         check(f'{G.PRESET_NAMES[preset]}-live-exact',block(f,G.LIVE)==want)
         wl=block_rows(f,G.BANK_A)[G.WIDE_L*G.GROUP:(G.WIDE_L+1)*G.GROUP]
         check(f'{G.PRESET_NAMES[preset]}-rows-follow-nikon-rule',all(G.slack(r)==(0,0) for r in wl if any(r)))
+        check(f'{G.PRESET_NAMES[preset]}-rows-pass-nikon-check',all(G.nikon_accepts(r) for r in wl if any(r)))
         check(f'{G.PRESET_NAMES[preset]}-boxes-scaled',all(r[4]!=n[4] or r[5]!=n[5] for r,n in zip(wl,rows[36:45]) if any(n)))
         check(f'{G.PRESET_NAMES[preset]}-bank-b-untouched',block(f,G.BANK_B)==marker)
     press(f,5);ticks(f)

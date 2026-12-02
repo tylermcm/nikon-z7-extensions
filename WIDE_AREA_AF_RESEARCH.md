@@ -1,8 +1,9 @@
 # Wide-area AF geometry on the original Z7 (C 3.80)
 
 Status: **geometry decoded and verified against the stock image. A Wide-L
-size candidate is built and passes offline and emulator checks. Not run on
-the camera.** The November 30 notes behind the roadmap entry were private and
+size candidate is built and passes offline and emulator checks. The
+firmware's readers of the table are traced: the live-view front end reads
+the rows the module writes. Not run on the camera.** The November 30 notes behind the roadmap entry were private and
 are not in the repository. This page rebuilds them from the firmware, with
 every address checked by disassembly on December 2, 2026.
 
@@ -84,15 +85,48 @@ prints the decoded table from your own stock image.
 - **Limit:** in DX and 1:1, Large covers the whole range, so the box sits in
   the centre and can't move.
 
+## Who reads the live rows (traced December 2, 2026)
+
+Every code reference to the live block in the stock image was followed
+(literal pools, then the PC-relative loads that use them, then their callers):
+
+| Reader | What it does | Called from |
+| --- | --- | --- |
+| `0x1016E5C8` | Takes the AF lock (`0x1017095A`, 1 s timeout), copies row *(AF-area, image area)* of the live block to the caller, releases | `0x100738DE` in **FrontEndService.c** (live-view processing list, `LvPrcList`) |
+| `0x100738DE` | Asks for the current row with AF-area `[ctx+0x20]` and image area `[ctx+0x470]`, builds a rectangle in sensor pixels around the frame centre from box size and step, hands it on (`0x100731C0`) | the front end's per-frame handler `0x100779B8` |
+| `0x101647BC` | Validates a row (`0x10164794`), then positions the box from it | Wide-S/Wide-L branch of `0x10164AD8` and AF-module handlers |
+| `0x1016E952` | Walks the Auto-area rows only (group 6) | `0x101ED91E` |
+| `0x10164AD8`, `0x10166556`, `0x10166666`, `0x101666EE`, `0x10166866`, `0x101670B8`, `0x101673A8`, `0x101679C8`, `0x10167DB2` | AF-module message handlers, all reached through the dispatcher `0x101684BE` (called from **CaptureStateControlService.c**) | |
+| `0x10167FD6`, `0x1016F132` | The two copies of bank A or B into the live block | dispatcher |
+
+What this settles, as far as code can:
+
+1. **The image pipeline reads the same rows the module writes.** The front
+   end does not keep its own table. It fetches the live row through Nikon's
+   locked getter each time it builds the AF rectangle, and the box sizes
+   (2244 × 1503 and so on) exist nowhere else in the image, at any integer
+   or float width. So a resized Wide-L row should reach the area the front
+   end evaluates, not just the frame on screen. This is strong evidence,
+   not proof: what `0x100731C0` does with the rectangle further down (phase
+   detect windows, contrast statistics or both) is not traced.
+2. **Nikon re-copies only on a bank switch.** `0x1016F132` copies bank A or
+   B into the live block only when the selection byte changes (photo/movie),
+   and copies from RAM bank A, which already carries the module's rows.
+   Bank A is reloaded from ROM only at start-up. Direct live writes
+   therefore stay until the next movie/photo switch, which then copies the
+   module's bank A rows back in.
+3. **Nikon's row check.** `0x10164794` skips a row unless x1, y1, boxW, boxH,
+   stepX, stepY and the 32-bit nX/nY are all nonzero. Every preset row
+   passes it, including a single-position row, which keeps a nonzero step
+   (`z7_af_geometry.nikon_accepts`, checked in the audit and unit tests).
+
 ## Open questions (camera only)
 
-1. Does the AF engine evaluate the resized box, or does only the frame on
-   screen change? The live block is the table Nikon copies for the AF task.
-   Whether the phase-detect selection reads it, or a separate table, can't
-   be seen offline.
-2. When does Nikon run `0x10167FD6`: on AF-area change, image-area change,
-   half-press? The module writes the live rows directly, so this only
-   matters if the AF task keeps its own copy.
+1. Does focus follow the resized box? The code says the front end uses the
+   live row; the camera test confirms it end to end.
+2. Does the on-screen frame redraw at once, or after a half-press or an
+   AF-area change? The GUI path was not traced; the readers above are all
+   AF-module or front-end code.
 3. Do positions beyond Nikon's own counts (Tall gives 16 columns in FX)
    upset the focus-point joystick? Nikon's Pinpoint already uses 51 × 33, so
    the counts themselves are within what the code handles.

@@ -44,18 +44,35 @@ presets. Research: [WIDE_AREA_AF_RESEARCH.md](WIDE_AREA_AF_RESEARCH.md).
    can't answer (see below).
 5. Switch to DX image area, then back to FX: the size should follow.
 6. Power off and on: the row still shows your choice and the box is resized.
-7. Set **Nikon**: the box is Nikon's again.
+7. Movie mode, then back to photo: the size should still be applied (Nikon
+   copies bank A, which carries it, back into the live table).
+8. Set **Nikon**: the box is Nikon's again.
 
 Tell me whether the box redraws at once or only after a half-press, and
-whether focus follows the drawn box. If the box changes but focus does not,
-the AF engine keeps a table of its own, and the next step is finding it.
+whether focus follows the drawn box. The firmware trace says it should:
+Nikon's live-view front end builds the AF rectangle from the same rows the
+module writes (see "Who reads the live rows" in the research notes). If the
+box changes but focus does not, the rectangle is used further down for
+something other than AF evaluation, and the next step is tracing
+`0x100731C0`.
+
+## Card bundle
+
+`python tools/prepare_z7_card_bundle.py --output .private/<new folder> precap-af-wide`
+rebuilds this module from source, refuses to continue unless its SHA-256
+matches the table above, runs the host's own header and relocation checks on
+it (`tools/check_z7_module_budget.py`), and writes a folder with `Z7APP.BIN`,
+`SHA256SUMS` and a `CHECKLIST.md` (swap, the steps above, what to report,
+rollback), plus a zip. Without a candidate name it bundles both AF builds in
+test order.
 
 ## Verified before the camera
 
 Cloud session, December 2, 2026, stock C 3.80, installed host rebuilt byte
 for byte:
 
-- `tools/audit_z7_lcd_wide_area.py`: **43 checks**. Bank A and the live block
+- `tools/audit_z7_lcd_wide_area.py`: **47 checks** (43 + every preset row
+  passes Nikon's own row check at `0x10164794`). Bank A and the live block
   are filled the way Nikon's loader and live copy fill them, from the host's
   own ROM. Then, through the real menu handlers and worker:
   - for each preset, the nine Wide-L rows equal the Python model

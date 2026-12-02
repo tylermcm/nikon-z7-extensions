@@ -32,6 +32,7 @@ class Geometry(unittest.TestCase):
             for w, h in G.PRESETS[1:]:
                 c = G.custom_row(r, w, h)
                 self.assertEqual(G.slack(c), (0, 0))
+                self.assertTrue(G.nikon_accepts(c))
                 self.assertTrue(r[0] <= c[0] and c[2] <= r[2] and r[1] <= c[1] and c[3] <= r[3])
                 self.assertGreaterEqual(c[10], 1)
                 self.assertGreaterEqual(c[12], 1)
@@ -57,6 +58,7 @@ class Geometry(unittest.TestCase):
         r = SAMPLES[1]
         c = G.custom_row(r, 300, 300)
         self.assertEqual((c[10], c[12]), (1, 1))
+        self.assertTrue(G.nikon_accepts(c))  # a single position still needs a nonzero step
         self.assertLessEqual(c[4], r[2] - r[0])
 
     def test_custom_rows_touches_only_wide_l(self):

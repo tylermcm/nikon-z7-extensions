@@ -47,6 +47,16 @@ is actually developed. Research: [AF_SHORTCUT_RESEARCH.md](AF_SHORTCUT_RESEARCH.
 Tell me if a press during a burst or series does anything, if a normal press
 is ever missed, or if the AF-area icon only updates after a half-press.
 
+## Card bundle
+
+`python tools/prepare_z7_card_bundle.py --output .private/<new folder> precap-af`
+rebuilds this module from source, refuses to continue unless its SHA-256
+matches the table above, runs the host's own header and relocation checks on
+it (`tools/check_z7_module_budget.py`), and writes a folder with `Z7APP.BIN`,
+`SHA256SUMS` and a `CHECKLIST.md` (swap, the steps above, what to report,
+rollback), plus a zip. Without a candidate name it bundles both AF builds in
+test order.
+
 ## Verified before the camera
 
 Run in a cloud session on December 2, 2026, against stock C 3.80 and the

@@ -35,6 +35,7 @@ def main():
     p.add_argument('--set',action='append',default=[],help='KEY=VALUE (hex or decimal) through the native property setter')
     p.add_argument('--read',action='append',default=[],help='KEY=ADDRESS to record before/after each set')
     p.add_argument('--module-symbol',action='append',default=[],help='Module variable to record at the end')
+    p.add_argument('--module-write',action='append',default=[],help='SYMBOL=VALUE: store a module variable after the sets, before the walk (emulator only)')
     a=p.parse_args();out=a.output.resolve()
     if not out.is_relative_to(ROOT/'.private') or out.exists():p.error('Choose a new private directory')
     out.mkdir(parents=True)
@@ -80,7 +81,16 @@ def main():
             r=call_fixture(camera.remote,camera.run_to(CHECKPOINT),0x104065b1,bytes(8),[key,value])
             advance(a.settle)
             result['sets'].append(dict(key=hex(key),value=value,return_r0=r['return_r0'],before=prior,after=words()));save()
-        result['guest_writes']=bool(a.set)
+        result['module_writes']=[]
+        for item in a.module_write:
+            name,value=item.split('=');value=int(value,0)
+            base=struct.unpack('<64I',camera.remote.memory(0xa9700000,256))[12]
+            assert base,'module not loaded'
+            if camera.running:camera.pause()
+            camera.remote.write_memory(base+meta['symbols'][name],struct.pack('<I',value))
+            result['module_writes'].append(dict(symbol=name,value=value))
+            advance(a.settle)
+        result['guest_writes']=bool(a.set or a.module_write)
         frame('00-start');before=snapshot()
         def diff(x,y):
             return [dict(address=hex(lo+o),before=hex(struct.unpack_from('<I',x,o)[0]),after=hex(struct.unpack_from('<I',y,o)[0]))

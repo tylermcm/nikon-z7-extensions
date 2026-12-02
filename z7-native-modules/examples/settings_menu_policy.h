@@ -25,6 +25,12 @@
 #define Z7_AB_EXTRAS_ROW 2    /* Extras: volume, sound, AF */
 #endif
 #include "../plugins/af_buttons_lcd.h"
+#ifdef Z7_WIDE_AREA
+#ifndef Z7_PIXEL_MENU
+#error The Wide-L size row is on the pre-capture line's AF-area buttons page
+#endif
+#include "../plugins/af_wide_area.h"
+#endif
 #endif
 #ifdef Z7_ABOUT
 #if !defined(Z7_PRECAP) || !defined(Z7_SOUND_FOLDER)
@@ -284,6 +290,9 @@ static uint32_t sm_action(uint32_t object)
 #ifdef Z7_AF_BUTTONS_MENU
     if (z7_settings_view == 6) {
         if (row < AB_ROWS) z7_ab_menu_next(row);
+#ifdef Z7_WIDE_AREA
+        else if (row == 5) z7_wa_menu_next();
+#endif
         else if (row == 6) z7_settings_view = 5;
         ++z7_settings_actions;
         sm_render(object);
@@ -444,7 +453,11 @@ static uint32_t sm_render(uint32_t object)
 #ifdef Z7_PIXEL_MENU
 #if defined(Z7_ABOUT) && defined(Z7_AF_BUTTONS_MENU)
     static const char *const sound_rows[7] = {"Shutter volume", "Shutter sound", "Pixel shift", "JPEG pre-capture", "Version", "AF-area buttons", "Back"};
+#ifdef Z7_WIDE_AREA
+    static const char *const af_rows[7] = {"Fn1 button", "Fn2 button", "AF-ON button", "Sub-selector center", "Movie-record button", "Wide-L size", "Back"};
+#else
     static const char *const af_rows[7] = {"Fn1 button", "Fn2 button", "AF-ON button", "Sub-selector center", "Movie-record button", "", "Back"};
+#endif
     if (z7_settings_view == 6) { names = af_rows; title = "AF-area buttons"; }
 #elif defined(Z7_ABOUT)
     static const char *const sound_rows[7] = {"Shutter volume", "Shutter sound", "Pixel shift", "JPEG pre-capture", "Version", "", "Back"};
@@ -533,6 +546,9 @@ static uint32_t sm_render(uint32_t object)
 #ifdef Z7_AF_BUTTONS_MENU
         if (z7_settings_view==6) {
             sm_text_put(231+physical_row,names[row]);
+#ifdef Z7_WIDE_AREA
+            if (row==5u) { sm_text_put(238+physical_row,z7_wa_value_text()); continue; }
+#endif
             sm_text_put(238+physical_row,row<AB_ROWS ? z7_ab_value_text(row) : "");
             continue;
         }

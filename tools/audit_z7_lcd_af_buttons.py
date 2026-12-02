@@ -51,7 +51,7 @@ class AfAware(SoundAware):
     refuse_large=False
     large_refused=0
     ARENA,ARENA_BYTES=0x58000000,0x400000
-    PIXEL_PAGES=(0xa2380000,0xa2340000,)
+    PIXEL_PAGES=(0xa2380000,0xa2340000,0xa2360000)
     def hook(self,u,address,size,context):
         # Pre-capture builds: the module's ~1 MB of tables outgrows the shared
         # fixture's 1 MB heap, so allocations come from a 4 MB side arena; the
@@ -91,10 +91,12 @@ def main():
     precap=bool(m['configuration'].get('precap'))
     AfAware.refuse_large=precap
     if precap:   # pixel-shift/pre-capture settings and logs: served like the sound files
-        AfAware.extra_prefixes=('A:'+chr(92)+'Z7P',)
+        AfAware.extra_prefixes=('A:'+chr(92)+'Z7P','A:'+chr(92)+'Z7WAF.DAT')
     EXTRAS=(['Shutter volume','Shutter sound','Pixel shift','JPEG pre-capture','Version','AF-area buttons','Back'] if precap
             else ['Shutter volume','Shutter sound','AF-area buttons','Back'])
     AF_ROW=EXTRAS.index('AF-area buttons')
+    AF_PAGE=['Fn1 button','Fn2 button','AF-ON button','Sub-selector center','Movie-record button']+\
+        (['Wide-L size'] if m['configuration'].get('wide_area') else [])+['Back']
     symbols=m['symbols'];checks=[]
     def check(name,ok):
         assert ok,name
@@ -143,7 +145,7 @@ def main():
     press(f,0);check('extras-volume-still-steps',word(f,'z7_sl_level')==6)
     press(f,AF_ROW);lab=labels(f)
     check('af-page',word(f,'z7_settings_view')==6 and lab.get(230)=='AF-area buttons' and
-          [lab.get(231+i) for i in range(6)]==['Fn1 button','Fn2 button','AF-ON button','Sub-selector center','Movie-record button','Back'] and
+          [lab.get(231+i) for i in range(len(AF_PAGE))]==AF_PAGE and
           all(lab.get(238+i)=='OFF' for i in range(5)))
     for i in range(1,7):
         press(f,0);check(f'fn1-steps-to-{TEXT[i]}',labels(f).get(238)==TEXT[i] and word(f,'z7_ab_state')==i)
@@ -153,7 +155,7 @@ def main():
     press(f,2)                                          # AF-ON -> Pinpoint
     st=5|(1<<6)|(4<<12)
     check('state-packs-three-bits-per-button',word(f,'z7_ab_state')==st)
-    press(f,5);check('back-row-returns-extras',word(f,'z7_settings_view')==5)
+    press(f,AF_PAGE.index('Back'));check('back-row-returns-extras',word(f,'z7_settings_view')==5)
     press(f,AF_ROW);back(f);check('back-key-returns-extras',word(f,'z7_settings_view')==5)
     back(f);check('back-from-extras-to-root',word(f,'z7_settings_view')==0)
     check('nothing-saved-yet',AFB not in f.sound_files)

@@ -30,7 +30,7 @@ HOST = '.private/builds/20261124-host-display-current-01'
 CLIP = '.private/builds/20261125-shutter-click-02/SHUTTER1.WAV'
 NEFS = ['.private/photos/20261128-uncompressed-run/DSC_%d.NEF' % n for n in range(8678, 8682)]
 MERGE = '.private/research/20261128-align2/aligned-a'
-SOURCES = {'precap': 'lcd_precap_checkpoint.c', 'precap-af': 'lcd_precap_af_checkpoint.c', 'precap-copy': 'lcd_precap_copy_checkpoint.c',
+SOURCES = {'precap': 'lcd_precap_checkpoint.c', 'precap-af': 'lcd_precap_af_checkpoint.c', 'precap-af-wide': 'lcd_precap_af_wide_checkpoint.c', 'precap-copy': 'lcd_precap_copy_checkpoint.c',
            'precap-log': 'lcd_precap_log_checkpoint.c', 'pixel-nikon-menu': 'lcd_pixel_nikon_checkpoint.c',
            'color-log': 'lcd_color_log_checkpoint.c', 'color-tint': 'lcd_color_tint_checkpoint.c',
            'color-style': 'lcd_color_style_checkpoint.c', 'color-probe': 'lcd_color_probe_checkpoint.c'}

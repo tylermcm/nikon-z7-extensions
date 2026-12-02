@@ -1,0 +1,92 @@
+# Wide-L size: camera test
+
+Status: **prepared, not staged, not run on the camera.** This is the
+pre-capture + AF-area buttons module
+([LCD_PRECAP_AF_BUTTONS_TEST.md](LCD_PRECAP_AF_BUTTONS_TEST.md), `7fe303d3`)
+plus **Wide-L size**. It resizes Nikon's Wide-area AF (L) box from five
+presets. Research: [WIDE_AREA_AF_RESEARCH.md](WIDE_AREA_AF_RESEARCH.md).
+
+| | |
+| --- | --- |
+| Module | `Z7APP.BIN`, 68,436 bytes, SHA-256 `6bcac49e149bedb14a2a8b20040f4c2878a0b24357a7bcbc71883c188e0b02f0` |
+| Source | `z7-native-modules/plugins/lcd_precap_af_wide_checkpoint.c` |
+| Build | `tools/build_z7_lcd_volatile.py --precap-af-wide --output .private/builds/NEW` |
+| Host | Installed host, MAIN SHA-256 `24b20745…a7ce`; no host change |
+| Card files | `Z7APP.BIN`; `Z7WAF.DAT` (16 bytes) is created when the size is first changed |
+
+## What it does
+
+- **Where:** Extras > AF-area buttons gains a row, **Wide-L size**, above Back.
+  OK steps through **Nikon**, **Small** (67 %), **Large** (150 %), **Wide**
+  (150 % wide, 50 % high) and **Tall** (50 % wide, 150 % high).
+- **What changes:** only Nikon's Wide-area AF (L) box, for every image area
+  (FX, DX, 16:9, 1:1 and so on). The other AF-area modes are untouched.
+- **Movement:** the box still moves across the same part of the frame, with
+  Nikon's spacing scaled to the new size. Large in DX and 1:1 fills the
+  range, so it stays in the centre.
+- **Back to Nikon:** choosing Nikon writes Nikon's own values back. Turning
+  the camera off and on also reloads Nikon's table, and the module re-applies
+  your choice once it has loaded.
+- **Firmware check:** if anything in the firmware doesn't match, the row shows
+  "--" and nothing is changed.
+
+## Steps (about 10 minutes)
+
+1. Photo mode, AF-S, AF-area **Wide-area (L)**. Note the box on the screen.
+2. Extras > AF-area buttons > **Wide-L size**: set **Large**. Back out to the
+   shooting screen. Does the box get bigger? If not, half-press once and
+   check again.
+3. Try **Wide** and **Tall**, then move the box with the sub-selector to all
+   four edges. It should reach the same edges as Nikon's box.
+4. Focus test: with **Small**, put the box over a close subject and the
+   background outside it, and half-press. Then **Large** over the same scene.
+   Does focus pick from the area you see? This is the question the emulator
+   can't answer (see below).
+5. Switch to DX image area, then back to FX: the size should follow.
+6. Power off and on: the row still shows your choice and the box is resized.
+7. Set **Nikon**: the box is Nikon's again.
+
+Tell me whether the box redraws at once or only after a half-press, and
+whether focus follows the drawn box. If the box changes but focus does not,
+the AF engine keeps a table of its own, and the next step is finding it.
+
+## Verified before the camera
+
+Cloud session, December 2, 2026, stock C 3.80, installed host rebuilt byte
+for byte:
+
+- `tools/audit_z7_lcd_wide_area.py`: **43 checks**. Bank A and the live block
+  are filled the way Nikon's loader and live copy fill them, from the host's
+  own ROM. Then, through the real menu handlers and worker:
+  - for each preset, the nine Wide-L rows equal the Python model
+    (`tools/z7_af_geometry.py`) byte for byte and follow Nikon's row rule
+    exactly, and every other byte of bank A, the live block and bank B is
+    unchanged;
+  - Nikon writes the ROM bytes back;
+  - nothing is written before Nikon has loaded bank A;
+  - the live block is left alone while it holds movie bank B;
+  - a row with unknown values is never overwritten;
+  - a Nikon re-copy carries the chosen size;
+  - the file is saved only after a change, then restored and re-applied at
+    power-on;
+  - a corrupt file means Nikon;
+  - a code-literal or ROM-row mismatch turns the feature off.
+- `tools/audit_z7_lcd_af_buttons.py` on this build: 48 checks (AF page now
+  ends with Wide-L size, Back).
+- `tests/test_z7_af_geometry.py`: 8 model tests on synthetic rows.
+- QEMU, settings walk (`probe_z7_display_module.py --view settings-root`):
+  63 checks pass. The module boots, the pixel-shift menus walk as before, and
+  the AF-area buttons page opens.
+- QEMU, shooting screen (`probe_z7_menu_walk.py --profile shooting
+  --module-write z7_wa_preset=2`): the firmware check passes on the real host
+  (`z7_wa_ready` 1). Nikon's own loader fills bank A at boot. After Large is
+  chosen, the module writes the 8 non-empty Wide-L rows (`z7_wa_writes` 8,
+  `z7_wa_foreign` 0), the FX row reads `1339 890 6919 4616 3366 2254 … 1107
+  736 3 0 3 0`, exactly the model's row, and the camera keeps running. The
+  live block is never filled in the emulator, because live view and AF are
+  not emulated.
+- `7fe303d3`, `c24db7d1`, `e33474d1` and the four frozen builds rebuild byte
+  for byte.
+
+Not run: the owner-PC pixel-line gates (`run_z7_scoped_gates.py --flag
+precap-af-wide`).

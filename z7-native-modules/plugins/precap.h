@@ -92,6 +92,11 @@ struct pcp_file {
     struct pcp_gen g[PCP_GENS];
     struct pcp_frame f[PCP_FRAMES];
     uint32_t probe[PCP_SIZES][2],too_big,reserved;
+#ifdef Z7_PCP_POOL
+    /* Version 4: free 16 MB blocks in pool 0x10 before leasing, whether
+     * Nikon's 87 MB block was free before and after, the pool base. */
+    uint32_t pool_free16,pool_big_before,pool_big_after,pool_base;
+#endif
 };
 static _Alignas(64) struct pcp_file z7_pcp_log;
 static uint8_t *z7_pcp_buf[PCP_SLOTS];
@@ -104,6 +109,41 @@ volatile uint32_t z7_pcp_window_index,z7_pcp_state,z7_pcp_slots,z7_pcp_error,z7_
 static uint32_t sm_menu_visible(void);
 static struct pcp_gen *z7_pcp_cur(void) { return &z7_pcp_log.g[z7_pcp_gen%PCP_GENS]; }
 static uint32_t pcp_ram(uint32_t p,uint32_t n) { return p>=0xa0000000u && p<0xb0000000u && n<=0xb0000000u-p; }
+#ifdef Z7_PCP_POOL
+/* Ring memory from Nikon's image pool 0x10 instead of the native heap, which
+ * has only 12-16 MB free (camera run Dec 1, c24db7d1: 16 MB x0, 12 MB x1,
+ * 8 MB x1, 6 MB x2, 4 MB x3). Pool 0x10 is the Z7 II's pool 0xF (the Z7
+ * numbers pools one higher from 7 up; Nikon's callers ask both for the same
+ * 62/60/4 MB blocks). Z7 twins of upstream's lease 0x10298BEB, free
+ * 0x10298C61 and count 0x10298CBD: 0x100D85A9 (owner, pool, bytes) ->
+ * record {owner, node}, node {address, capacity}; 0x100D85F3 (record, pool);
+ * 0x100D8655 (pool, bytes) -> free blocks of that size (Nikon calls it
+ * without a lock). Each is called only if its first two code words are the
+ * stock ones. The table 0xA1F1D98C (0x68 per pool) gives the pool's address
+ * range (+4 base, +8 size; emulator: 0xB5F00000, 0x1CDD6000, 28 free 16 MB
+ * blocks after boot). The ring leaves at least three blocks of its slot size
+ * free, and never takes the last 87 MB block Nikon checks for (0x10125A12). */
+#define PCP_POOL 0x10u
+#define PCP_POOL_TABLE 0xa1f1d98cu
+#define PCP_POOL_BIG 0x56ac000u
+enum { PCP_POOL_KEEP=3u };
+static uint32_t z7_pcp_pool_base,z7_pcp_pool_end;
+static uint32_t pcp_pool_stock(void)
+{
+    return VM_W(0x100d85a8u)==0x41f0e92du && VM_W(0x100d85acu)==0x4680460eu &&
+        VM_W(0x100d85f2u)==0x41f0e92du && VM_W(0x100d85f6u)==0x68404606u &&
+        VM_W(0x100d8654u)==0x460bb570u && VM_W(0x100d8658u)==0xf7ff4604u;
+}
+static uint32_t pcp_pool_mem(uint32_t p,uint32_t n)
+{
+    return z7_pcp_pool_end && p>=z7_pcp_pool_base && p<z7_pcp_pool_end && n<=z7_pcp_pool_end-p;
+}
+static uint32_t pcp_pool_count(uint32_t bytes) { return VM_F(0x100d8655u,uint32_t,uint32_t,uint32_t)(PCP_POOL,bytes); }
+static void pcp_pool_free(uint32_t lease) { VM_F(0x100d85f3u,uint32_t,uint32_t,uint32_t)(lease,PCP_POOL); }
+#define PCP_SRC_OK(p,n) (pcp_ram(p,n) || pcp_pool_mem(p,n))
+#else
+#define PCP_SRC_OK(p,n) pcp_ram(p,n)
+#endif
 static uint32_t z7_pcp_window_ms(void) { return z7_pcp_windows[z7_pcp_window_index<5u ? z7_pcp_window_index : 0u]; }
 static uint32_t z7_pcp_holding(void)
 {
@@ -142,7 +182,7 @@ __attribute__((noinline)) static uint32_t z7_pcp_copy(uint32_t record,uint32_t k
         if (r==1u) continue;
         if (r || part[1]<part[2]) return 6;
         uint32_t n=part[1]-part[2];
-        if (!pcp_ram(part[0],n) || n>total-sum || part[2]>total-sum-n || part[2]>512u) return 7;
+        if (!PCP_SRC_OK(part[0],n) || n>total-sum || part[2]>total-sum-n || part[2]>512u) return 7;
         VM_F(0x101e9f39u,void,const void *,uint32_t)((const void *)(uintptr_t)part[0],n);
         z7_pcp_move(dst+sum,(const uint8_t *)(uintptr_t)part[0],n);
         for (uint32_t k=0;k<part[2];++k) dst[sum+n+k]=0;
@@ -246,7 +286,11 @@ static uint32_t z7_pcp_callback(uint32_t event,const uint32_t *arg,uint32_t c,ui
 static void z7_pcp_free(void)
 {
     for (uint32_t i=0;i<PCP_SLOTS;++i) {
+#ifdef Z7_PCP_POOL
+        if (z7_pcp_raw[i]) pcp_pool_free((uint32_t)(uintptr_t)z7_pcp_raw[i]);
+#else
         if (z7_pcp_raw[i]) VM_F(0x1016fe4bu,void,void *)(z7_pcp_raw[i]);
+#endif
         z7_pcp_raw[i]=0;z7_pcp_buf[i]=0;z7_pcp_slot_frame[i]=0;
     }
     z7_pcp_slots=0;
@@ -255,6 +299,28 @@ static void z7_pcp_free(void)
  * three, always keeping one more block of that size free for Nikon. Camera
  * run Nov 30 (ae4a681f): 16 MB gave fewer than three. Every size tried is
  * logged with the number of blocks the heap gave. */
+#ifdef Z7_PCP_POOL
+/* Lease up to eight blocks while more than three of this size stay free and
+ * Nikon's 87 MB block (if it was free) stays free. Any lease whose record or
+ * node does not look as expected is given straight back. */
+static uint32_t z7_pcp_alloc_size(uint32_t bytes,uint32_t *raw_blocks)
+{
+    uint32_t n=0,big=z7_pcp_log.pool_big_before;
+    while (n<PCP_SLOTS && pcp_pool_count(bytes)>PCP_POOL_KEEP) {
+        uint32_t lease=VM_F(0x100d85a9u,uint32_t,uint32_t,uint32_t,uint32_t)((uint32_t)(uintptr_t)&z7_pcp_log,PCP_POOL,bytes);
+        if (!lease) break;
+        uint32_t node=pcp_ram(lease,8u) && VM_W(lease)==(uint32_t)(uintptr_t)&z7_pcp_log ? VM_W(lease+4u) : 0u;
+        uint32_t address=pcp_ram(node,8u) ? VM_W(node) : 0u,capacity=node ? VM_W(node+4u) : 0u;
+        if (!address || capacity<bytes || !pcp_pool_mem(address,bytes) || (big && !pcp_pool_count(PCP_POOL_BIG))) {
+            pcp_pool_free(lease);break;
+        }
+        z7_pcp_raw[n]=(void *)(uintptr_t)lease;z7_pcp_buf[n]=(uint8_t *)(uintptr_t)address;++n;
+    }
+    *raw_blocks=n;z7_pcp_slots=n;
+    if (n<PCP_MIN_SLOTS) { z7_pcp_free();return 0; }
+    return 1;
+}
+#else
 static uint32_t z7_pcp_alloc_size(uint32_t bytes,uint32_t *raw_blocks)
 {
     uint32_t n=0;
@@ -272,9 +338,30 @@ static uint32_t z7_pcp_alloc_size(uint32_t bytes,uint32_t *raw_blocks)
     if (n<PCP_MIN_SLOTS) { z7_pcp_free();return 0; }
     return 1;
 }
+#endif
 static uint32_t z7_pcp_alloc(void)
 {
     ++z7_pcp_log.alloc_tries;
+#ifdef Z7_PCP_POOL
+    {
+        uint32_t entry=PCP_POOL_TABLE+PCP_POOL*0x68u,base=VM_W(entry+4u),size=VM_W(entry+8u);
+        z7_pcp_pool_base=base;z7_pcp_pool_end=0;
+        if (!pcp_pool_stock() || !base || !size || size>0xffffffffu-base) return 0;
+        z7_pcp_pool_end=base+size;z7_pcp_log.pool_base=base;
+        z7_pcp_log.pool_free16=pcp_pool_count(16u<<20);
+        z7_pcp_log.pool_big_before=pcp_pool_count(PCP_POOL_BIG);
+    }
+    uint32_t ok=0;
+    for (uint32_t i=0;i<PCP_SIZES && !ok;++i) {
+        uint32_t bytes=(uint32_t)z7_pcp_sizes_mb[i]<<20,got=0;
+        ok=z7_pcp_alloc_size(bytes,&got);
+        z7_pcp_log.probe[i][0]=z7_pcp_sizes_mb[i];z7_pcp_log.probe[i][1]=got;
+        if (ok) { z7_pcp_slot_bytes=bytes;z7_pcp_next_slot=0; }
+    }
+    z7_pcp_log.pool_big_after=pcp_pool_count(PCP_POOL_BIG);
+    if (!ok) z7_pcp_slot_bytes=0;
+    return ok;
+#endif
     for (uint32_t i=0;i<PCP_SIZES;++i) {
         uint32_t bytes=(uint32_t)z7_pcp_sizes_mb[i]<<20,got=0,ok=z7_pcp_alloc_size(bytes,&got);
         z7_pcp_log.probe[i][0]=z7_pcp_sizes_mb[i];z7_pcp_log.probe[i][1]=got;
@@ -397,7 +484,12 @@ static void z7_pcp_drop_all(void)
 static void z7_pcp_save_log(void)
 {
     struct pcp_file *l=&z7_pcp_log;
-    l->magic=0x5043375au;l->version=3;l->frame_bytes=sizeof(struct pcp_frame);l->gen_bytes=sizeof(struct pcp_gen);
+#ifdef Z7_PCP_POOL
+    l->magic=0x5043375au;l->version=4;
+#else
+    l->magic=0x5043375au;l->version=3;
+#endif
+    l->frame_bytes=sizeof(struct pcp_frame);l->gen_bytes=sizeof(struct pcp_gen);
     l->slots=z7_pcp_slots;l->slot_bytes=z7_pcp_slot_bytes;l->generations=z7_pcp_gen;
     l->held=z7_pcp_held;l->passed=z7_pcp_passed;l->events=z7_pcp_events;l->last_event=z7_pcp_last_event;l->errors=z7_pcp_error;
     if (z7_pcp_write("A:\\Z7PCAP.DAT",(const uint8_t *)l,sizeof(*l))) ++z7_pcp_log_errors;
@@ -492,6 +584,9 @@ static void z7_pcp_menu_next(void)
     uint32_t s=z7_pcp_state;
     if (s!=PCP_OFF && s!=PCP_IDLE) return;
     z7_pcp_window_index=(z7_pcp_window_index+1u)%5u;
+#ifdef Z7_PCP_POOL
+    if (s==PCP_OFF && z7_pcp_error==PCP_E_MEMORY) z7_pcp_error=0;   /* each new value tries again */
+#endif
 }
 static const char *z7_pcp_value_text(void)
 {

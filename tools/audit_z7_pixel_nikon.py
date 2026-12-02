@@ -144,6 +144,25 @@ class NikonUnit(MenuUnit):
                 u.mem_write(self.base+self.symbols['z7_pmg_plans']+20*k,struct.pack('<4iI',*plans[k]))
             self.measure_calls=getattr(self,'measure_calls',0)+1
             self.ret(error);return
+        if getattr(self,'pool',None) is not None and address in (0x100d85a8,0x100d85f2,0x100d8654):
+            # Image pool 0x10: contiguous bump model. count = free // size (the 87 MB
+            # block count can be pinned with pool['big']); lease returns a record
+            # {owner, node} with node {address, capacity}; free gives it back.
+            P=self.pool;r0,r1,r2=(u.reg_read(x) for x in (UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2))
+            P['calls'].append((address,r0,r1,r2))
+            if address==0x100d8654:
+                if r0!=0x10 or not r1:self.ret(0);return
+                if r1==PCP_POOL_BIG and P.get('big') is not None:self.ret(P['big']);return
+                self.ret(P['free']//r1);return
+            if address==0x100d85a8:
+                if r1!=0x10 or not r2 or r2>P['free']:self.ret(0);return
+                a=P['next'];P['next']+=r2;P['free']-=r2
+                rec=P['rec'];P['rec']+=16
+                u.mem_write(rec,struct.pack('<4I',r0,rec+8,a,r2));P['live'][rec]=(a,r2);self.ret(rec);return
+            if r1==0x10 and r0 in P['live']:
+                P['free']+=P['live'].pop(r0)[1]
+                if not P['live']:P['next']=P['base'];P['free']=P['total']
+            self.ret(1);return
         if address==0x1016fe38:      # native heap: simple bump allocator, 64-aligned
             n=(u.reg_read(UC_ARM_REG_R0)+63)&~63
             if self.heap_next+n>getattr(self,'heap_end',HEAP+HEAP_SIZE):self.ret(0);return
@@ -696,12 +715,15 @@ PCP_STUBS={0x101c345c:'enter',0x101c344c:'leave',0x10170be8:'event',0x100aafe0:'
 PCP_GEN,PCP_FRAME=16*4,8*4
 PCP_HEAD=15*4
 PCP_SIZE=PCP_HEAD+16*16*4+64*8*4+48
+PCP_POOL_SIZE=PCP_SIZE+16          # version 4 (image pool build): pool record appended
+PCP_POOL_BIG=0x56ac000
+PCP_POOL_BASE,PCP_POOL_RECORDS=0xc8000000,0xa3f00000
 
 
 def pcp_id(n,kind=0):return (((114<<14)|n)<<5)|kind
 
 
-def pcp_setup(f,heap_mb=160,silent=1):
+def pcp_setup(f,heap_mb=160,silent=1,pool_mb=300,big87=None):
     """Pre-capture fixture: writer slots stock (hooks install), a card request whose
     owner/context/lease chain resolves, two JPEG parts in RAM and a big native heap."""
     req_file,req_card,arg,words,expect=pre_fixture(f)
@@ -719,6 +741,12 @@ def pcp_setup(f,heap_mb=160,silent=1):
     try:f.u.mem_read(src,4)
     except Exception:f.u.mem_map(src,0x80000)
     f.silent=silent
+    for page,size in ((PCP_POOL_BASE,0x14000000),(PCP_POOL_RECORDS,0x10000),(0xa1f10000,0x10000)):
+        try:f.u.mem_read(page,4)
+        except Exception:f.u.mem_map(page,size)
+    total=pool_mb*0x100000
+    f.u.mem_write(0xa1f1d98c+0x10*0x68,struct.pack('<4I',0x20000000,PCP_POOL_BASE,total,0x34c800))
+    f.pool=dict(base=PCP_POOL_BASE,next=PCP_POOL_BASE,total=total,free=total,rec=PCP_POOL_RECORDS,live={},calls=[],big=big87)
     f.pcp=dict(calls=[],release_code=0,objects={},paths={},kind={})
     owner=struct.unpack('<I',bytes(f.u.mem_read(req_card+0xc,4)))[0]
     context=struct.unpack('<I',bytes(f.u.mem_read(owner+0x3a4,4)))[0]
@@ -759,13 +787,16 @@ def precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put):
     def enable(f,index=1):
         put(f,'z7_settings_view',5)
         for _ in range(index):press(f,3)
-    def run(f,heap_mb=160,silent=1,index=1):
-        f=restore();pcp_setup(f,heap_mb,silent);tick(f);enable(f,index);tick(f);return f
+    POOL='z7_pcp_pool_base' in symbols   # ring memory from Nikon's image pool 0x10
+    def run(f,heap_mb=160,silent=1,index=1,pool_mb=300,big=None):
+        f=restore();pcp_setup(f,heap_mb,silent,pool_mb,big);tick(f);enable(f,index);tick(f);return f
+    def ring(f):return f.pool['live'] if POOL else f.heap_live
+    LOG_SIZE=PCP_POOL_SIZE if POOL else PCP_SIZE
     def half(f,on=True):f.u.mem_write(SW0,struct.pack('<I',0x80000000 if on else 0))
     def card(f):f.pcp['calls']=[];f.pre_native=[];f.call(hooks[1],1,0,0,0)
 
     f=restore();pcp_setup(f);tick(f,2)
-    check('precap-off-by-default-no-memory-and-card-jobs-go-to-Nikon',word(f,'z7_pcp_window_index')==0 and not f.heap_live and
+    check('precap-off-by-default-no-memory-and-card-jobs-go-to-Nikon',word(f,'z7_pcp_window_index')==0 and not ring(f) and
           word(f,'z7_pcp_state')==0 and [f.read(s) for s in PRE_SLOTS]==hooks)
     jpeg=pcp_job(f,101);card(f)
     check('precap-off-card-hook-calls-the-stock-dispatcher-unchanged',f.pre_native==[(0x100ab0aa,1,0,0,0)] and not f.pcp['calls'] and word(f,'z7_pcp_held')==0)
@@ -784,20 +815,50 @@ def precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put):
     put(f,'z7_pcp_error',0);put(f,'z7_pcp_window_index',0)
     check('every-value-the-row-can-show-is-one-of-the-measured-values-that-fit',shown=={'Off','0.3','0.5','0.7','1.0','Mem!','JPG!'} and all(len(x)<=4 for x in shown))
 
-    f=run(f)
-    check('enabling-allocates-eight-16MB-slots-and-keeps-headroom',word(f,'z7_pcp_slots')==8 and len(f.heap_live)==8 and
-          all(v>=16<<20 for v in f.heap_live.values()) and word(f,'z7_pcp_state')==1)
-    f=run(f,heap_mb=100)
-    check('smaller-heap-takes-fewer-slots-and-leaves-one-free',word(f,'z7_pcp_slots')==5 and len(f.heap_live)==5)
-    f=run(f,heap_mb=40)
-    check('a-heap-too-small-for-16MB-slots-falls-back-to-three-8MB-slots',word(f,'z7_pcp_slots')==3 and len(f.heap_live)==3 and
-          word(f,'z7_pcp_slot_bytes')==8<<20 and all(v<(9<<20) for v in f.heap_live.values()) and word(f,'z7_pcp_state')==1)
-    f=run(f,heap_mb=14)
-    data=f.sound_files.get(PCP_LOG,b'')
-    probe=list(struct.unpack_from('<10I',data,PCP_HEAD+16*PCP_GEN+64*PCP_FRAME)) if len(data)==PCP_SIZE else []
-    check('too-little-heap-shows-Mem!-frees-everything-and-logs-the-heap-probe',word(f,'z7_pcp_slots')==0 and not f.heap_live and
-          word(f,'z7_pcp_error')==1 and (put(f,'z7_settings_view',5) or labels(f).get(241)=='Mem!') and
-          probe==[16,0,12,1,8,1,6,2,4,3])
+    if POOL:
+        f=run(f)
+        leases=[c for c in f.pool['calls'] if c[0]==0x100d85a8]
+        check('enabling-leases-eight-16MB-blocks-from-image-pool-0x10',word(f,'z7_pcp_slots')==8 and len(f.pool['live'])==8 and
+              all(n==16<<20 for a,n in f.pool['live'].values()) and word(f,'z7_pcp_state')==1 and
+              all(c[2]==0x10 and c[3]==16<<20 for c in leases) and
+              sorted(struct.unpack('<8I',bytes(f.u.mem_read(f.base+symbols['z7_pcp_buf'],32))))==sorted(a for a,n in f.pool['live'].values()))
+        f=run(f,pool_mb=96,big=0)
+        check('the-ring-leaves-three-blocks-of-its-slot-size-free',word(f,'z7_pcp_slots')==3 and f.pool['free']//(16<<20)==3)
+        f=run(f,pool_mb=200)
+        check('the-ring-never-takes-Nikons-last-free-87MB-block',word(f,'z7_pcp_slots')==7 and f.pool['free']>=PCP_POOL_BIG and len(f.pool['live'])==7)
+        f=run(f,pool_mb=40,big=0)
+        check('a-pool-too-small-for-16MB-slots-falls-back-to-smaller-slots',word(f,'z7_pcp_slots')==3 and word(f,'z7_pcp_slot_bytes')==6<<20 and
+              len(f.pool['live'])==3)
+        f=run(f,pool_mb=20,big=0)
+        data=f.sound_files.get(PCP_LOG,b'')
+        o=PCP_HEAD+16*PCP_GEN+64*PCP_FRAME
+        probe=list(struct.unpack_from('<10I',data,o)) if len(data)==LOG_SIZE else []
+        tail=list(struct.unpack_from('<4I',data,o+48)) if len(data)==LOG_SIZE else []
+        check('too-little-pool-shows-Mem!-returns-everything-and-logs-the-pool-probe',word(f,'z7_pcp_slots')==0 and not f.pool['live'] and
+              word(f,'z7_pcp_error')==1 and (put(f,'z7_settings_view',5) or labels(f).get(241)=='Mem!') and
+              probe==[16,0,12,0,8,0,6,0,4,2] and tail==[1,0,0,PCP_POOL_BASE] and data[4:8]==struct.pack('<I',4))
+        f.pool.update(total=300<<20,free=300<<20,big=None);f.u.mem_write(0xa1f1d98c+0x10*0x68+8,struct.pack('<I',300<<20));press(f,3);tick(f)
+        check('choosing-the-next-value-after-Mem!-tries-again',word(f,'z7_pcp_window_index')==2 and word(f,'z7_pcp_error')==0 and
+              word(f,'z7_pcp_slots')==8 and labels(f).get(241)=='0.5')
+        f=restore();pcp_setup(f);f.u.mem_write(0x100d85a8,b'\0\0\0\0');tick(f);enable(f);tick(f)
+        check('no-lease-unless-Nikons-pool-code-words-match',not [c for c in f.pool['calls'] if c[0]==0x100d85a8] and word(f,'z7_pcp_error')==1)
+        f=restore();pcp_setup(f);f.u.mem_write(0xa1f1d98c+0x10*0x68+8,bytes(4));tick(f);enable(f);tick(f)
+        check('no-lease-without-a-pool-address-range',not f.pool['live'] and word(f,'z7_pcp_error')==1)
+    else:
+        f=run(f)
+        check('enabling-allocates-eight-16MB-slots-and-keeps-headroom',word(f,'z7_pcp_slots')==8 and len(f.heap_live)==8 and
+              all(v>=16<<20 for v in f.heap_live.values()) and word(f,'z7_pcp_state')==1)
+        f=run(f,heap_mb=100)
+        check('smaller-heap-takes-fewer-slots-and-leaves-one-free',word(f,'z7_pcp_slots')==5 and len(f.heap_live)==5)
+        f=run(f,heap_mb=40)
+        check('a-heap-too-small-for-16MB-slots-falls-back-to-three-8MB-slots',word(f,'z7_pcp_slots')==3 and len(f.heap_live)==3 and
+              word(f,'z7_pcp_slot_bytes')==8<<20 and all(v<(9<<20) for v in f.heap_live.values()) and word(f,'z7_pcp_state')==1)
+        f=run(f,heap_mb=14)
+        data=f.sound_files.get(PCP_LOG,b'')
+        probe=list(struct.unpack_from('<10I',data,PCP_HEAD+16*PCP_GEN+64*PCP_FRAME)) if len(data)==PCP_SIZE else []
+        check('too-little-heap-shows-Mem!-frees-everything-and-logs-the-heap-probe',word(f,'z7_pcp_slots')==0 and not f.heap_live and
+              word(f,'z7_pcp_error')==1 and (put(f,'z7_settings_view',5) or labels(f).get(241)=='Mem!') and
+              probe==[16,0,12,1,8,1,6,2,4,3])
 
     f=run(f);tick(f,2)
     check('no-burst-without-a-half-press',not f.fires and word(f,'z7_pcp_state')==1)
@@ -869,11 +930,11 @@ def precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put):
           word(f,'z7_pcp_state')==1)
     f.clock_offset+=2500;tick(f)
     data=f.sound_files.get(PCP_LOG,b'')
-    ok=len(data)==PCP_SIZE
+    ok=len(data)==LOG_SIZE
     if ok:
         h=struct.unpack_from('<15I',data);g1=struct.unpack_from('<16I',data,PCP_HEAD+PCP_GEN*1)
         fr=[struct.unpack_from('<8I',data,PCP_HEAD+16*PCP_GEN+PCP_FRAME*k) for k in range(4)]
-        ok=h[:2]==(0x5043375a,3) and h[4]==8 and h[5]==16<<20 and h[7]==1 and h[8]==4 and g1[0]==1 and g1[6:10]==(4,1,2,0) and g1[14:16]==(2,1) and \
+        ok=h[:2]==(0x5043375a,4 if POOL else 3) and h[4]==8 and h[5]==16<<20 and h[7]==1 and h[8]==4 and g1[0]==1 and g1[6:10]==(4,1,2,0) and g1[14:16]==(2,1) and \
            [x[2] for x in fr]==[pcp_id(n) for n in (201,202,203,204)] and [x[6] for x in fr]==[4,4,2,2] and \
            [x[7] for x in fr]==[0x1000,0x1000,0x101,2]
     check('log-records-the-generation-and-each-frame',ok)
@@ -890,14 +951,14 @@ def precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put):
     check('without-a-full-press-every-held-number-is-rolled-back',
           [(c[0],c[1]) for c in f.pcp['calls'] if c[0]=='rollback']==[('rollback',pcp_id(301)),('rollback',pcp_id(302))])
     put(f,'z7_settings_view',5);press(f,3);press(f,3);press(f,3);press(f,3);tick(f)
-    check('turning-it-Off-returns-all-memory',word(f,'z7_pcp_window_index')==0 and not f.heap_live and word(f,'z7_pcp_state')==0)
+    check('turning-it-Off-returns-all-memory',word(f,'z7_pcp_window_index')==0 and not ring(f) and word(f,'z7_pcp_state')==0)
 
     f=run(f);f.u.mem_write(0x1031dcd4,b'\0\0\0\0');half(f);tick(f);pcp_job(f,501);card(f);half(f,False);tick(f);f.clock_offset+=1000;tick(f)
     check('no-rollback-or-refresh-unless-Nikons-code-words-match',not [c for c in f.pcp['calls'] if c[0] in ('rollback','refresh','invalidate')] and
           word(f,'z7_pcp_state')==1)
 
     # A small ring keeps the newest frames.
-    f=run(f,heap_mb=70);half(f);tick(f)
+    f=run(f,heap_mb=70,pool_mb=96,big=0);half(f);tick(f)
     for n in range(401,406):pcp_job(f,n,seed=n);card(f);f.clock_offset+=50
     f.call(dispatch,2);tick(f);f.call(dispatch,4);half(f,False);tick(f);f.clock_offset+=1000;tick(f)
     files=sorted(k for k in f.sound_files if k.endswith('.JPG'))

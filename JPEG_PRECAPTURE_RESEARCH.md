@@ -322,9 +322,58 @@ taken while it was held, nothing from step 4. If the camera stops responding,
 power-cycle it; the build changes nothing that survives a restart (the menu
 starts at Off).
 
+## Step 4: ring in Nikon's image pool (`ef82b109`, prepared, not camera-tested)
+
+**Camera run of `c24db7d1` (Dec 1):** the Version page read `Module 9A963B09`.
+Choosing 0.3 showed `Mem!`. `Z7PCAP.DAT` recorded the native heap probe
+16 MB x0, 12 MB x1, 8 MB x1, 6 MB x2, 4 MB x3: the heap (`0x1016FE39`) has
+only about 12-16 MB free, so no ring of full-size JPEGs fits there. (0.5,
+0.7 and 1.0 then also read `Mem!` because the error stayed set until Off.)
+
+**Fix:** the ring now leases its slots from Nikon's image pool, as upstream
+does (pool `0xF` on the Z7 II). Z7 twins, matched instruction by instruction:
+
+| Z7 II | Z7 | Role |
+|---|---|---|
+| `0x10298BEB` | `0x100D85A9` | lease (owner, pool, bytes) -> record {owner, node}, node {address, capacity} |
+| `0x10298C61` | `0x100D85F3` | return (record, pool) |
+| `0x10298CBD` | `0x100D8655` | free blocks of a size (pool, bytes); Nikon calls it without a lock |
+
+The Z7 numbers pools one higher from pool 7 up: Z7 II pool `0xF` is Z7 pool
+`0x10` (Nikon's callers ask both for the same 62/60/4 MB blocks). The pool
+table at `0xA1F1D98C` (0x68 bytes per pool) gives pool `0x10` as
+`0xB5F00000`, 0x1CDD6000 bytes (462 MB).
+
+Rules in `precap.h` (`Z7_PCP_POOL`): up to eight slots of the largest size
+(16/12/8/6/4 MB) while more than three blocks of that size stay free; never
+the lease that would take Nikon's last free 87 MB block (Nikon checks for one
+at `0x10125A12`); each function is called only if its first two code words
+are the stock ones; a lease whose record or node does not look as expected
+is returned at once. Choosing another value after `Mem!` tries again. The
+CPU block copy writes into the leased block; the file write cleans the cache
+per 256 KB chunk as before. Log version 4 adds the pool's free 16 MB blocks
+before leasing, free 87 MB blocks before and after, and the pool base.
+
+**Emulator (module worker, not a diagnostic call):** with pre-capture set to
+0.3 the worker leased eight 16 MB slots at `0xCA8E2000`-`0xD1C57800`, the
+block was writable, the pool had 28 free 16 MB blocks and five 87 MB blocks
+before, three after; Off returned every lease. A diagnostic call of the
+lease from a paused, arbitrary task stopped the emulator, as expected for a
+call that takes a lock from a foreign context.
+
+Scoped gates (changed: pre-capture memory, menus from shared source):
+pre-capture audit 53 (8 new pool checks), display suite 277, emulator menus
+59, unit tests 137, frozen builds byte for byte.
+
+**Camera check:** as for step 3 above, plus: Version reads `Module E46A1AA8`;
+choosing 0.3 must show `0.3`, not `Mem!`. Open questions only the camera
+answers: whether the CPU may write into pool memory at full speed, whether
+the burst is slowed by eight leased blocks, and where the JPEG parts live
+(the copy now also accepts sources inside pool `0x10`).
+
 ## Next steps
 
-1. **Camera run of the v1 candidate** (`c24db7d1`), steps above. Check Display settings > Extras > Version first: it should read `Module 9A963B09`. Its logs answer
+1. **Camera run of the pool candidate** (`ef82b109`), steps above. Check Display settings > Extras > Version first: it should read `Module E46A1AA8`. Its logs answer
    what the step-1/2 probes would have: the writer path, whether the JPEG
    parts are in this processor's RAM (held frames count up), copy time per
    frame, and whether Nikon accepts the continuous request and the stop.

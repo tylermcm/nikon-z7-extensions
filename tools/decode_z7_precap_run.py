@@ -5,7 +5,10 @@ Header: magic 'Z7CP' (0x5043375A), version 1, record sizes, ring slots and
 slot size, allocation tries, generations, frames held / passed to Nikon,
 refused bursts, release-callback events and the last event code, error, and
 the number of held frames. Then the last 16 generations and the last 64 held
-frames (ring order by sequence number).
+frames (ring order by sequence number). Version 3 appends the memory probe
+(per slot size, blocks obtained) and JPEGs over the slot size; version 4
+(ring in Nikon's image pool 0x10) also the pool's free 16 MB blocks before
+leasing, its free 87 MB blocks before and after, and the pool base.
 
 usage: decode_z7_precap_run.py Z7PCAP.DAT [--json out.json]
 """
@@ -28,20 +31,23 @@ def dcf(i):
 
 def decode(data):
     h = dict(zip(HEAD, struct.unpack_from('<15I', data)))
-    if h['magic'] != 0x5043375A or h['version'] not in (1, 2, 3):
-        raise ValueError('not a Z7PCAP.DAT v1-v3 file')
+    if h['magic'] != 0x5043375A or h['version'] not in (1, 2, 3, 4):
+        raise ValueError('not a Z7PCAP.DAT v1-v4 file')
     gb, fb = h['gen_bytes'], h['frame_bytes']
     words = 14 if h['version'] == 1 else 16
     if gb != 4 * words or fb != 32:
         raise ValueError('unexpected record sizes')
     base = 60
-    tail = 48 if h['version'] >= 3 else 0
+    tail = {3: 48, 4: 64}.get(h['version'], 0)
     if len(data) != base + GENS * gb + FRAMES * fb + tail:
         raise ValueError('unexpected size %d' % len(data))
     if tail:   # v3: heap probe (slot size MB, blocks the heap gave) and JPEGs over the slot size
         w = struct.unpack_from('<12I', data, base + GENS * gb + FRAMES * fb)
         h['heap_probe'] = [dict(slot_mb=w[2 * i], blocks=w[2 * i + 1]) for i in range(5) if w[2 * i]]
         h['too_big'] = w[10]
+        if h['version'] >= 4:   # v4: ring memory from Nikon's image pool 0x10
+            p = struct.unpack_from('<4I', data, base + GENS * gb + FRAMES * fb + 48)
+            h['pool'] = dict(free_16mb=p[0], free_87mb_before=p[1], free_87mb_after=p[2], base=p[3])
     gens = []
     for k in range(GENS):
         g = dict(zip(GEN, struct.unpack_from('<%dI' % words, data, base + k * gb)))
@@ -76,8 +82,12 @@ def main():
     print('slots %d x %d MB, generations %d, held %d, passed to Nikon %d, refused %d, callback events %d (last %#x), error %s'
           % (h['slots'], h['slot_bytes'] >> 20, h['generations'], h['held'], h['passed'], h['refusals'], h['events'],
              h['last_event'], h['error_text']))
+    if 'pool' in h:
+        p = h['pool']
+        print('image pool 0x10 at %#x: %d free 16 MB blocks before leasing; free 87 MB blocks %d before, %d after'
+              % (p['base'], p['free_16mb'], p['free_87mb_before'], p['free_87mb_after']))
     if 'heap_probe' in h:
-        print('heap probe: %s; JPEGs larger than the slot: %d' % (
+        print('%s probe: %s; JPEGs larger than the slot: %d' % ('pool' if 'pool' in h else 'heap',
             ', '.join('%d MB x %d' % (p['slot_mb'], p['blocks']) for p in h['heap_probe']) or 'none', h['too_big']))
     for g in d['generations']:
         print('gen %d: result %#x held %d passed %d saved %d failed %d refreshed %s rolled back %s window %d ms%s %s'

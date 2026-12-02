@@ -55,6 +55,15 @@ class PrecapRunLog(unittest.TestCase):
         self.assertEqual(d['frames'][2]['metadata'], 'refreshed')
         self.assertEqual(d['frames'][2]['path'], 'Nikon path')
 
+    def test_version_4_pool_record(self):
+        head = struct.pack('<15I', 0x5043375A, 4, 32, 64, 8, 16 << 20, 1, 0, 0, 0, 0, 0, 0, 0, 0)
+        tail = struct.pack('<12I', 16, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) + struct.pack('<4I', 28, 5, 3, 0xB5F00000)
+        d = decode(head + bytes(16 * 64) + bytes(64 * 32) + tail)
+        self.assertEqual(d['header']['pool'], dict(free_16mb=28, free_87mb_before=5, free_87mb_after=3, base=0xB5F00000))
+        self.assertEqual(d['header']['heap_probe'], [dict(slot_mb=16, blocks=8)])
+        with self.assertRaises(ValueError):
+            decode(head + bytes(16 * 64) + bytes(64 * 32) + tail[:48])
+
     def test_rejects_other_files(self):
         with self.assertRaises(ValueError):
             decode(b'\0' * 60)

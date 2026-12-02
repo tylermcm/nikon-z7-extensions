@@ -26,6 +26,11 @@ STATE, STATE_BYTES, MAGIC = 0xa9700000, 256, 0x5a37484d
 CURSOR, HEAP_SITE, AUTOOP_BINDING = 0xa18fd738, 0x101e3da0, 0xa1822db0
 HEAP_EXPECTED = bytes.fromhex('504933480860bde8104005e7')
 ZIG = ROOT / '.private/toolchain/zig-x86_64-windows-0.15.2/zig.exe'
+if os.name != 'nt' and not ZIG.is_file():
+    # Linux/cloud: the same Zig 0.15.2 release, on PATH or in the private toolchain.
+    import shutil
+    _linux = ROOT / '.private/toolchain/zig-x86_64-linux-0.15.2/zig'
+    ZIG = _linux if _linux.is_file() else Path(shutil.which('zig') or _linux)
 PRESET = 'sd-module-host-emulator-only'
 DISPLAY_PRESET = 'sd-display-host-emulator-only'
 

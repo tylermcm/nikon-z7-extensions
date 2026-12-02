@@ -16,6 +16,14 @@
 #ifndef Z7_SOUND_FOLDER
 #error The AF-area buttons page is reached from the sound folder page
 #endif
+#ifdef Z7_PIXEL_MENU
+#ifndef Z7_ABOUT
+#error With pixel shift, AF-area buttons follow the Version row on the Extras page
+#endif
+#define Z7_AB_EXTRAS_ROW 5u   /* Extras: volume, sound, pixel shift, pre-capture, version, AF */
+#else
+#define Z7_AB_EXTRAS_ROW 2    /* Extras: volume, sound, AF */
+#endif
 #include "../plugins/af_buttons_lcd.h"
 #endif
 #ifdef Z7_ABOUT
@@ -191,7 +199,7 @@ static uint32_t sm_back(uint32_t object)
 #endif
 #ifdef Z7_AF_BUTTONS_MENU
     if (old == 6) {
-        z7_settings_view = 5; sm_render(object); sm_focus(object, 2);
+        z7_settings_view = 5; sm_render(object); sm_focus(object, Z7_AB_EXTRAS_ROW);
         sm_redraw_request(); return 0;
     }
 #endif
@@ -279,11 +287,11 @@ static uint32_t sm_action(uint32_t object)
         else if (row == 6) z7_settings_view = 5;
         ++z7_settings_actions;
         sm_render(object);
-        if (z7_settings_view == 5) sm_focus(object, 2);
+        if (z7_settings_view == 5) sm_focus(object, Z7_AB_EXTRAS_ROW);
         sm_redraw_request();
         return 0;
     }
-    if (z7_settings_view == 5 && row == 2) {
+    if (z7_settings_view == 5 && row == Z7_AB_EXTRAS_ROW) {
         z7_settings_view = 6;
         ++z7_settings_actions;
         sm_render(object); sm_focus(object, 0);
@@ -434,7 +442,11 @@ static uint32_t sm_render(uint32_t object)
     const char *title = !z7_settings_view ? "Display settings" : z7_settings_view == 1 ? roots[z7_settings_preset + 1] : "Shooting information";
 #ifdef Z7_SOUND_FOLDER
 #ifdef Z7_PIXEL_MENU
-#if defined(Z7_ABOUT)
+#if defined(Z7_ABOUT) && defined(Z7_AF_BUTTONS_MENU)
+    static const char *const sound_rows[7] = {"Shutter volume", "Shutter sound", "Pixel shift", "JPEG pre-capture", "Version", "AF-area buttons", "Back"};
+    static const char *const af_rows[7] = {"Fn1 button", "Fn2 button", "AF-ON button", "Sub-selector center", "Movie-record button", "", "Back"};
+    if (z7_settings_view == 6) { names = af_rows; title = "AF-area buttons"; }
+#elif defined(Z7_ABOUT)
     static const char *const sound_rows[7] = {"Shutter volume", "Shutter sound", "Pixel shift", "JPEG pre-capture", "Version", "", "Back"};
 #elif defined(Z7_PRECAP)
     static const char *const sound_rows[7] = {"Shutter volume", "Shutter sound", "Pixel shift", "JPEG pre-capture", "", "", "Back"};
@@ -463,6 +475,9 @@ static uint32_t sm_render(uint32_t object)
 #ifdef Z7_PIXEL_NIKON_MENU
 #ifdef Z7_ABOUT
     if (z7_settings_view==Z7_ABOUT_VIEW) title="Firmware version"; else
+#endif
+#ifdef Z7_AF_BUTTONS_MENU
+    if (z7_settings_view==6u) title="AF-area buttons"; else
 #endif
     if (z7_settings_view>=5u) title=z7_settings_view>=7u ? z7_pn_title(z7_settings_view) : "Extras"; else
 #else

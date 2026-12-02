@@ -63,6 +63,7 @@ def main():
     profiles.add_argument('--pixel-menu',action='store_true',help='EXPERIMENTAL: disarmed pixel-shift menu with 4/16/32 frames')
     profiles.add_argument('--pixel-shift2',action='store_true',help='EXPERIMENTAL: pixel-shift series v2 (7 s settle, approach each y target from above)')
     profiles.add_argument('--af-buttons',action='store_true',help='everyday folder+playback LCD build plus AF-area buttons (Extras page)')
+    profiles.add_argument('--precap-af',action='store_true',help='EXPERIMENTAL: JPEG pre-capture v1 build plus AF-area buttons (Extras > AF-area buttons)')
     profiles.add_argument('--sound-lab',action='store_true',help='EXPERIMENTAL: shutter-sound build whose volume row also offers levels 8/9 and driver tone values')
     profiles.add_argument('--movie-orientation',action='store_true',help='Offline cumulative API72 build with guarded movie orientation publication; task quiescence and hardware unverified')
     a=p.parse_args();out=require_private_output(a.output)
@@ -72,6 +73,8 @@ def main():
         a.color_tint=True
     if a.color_tint:
         a.color_log=True
+    if a.precap_af:
+        a.precap=a.af_buttons=True
     if a.precap_copy or a.precap:
         a.precap_log=True
     assert not (a.precap and a.precap_copy)
@@ -105,6 +108,8 @@ def main():
         source=ROOT/'z7-native-modules/plugins/lcd_precap_copy_checkpoint.c'
     if a.precap:
         source=ROOT/'z7-native-modules/plugins/lcd_precap_checkpoint.c'
+    if a.precap_af:
+        source=ROOT/'z7-native-modules/plugins/lcd_precap_af_checkpoint.c'
     if a.color_tint:
         source=ROOT/'z7-native-modules/plugins/lcd_color_tint_checkpoint.c'
     if a.color_style:

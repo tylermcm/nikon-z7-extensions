@@ -17,9 +17,16 @@ audit_z7_af_area_apply.py and the f2 menu walks):
    edge, not hold); not in movie mode, not when Nikon's f2 assignment for that
    button is not None, not for a mode the current focus mode greys out;
  - nothing runs on a getter/setter firmware mismatch.
+On the pre-capture build (--precap-af) the Extras page is Shutter volume,
+Shutter sound, Pixel shift, JPEG pre-capture, Version, AF-area buttons, Back,
+and a press while a pixel-shift series or pre-capture burst is active is
+dropped (not applied later). Those builds allocate from a 4 MB side arena;
+requests over 1 MB get NULL as from a full heap, so pre-capture falls back to
+smaller ring sizes or Off (its capture paths are audited elsewhere).
 No camera, no card.
 """
 import argparse,hashlib,json,struct,sys
+from unicorn.arm_const import UC_ARM_REG_R0
 import audit_z7_lcd_preset_persistence as preset_suite
 from pathlib import Path
 from audit_z7_lcd_shutter_sound import SoundAware,WAV
@@ -41,8 +48,31 @@ def record(state):
 
 
 class AfAware(SoundAware):
+    refuse_large=False
+    large_refused=0
+    ARENA,ARENA_BYTES=0x58000000,0x400000
+    PIXEL_PAGES=(0xa2380000,0xa2340000,)
+    def hook(self,u,address,size,context):
+        # Pre-capture builds: the module's ~1 MB of tables outgrows the shared
+        # fixture's 1 MB heap, so allocations come from a 4 MB side arena; the
+        # 1 MB+ ring-slot requests get NULL, as from a full heap, and
+        # pre-capture backs off to smaller slots or Off.
+        if self.refuse_large and address==0x101F50CC:   # Nikon's ms clock: simulated, +50 ms per read
+            self.clock_ms+=50;u.mem_write(u.reg_read(UC_ARM_REG_R0),struct.pack('<2I',0,self.clock_ms));self.ret(0);return
+        if self.refuse_large and address==0x1016FE38:
+            length=u.reg_read(UC_ARM_REG_R0)
+            if length>0x100000 or self.arena_cursor+length>self.ARENA+self.ARENA_BYTES:
+                AfAware.large_refused+=1;self.ret(0);return
+            result=self.arena_cursor;self.arena_cursor+=(length+63)&~63
+            self.live[result]=length;self.allocations.append(length);self.ret(result);return
+        super().hook(u,address,size,context)
     def __init__(self,*a,**k):
         super().__init__(*a,**k)
+        if self.refuse_large:
+            self.u.mem_map(self.ARENA,self.ARENA_BYTES);self.arena_cursor=self.ARENA;self.clock_ms=0
+            for page in self.PIXEL_PAGES:   # zero: pixel-shift input/VR checks fail closed
+                try:self.u.mem_map(page,0x10000)
+                except Exception:pass
         try:self.u.mem_map(0xa1f90000,0x10000)
         except Exception:pass
         self.properties.update({0x567:1,0x568:1})
@@ -58,17 +88,29 @@ def main():
     m=json.loads((a.module/'module.json').read_text());packet=(a.module/'Z7APP.BIN').read_bytes()
     assert hashlib.sha256(raw).hexdigest()==h['main_payload_sha256'] and hashlib.sha256(packet).hexdigest()==m['module_sha256']
     assert m['configuration'].get('af_buttons')
+    precap=bool(m['configuration'].get('precap'))
+    AfAware.refuse_large=precap
+    if precap:   # pixel-shift/pre-capture settings and logs: served like the sound files
+        AfAware.extra_prefixes=('A:'+chr(92)+'Z7P',)
+    EXTRAS=(['Shutter volume','Shutter sound','Pixel shift','JPEG pre-capture','Version','AF-area buttons','Back'] if precap
+            else ['Shutter volume','Shutter sound','AF-area buttons','Back'])
+    AF_ROW=EXTRAS.index('AF-area buttons')
     symbols=m['symbols'];checks=[]
     def check(name,ok):
         assert ok,name
         checks.append(name)
-    suite_out=out.with_name(out.stem+'-preset-suite.json')
-    preset_suite.PersistenceFixture=AfAware;AfAware.sound_files={}
-    argv=sys.argv;sys.argv=['x','--host',str(a.host),'--module',str(a.module),'--output',str(suite_out)]
-    try:preset_suite.main()
-    finally:sys.argv=argv
-    suite=json.loads(suite_out.read_text())
-    check('display-preset-suite-passes-unchanged',suite['passed'] and suite['checks']>=270)
+    if precap:
+        # This shared display suite does not model the pixel-shift/pre-capture
+        # natives; that line's display gate is a separate (owner-local) runner.
+        suite=dict(passed=None,checks=0,skipped='pre-capture build: run the pixel-line display gate')
+    else:
+        suite_out=out.with_name(out.stem+'-preset-suite.json')
+        preset_suite.PersistenceFixture=AfAware;AfAware.sound_files={}
+        argv=sys.argv;sys.argv=['x','--host',str(a.host),'--module',str(a.module),'--output',str(suite_out)]
+        try:preset_suite.main()
+        finally:sys.argv=argv
+        suite=json.loads(suite_out.read_text())
+        check('display-preset-suite-passes-unchanged',suite['passed'] and suite['checks']>=270)
     journal={NEW[0]:v3record((3,15,1,0,5,0,127,7,0,127,4),0)}
     clip=shutter.wav([((i*37)%20000)-10000 for i in range(480)])
     def load(files=None,patch=None,**kw):
@@ -97,9 +139,9 @@ def main():
     lab=labels(f);check('root-last-row-is-extras',lab.get(237)=='Extras' and lab.get(244)=='')
     press(f,6);lab=labels(f)
     check('extras-page',word(f,'z7_settings_view')==5 and lab.get(230)=='Extras' and
-          [lab.get(231+i) for i in range(4)]==['Shutter volume','Shutter sound','AF-area buttons','Back'] and lab.get(238)=='5')
+          [lab.get(231+i) for i in range(len(EXTRAS))]==EXTRAS and lab.get(238)=='5')
     press(f,0);check('extras-volume-still-steps',word(f,'z7_sl_level')==6)
-    press(f,2);lab=labels(f)
+    press(f,AF_ROW);lab=labels(f)
     check('af-page',word(f,'z7_settings_view')==6 and lab.get(230)=='AF-area buttons' and
           [lab.get(231+i) for i in range(6)]==['Fn1 button','Fn2 button','AF-ON button','Sub-selector center','Movie-record button','Back'] and
           all(lab.get(238+i)=='OFF' for i in range(5)))
@@ -112,7 +154,7 @@ def main():
     st=5|(1<<6)|(4<<12)
     check('state-packs-three-bits-per-button',word(f,'z7_ab_state')==st)
     press(f,5);check('back-row-returns-extras',word(f,'z7_settings_view')==5)
-    press(f,2);back(f);check('back-key-returns-extras',word(f,'z7_settings_view')==5)
+    press(f,AF_ROW);back(f);check('back-key-returns-extras',word(f,'z7_settings_view')==5)
     back(f);check('back-from-extras-to-root',word(f,'z7_settings_view')==0)
     check('nothing-saved-yet',AFB not in f.sound_files)
     ticks(f,5);check('saved-after-change',f.sound_files.get(AFB)==record(st))
@@ -139,10 +181,19 @@ def main():
     f.u.mem_write(0xa201d4d0+0x40,bytes([0]));f.u.mem_write(0xa18237c6,bytes([1]));tap(f,0)
     check('menu-or-playback-does-nothing',len(f.sets)==k)
     f.u.mem_write(0xa18237c6,bytes([0]));tap(f,0);check('photo-again-acts',area(f)==4)
+    if precap:
+        # Exclusive with pixel shift and pre-capture: dropped, never deferred.
+        for name,value in (('z7_pm_running',1),('z7_pn_job_active',1),('z7_pcp_state',2),('z7_pcp_state',4)):
+            f.properties[0x568]=1;k=len(f.sets);before=word(f,name)
+            f.write(f.base+symbols[name],value);tap(f,0)
+            check(f'busy-{name}-{value}-drops-press',len(f.sets)==k and area(f)==1)
+            f.write(f.base+symbols[name],before);update(f);update(f)
+            check(f'busy-{name}-{value}-not-deferred',len(f.sets)==k and area(f)==1)
+        tap(f,0);check('idle-again-acts',area(f)==4)
     # Reload.
     g=load({AFB:record(st)})
     check('reload-restores',word(g,'z7_ab_state')==st and word(g,'z7_ab_loaded')==1)
-    press(g,6);press(g,2);lab=labels(g)
+    press(g,6);press(g,AF_ROW);lab=labels(g)
     check('reload-shows-choices',lab.get(238)=='Wide-L' and lab.get(240)=='Pinpt' and lab.get(242)=='Wide-S')
     tap(g,0);check('reload-acts',area(g)==4)
     bad=bytearray(record(st));bad[12]^=1
@@ -151,7 +202,7 @@ def main():
     # Firmware mismatch: feature off, menu says so.
     g=load({AFB:record(st)},patch=0x104065a4)
     check('mismatch-feature-off',word(g,'z7_ab_ready')==0)
-    press(g,6);press(g,2);check('mismatch-shows-dashes',labels(g).get(238)=='--')
+    press(g,6);press(g,AF_ROW);check('mismatch-shows-dashes',labels(g).get(238)=='--')
     tap(g,0);check('mismatch-no-write',not g.sets)
     report=dict(passed=True,count=len(checks),checks=checks,display_suite_checks=suite['checks'],module_sha256=m['module_sha256'],host_main_sha256=h['main_payload_sha256'],
                 camera_access=False,scope=__doc__)

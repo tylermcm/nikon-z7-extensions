@@ -36,6 +36,11 @@ static inline uint32_t z7_lcd_release_rows(uint32_t view)
     if (view==9u) return 5;
     if (view==12u || view==13u || view==14u) return 3;
 #endif
+#ifdef Z7_AF_BUTTONS_MENU
+    /* Extras: ... Version, AF-area buttons (row 5), Back; view 6 is the AF page. */
+    if (view==5) return 7;
+    if (view==6) return 6;
+#endif
 #ifdef Z7_ABOUT
     if (view==5) return 6;
     if (view==20) return 3;
@@ -86,6 +91,10 @@ static inline uint32_t z7_lcd_release_row(uint32_t view,uint32_t row)
         uint32_t n=view==9u ? 4u : view==8u ? 3u : 2u;
         return row<n ? row : row==n ? 6u : UINT32_MAX;
     }
+#endif
+#ifdef Z7_AF_BUTTONS_MENU
+    if (view==5) return row<7u ? row : UINT32_MAX;
+    if (view==6) return row<5u ? row : row==5u ? 6u : UINT32_MAX;
 #endif
 #ifdef Z7_ABOUT
     if (view==5) return row<5u ? row : row==5u ? 6u : UINT32_MAX;

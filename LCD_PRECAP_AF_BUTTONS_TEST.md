@@ -1,0 +1,84 @@
+# AF-area buttons on the current module: camera test
+
+Status: **prepared, not staged, not run on the camera.** This is the current
+module line, JPEG pre-capture v1 (`c24db7d1`: pixel shift, pre-capture,
+Version page), plus **AF-area buttons**. Until now the buttons existed only on
+the older everyday module ([LCD_AF_BUTTONS_TEST.md](LCD_AF_BUTTONS_TEST.md),
+`e33474d1`), which was never staged. This build brings them onto the line that
+is actually developed. Research: [AF_SHORTCUT_RESEARCH.md](AF_SHORTCUT_RESEARCH.md).
+
+| | |
+| --- | --- |
+| Module | `Z7APP.BIN`, 66,752 bytes, SHA-256 `7fe303d3c3dd3ecd2de93b368d5995a80bdbc26431745eea5bf2aabb24c2131f`, module ID `60DA5C20` (Display settings > Extras > Version) |
+| Source | `z7-native-modules/plugins/lcd_precap_af_checkpoint.c` |
+| Build | `tools/build_z7_lcd_volatile.py --precap-af --output .private/builds/NEW` |
+| Host | Installed host, MAIN SHA-256 `24b20745…a7ce` (`--display-hooks`); no host change |
+| Card files | `Z7APP.BIN`; `Z7AFB.DAT` is created when a button is first changed |
+
+## What changes compared with `c24db7d1`
+
+- **Extras** gains a sixth row, **AF-area buttons**, between Version and Back.
+  Its page is the same as before: Fn1, Fn2, AF-ON, Sub-selector center and
+  Movie-record, each OFF / Pinpt / Single / Dynamic / Wide-S / Wide-L / Auto.
+- The rules are unchanged: photo mode only, on the shooting screen, only for a
+  button whose Nikon **f2** assignment is **None**, and only for an AF-area
+  mode the current focus mode allows (Pinpoint in AF-S, Dynamic in AF-C).
+- **New: exclusive with pixel shift and pre-capture.** A press while a
+  pixel-shift series runs (or is requested), or while a pre-capture burst is
+  running, frozen or stopping, is dropped. It is not remembered and applied
+  later. The AF-area never changes in the middle of a series or a burst.
+- Everything else (pixel shift, pre-capture, Version, shutter sound, display
+  pages) is the `c24db7d1` code. That build, `e33474d1` and the four frozen
+  builds still rebuild byte for byte.
+
+## Steps (about 10 minutes)
+
+1. Check **Extras > Version** reads `Module 60DA5C20`.
+2. Steps 1-7 of [LCD_AF_BUTTONS_TEST.md](LCD_AF_BUTTONS_TEST.md), with
+   **AF-area buttons** now on the sixth Extras row.
+3. Set **Movie-record button** to **Wide-L**. Turn **JPEG pre-capture** on,
+   half-press to start a burst, and press the movie button while holding:
+   the AF-area should not change. Release, press it again: it should change.
+4. Start a 4-shot pixel-shift series and press the movie button during it:
+   the AF-area should stay as it was, and the series should finish normally.
+5. Back on the Extras page, check JPEG pre-capture and pixel shift behave as
+   in the `c24db7d1` test.
+
+Tell me if a press during a burst or series does anything, if a normal press
+is ever missed, or if the AF-area icon only updates after a half-press.
+
+## Verified before the camera
+
+Run in a cloud session on December 2, 2026, against stock C 3.80 and the
+installed host rebuilt byte for byte:
+
+- `tools/audit_z7_lcd_af_buttons.py`: **48 checks**. These are the 40 checks
+  of the original build, with the Extras layout taken from the module, plus 8
+  new ones. The new checks press a button while `z7_pm_running`,
+  `z7_pn_job_active`, pre-capture Running or pre-capture Stopping is set. Each
+  press is dropped and is not applied once the state clears, and a press
+  afterwards acts. On `e33474d1` the same tool still passes its 40 checks
+  plus the 277-check display suite.
+- For pre-capture builds the audit fixture allocates from a 4 MB side arena,
+  returns NULL for requests over 1 MB and simulates Nikon's millisecond clock.
+  It skips the shared 277-check display suite, which does not model the
+  pixel-shift natives.
+- QEMU (`probe_z7_display_module.py --view settings-root`): **63 checks**,
+  35 frames. The module boots, the pixel-shift menus walk as before, Extras
+  shows the new row, the AF page opens, Fn1 steps to Pinpt, and Back returns
+  to Extras with AF-area buttons focused.
+- Unit tests: 136 pass.
+
+**Not run here:** the pixel-line display gate and the pixel-shift capture
+audit. They use files that only exist on the owner's PC
+(`.private/tmp/run-pixel-native-display-suite.py`, the pixel-shift sample NEFs
+and the shutter clip). Before staging, run on the PC:
+
+```
+.venv\Scripts\python.exe tools/run_z7_scoped_gates.py --flag precap-af --baseline-ref 7050584 --baseline-flag precap --output .private/gates/precap-af
+```
+
+The `z7_ab_*` functions match no gate rule, so every gate runs.
+
+Credit: the design follows JKWTCN's MIT z7ii-extensions AF-area shortcut. The
+original-Z7 bindings are independent work.

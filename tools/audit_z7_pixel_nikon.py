@@ -43,7 +43,7 @@ class NikonUnit(MenuUnit):
         self.effective_bias={}
         self.external_exposure=None;self.reject_property_value=None;self.j_after=None
         self.capture_latency_ms=0;self.remaining_capture_ms=0
-        self.extra_prefixes=('A:'+chr(92)+'DCIM'+chr(92),'A:'+chr(92)+'PS_','A:'+chr(92)+'Z7PSM.DAT','A:'+chr(92)+'Z7CLR.DAT','A:'+chr(92)+'Z7PRE.DAT','A:'+chr(92)+'Z7PRC.DAT','A:'+chr(92)+'Z7PC','A:'+chr(92)+'PC_')
+        self.extra_prefixes=('A:'+chr(92)+'DCIM'+chr(92),'A:'+chr(92)+'PS_','A:'+chr(92)+'Z7PSM.DAT','A:'+chr(92)+'Z7CLR.DAT','A:'+chr(92)+'Z7PRE.DAT','A:'+chr(92)+'Z7PRC.DAT','A:'+chr(92)+'Z7PC','A:'+chr(92)+'PC_','A:'+chr(92)+'Z7AFB.DAT','A:'+chr(92)+'Z7WAF.DAT')
         self.clr_native=[]   # (r0..r3) each time the stock upload worker 0x100D6130 is entered
         self.pre_native=[]   # (address, r0..r3) each time a stock still-image writer handler is entered
         self.tint_stubs=None;self.tint_calls=[]
@@ -768,8 +768,9 @@ def precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put):
     jpeg=pcp_job(f,101);card(f)
     check('precap-off-card-hook-calls-the-stock-dispatcher-unchanged',f.pre_native==[(0x100ab0aa,1,0,0,0)] and not f.pcp['calls'] and word(f,'z7_pcp_held')==0)
     put(f,'z7_settings_view',5);lab=labels(f)
+    tail=['Version','AF-area buttons','Back'] if 'z7_ab_state' in symbols else ['Version','Back']
     check('extras-page-shows-JPEG-pre-capture-row-Off',lab.get(234)=='JPEG pre-capture' and lab.get(241)=='Off' and
-          (lab.get(235)=='Back' or (lab.get(235)=='Version' and lab.get(236)=='Back')))
+          (lab.get(235)=='Back' or [lab.get(235+i) for i in range(len(tail))]==tail))
     press(f,3);lab=labels(f)
     check('menu-row-cycles-to-0.3',word(f,'z7_pcp_window_index')==1 and lab.get(241)=='0.3')
     seen=[lab.get(241)]
@@ -912,7 +913,9 @@ def precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put):
 def about_checks(f,restore,check,tick,word,symbols,labels,press,put,module_id):
     """Firmware version page: Extras > Version shows the module ID the build tool recorded."""
     f=restore();put(f,'z7_settings_view',5);lab=labels(f)
-    check('extras-page-has-a-Version-row-above-Back',lab.get(235)=='Version' and lab.get(242)=='' and lab.get(236)=='Back')
+    # AF-area buttons builds keep their row between Version and Back.
+    tail=['Version','AF-area buttons','Back'] if 'z7_ab_state' in symbols else ['Version','Back']
+    check('extras-page-has-a-Version-row-above-Back',[lab.get(235+i) for i in range(len(tail))]==tail and lab.get(242)=='')
     press(f,4);lab=labels(f)
     check('Version-opens-the-firmware-version-page',word(f,'z7_settings_view')==20 and lab.get(230,'').startswith('Firmware version'))
     check('module-ID-on-the-camera-equals-the-build-record',lab.get(231)=='Module '+module_id and len(module_id)==8)
@@ -956,6 +959,9 @@ def main():
         NikonUnit.sound_files={WAV:a.clip.read_bytes(),**(files or {})}
         # Camera run 13e0ce7d: Nikon hands VR back (state 1) after every capture.
         f=NikonUnit(raw,h,packet,{NEW[0]:v3record((3,15,1,0,5,0,127,7,0,127,4),0)},no_press=True,post_capture_loss=True)
+        if 'z7_wa_preset' in symbols:   # Wide-L size reads Nikon's AF geometry bank: zero = not loaded yet
+            try:f.u.mem_map(0xa2360000,0x10000)
+            except Exception:pass
         f.u.mem_write(0xa238c1b4,struct.pack('<I',0x1005f757))
         f.u.mem_write(0xa238c140,struct.pack('<4I',*f.shutter_callbacks()))
         f.file_paths=PATHS+NEW;f.u.mem_write(SLOT,bytes(4));f.u.mem_write(BUSY,bytes(4))

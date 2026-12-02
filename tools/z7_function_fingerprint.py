@@ -20,6 +20,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ZIG = ROOT / '.private/toolchain/zig-x86_64-windows-0.15.2/zig.exe'
+if not ZIG.is_file():   # Linux/cloud: same Zig 0.15.2 release
+    import shutil as _shutil
+    _linux = ROOT / '.private/toolchain/zig-x86_64-linux-0.15.2/zig'
+    ZIG = _linux if _linux.is_file() else Path(_shutil.which('zig') or _linux)
 FLAGS = ['-mfloat-abi=soft', '-Os', '-fno-pic', '-fvisibility=hidden', '-ffreestanding', '-fno-builtin',
          '-fno-unwind-tables', '-fno-asynchronous-unwind-tables', '-fno-stack-protector',
          '-ffunction-sections', '-fdata-sections', '-Wall', '-Wextra', '-Werror']

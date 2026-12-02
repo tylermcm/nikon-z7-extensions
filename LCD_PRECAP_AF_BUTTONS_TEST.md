@@ -69,16 +69,26 @@ installed host rebuilt byte for byte:
   to Extras with AF-area buttons focused.
 - Unit tests: 136 pass.
 
-**Not run here:** the pixel-line display gate and the pixel-shift capture
-audit. They use files that only exist on the owner's PC
-(`.private/tmp/run-pixel-native-display-suite.py`, the pixel-shift sample NEFs
-and the shutter clip). Before staging, run on the PC:
+**Scoped gates (cloud, Dec 2).** `run_z7_scoped_gates.py` now runs in the
+cloud session. Gates whose private inputs are missing are reported as
+unavailable, never as passed. On the Wide-L build (`--flag precap-af-wide`,
+which contains everything in this build) the following passed:
 
-```
-.venv\Scripts\python.exe tools/run_z7_scoped_gates.py --flag precap-af --baseline-ref 7050584 --baseline-flag precap --output .private/gates/precap-af
-```
+- the pre-capture section of the capture audit (49 checks, synthetic shutter
+  clip);
+- the Version section (6);
+- unit tests (144);
+- the four frozen rebuilds, byte for byte;
+- QEMU (63).
 
-The `z7_ab_*` functions match no gate rule, so every gate runs.
+The same sections also pass on `7fe303d3` itself.
+
+**Still unavailable here:** the pixel-line display suite
+(`.private/tmp/run-pixel-native-display-suite.py`) and the full capture audit,
+which needs the pixel-shift sample NEFs and their merge. They only exist on
+the owner's PC. If they can't be run there either, the remaining risk is
+limited to display and pixel-shift paths, whose code is unchanged from
+`c24db7d1`. Every new function (`z7_ab_*`) is covered by the AF audit above.
 
 Credit: the design follows JKWTCN's MIT z7ii-extensions AF-area shortcut. The
 original-Z7 bindings are independent work.

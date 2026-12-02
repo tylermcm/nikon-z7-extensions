@@ -88,5 +88,15 @@ for byte:
 - `7fe303d3`, `c24db7d1`, `e33474d1` and the four frozen builds rebuild byte
   for byte.
 
-Not run: the owner-PC pixel-line gates (`run_z7_scoped_gates.py --flag
-precap-af-wide`).
+Scoped gates in the cloud (`run_z7_scoped_gates.py --flag precap-af-wide
+--baseline-ref 7050584 --baseline-flag precap --host <host build>`) passed:
+
+- pre-capture section 49;
+- Version section 6;
+- unit 144;
+- the four frozen rebuilds;
+- QEMU 63.
+
+Unavailable here, because the inputs exist only on the owner's PC: the
+pixel-line display suite and the full capture audit (sample NEFs). The code
+those gates cover is unchanged from `c24db7d1`.

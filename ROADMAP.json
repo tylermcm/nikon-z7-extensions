@@ -191,7 +191,7 @@
       "id": "flexible-color-presets",
       "name": "Flexible Color / NP3 presets from SD",
       "status": "in_progress",
-      "remaining": "Added upstream after the f298964 pin (Nov 27). Z7: photo colour tables logged and modified on the camera (tint test works); tone-only Portra 800 (6db2dbbd) works mechanically but is hue-blind; CPXS response probe fb8a2716 staged, camera run pending; NX Studio Portra reference set up. Then a fitted tone+CPXS preset, SD loading and a preset menu.",
+      "remaining": "Tone curves already reach the camera without a module: tools/z7_np3_convert.py turns a Flexible Color NP3 into a Picture Control the Z7 loads natively. What only the module path adds is hue (CPXS colour tables), and its fitter (fit_z7_cpxs_style.py) needs the CPXS response probe fb8a2716 run on the camera first. Blocked on that camera run; a module menu of tone-only presets is not planned (it would duplicate the converter). In-camera tables: photo colour tables logged and modified (tint test works); tone-only Portra 800 (6db2dbbd) works mechanically.",
       "local_review": "LCD_PIXEL_SHIFT_CAMERA_TEST.md",
       "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/8916ac34ede308aa713fda9d54c790f33749b910/docs/flexible-color.md"
     },

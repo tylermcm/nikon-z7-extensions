@@ -54,7 +54,8 @@ behavior, card durability or recovery.
 Pixel shift is camera-verified on the original Z7 for four shots: the Photo
 shooting menu entry, one-press capture of uncompressed 14-bit NEFs, and an
 in-camera merge to TIF with alignment and brightness matching (November 28,
-byte-for-byte equal to the [computer merge](PIXEL_SHIFT_MERGE.md)). Next, in
-order: an 8-shot camera trial, JPEG, NEFX and DNG merge output, 16- and 32-shot
+byte-for-byte equal to the [computer merge](PIXEL_SHIFT_MERGE.md)). DNG output
+from the same merge is camera-verified too (December 3, byte-for-byte equal to
+the computer). Next, in order: an 8-shot camera trial, JPEG and NEFX merge output, 16- and 32-shot
 half-pixel series with Z7 sensor-move steps, then automatic calibration for each
 shot count. No model-specific native setters are copied from the Z7 II.

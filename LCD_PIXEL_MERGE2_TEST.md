@@ -84,3 +84,18 @@ to expected. The DNG was not written, so it is still untested on the camera.
 
 Next run: steady light (daylight or flicker-free lamps), or a shutter speed
 of 1/30 s or slower so mains flicker averages out, and a low ISO.
+
+## Second 4-shot run, December 3
+
+1/8 s, f/4, ISO 500, same target. No flicker bands (stripes within ±0.2%).
+
+- Merge result OK. `PS_8966.TIF` and `PS_8966.DNG` are both byte-for-byte
+  equal to the PC merge of DSC_8966-8969. LibRaw opens and develops the DNG.
+- Measured shifts (1/16 px): (0,0), (-16,4), (-16,16), (0,18), against
+  (0,0), (-16,0), (-16,16), (0,16) expected.
+- Measure 7.3 s, merge 97.7 s for 545 MB written (TIF and DNG).
+- The camera was restarted, so the probe ran again: the same results as the
+  first run (seek 1 ms against 122 ms, 30 files, rename and delete work).
+
+The 32-shot calibration run still needs repeating in this light; the first
+one was taken under flicker.

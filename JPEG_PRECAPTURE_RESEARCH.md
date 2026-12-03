@@ -459,6 +459,34 @@ No firmware update, commit or push was performed. Camera result is pending.
 Frozen assessment and one-trial instructions: [PRECAP_AF_CAMERA_TEST.md](PRECAP_AF_CAMERA_TEST.md).
 Private staging record: `.private/card-staging/20261201-lcd-precap-af-01/staging.json`.
 
+## Step 6: owned half-press (`--precap-owned`, `aa9ef65c`, prepared, not camera-tested)
+
+The AF-admission run showed that bypassing one predicate is not enough: once
+Nikon has processed the physical half-press, its input state blocks the
+capture entry. `--precap-owned` instead keeps Nikon from seeing that
+half-press while pre-capture owns it. The module takes the half-down edge
+(both half callbacks are verified against their stock bindings before
+input is published), starts the burst through Nikon's **unmodified** entry
+`0x101ECFB0` with the upstream normal request (AF selector 2, so Nikon's
+SDK runs AF), freezes on the full press, and forwards the matching full-up
+and half-up edges to Nikon once native capture has drained, so Nikon never
+stays half-pressed (the Nov 27 lock-up came from swallowing only the
+half-up). A full press that arrives before the burst runs is consumed and
+counted, never turned into an ordinary capture. If Nikon refuses, the
+owned half-press is still finished. Log v6 records the five admission
+predicates per request and the input balance.
+
+ROM execution (`tools/audit_z7_capture_admission.py`, real getters, setters,
+callbacks and capture entry, supplied OS/AF services): 70 checks pass on the
+merged tree (Dec 2), including the camera failure reproduced (Nikon's own
+half-press makes the stock entry return `0x1C`) and the owned path admitted
+by the stock entry, balanced up edges, refusal and disable paths. Capture
+audit and unit tests passed for this build; no menu code changed.
+
+Camera unknowns: whether AF selector 2 focuses as a half-press would, the
+burst rate and copy time, and that the deferred up edges leave Nikon idle
+in every case. Power-cycling restores Nikon's input (pre-capture starts Off).
+
 ## Next steps
 
 **AF camera trial result (Dec 1): failed; do not repeat this candidate.**

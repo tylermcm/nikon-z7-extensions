@@ -211,6 +211,9 @@ static void z7_pn_after_worker(void)
         uint32_t complete=!!(z7_vm_log.flags&VS_SERIES_COMPLETE);
         z7_pn_job_finish();
         if (complete) z7_pmg_record(z7_pn_job_shots,z7_vm_log.groups_complete,__atomic_load_n(&z7_vs_photos,__ATOMIC_ACQUIRE));
+#ifdef Z7_PIXEL_CAL_MEASURE
+        if (complete) z7_pcm_record(z7_pn_job_shots,z7_vm_log.groups_complete,__atomic_load_n(&z7_vs_photos,__ATOMIC_ACQUIRE));
+#endif
         z7_pn_cleanup_log_pending=1;
         if (!complete || z7_pn_mode==PN_SINGLE || z7_pn_exposure_owned) z7_pn_set_mode(PN_OFF);
     }

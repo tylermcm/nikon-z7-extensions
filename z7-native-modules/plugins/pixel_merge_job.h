@@ -343,6 +343,9 @@ __attribute__((noinline)) static uint32_t z7_pmg_merge(const struct pmg_frame fr
  * the worker always runs at its previous frame size. Inlining it grew that
  * frame by 88 bytes and the emulator's stack overflowed inside Nikon's open
  * wrapper (172 bytes of its own). */
+#ifdef Z7_PIXEL_CAL_MEASURE
+#include "pixel_cal_measure.h"
+#endif
 static struct pmg_frame z7_pmg_frames[4];
 static struct pmg_plan z7_pmg_plans[4];
 __attribute__((noinline)) static void z7_pmg_run_request(void)
@@ -363,5 +366,8 @@ static void z7_pmg_worker(void)
 {
     if (!z7_pmg_loaded) z7_pmg_load_once();
     if (__atomic_exchange_n(&z7_pmg_request,0u,__ATOMIC_ACQ_REL)) z7_pmg_run_request();
+#ifdef Z7_PIXEL_CAL_MEASURE
+    z7_pcm_worker();
+#endif
 }
 #endif

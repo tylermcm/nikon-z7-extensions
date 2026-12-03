@@ -64,6 +64,7 @@ def main():
     profiles.add_argument('--color-style',action='store_true',help='EXPERIMENTAL: colour-log build plus one Flexible Color style (color_style_preset.h) on photos in the first 90 s after power-on')
     profiles.add_argument('--color-tint',action='store_true',help='EXPERIMENTAL: colour-log build plus the photo tint test (warm tint on photos in the first 90 s after power-on)')
     profiles.add_argument('--color-log',action='store_true',help='EXPERIMENTAL: pixel-shift Nikon-menu build plus a read-only colour-table logger (A:\\Z7CLR.DAT)')
+    profiles.add_argument('--pixel-cal-measure',action='store_true',help='EXPERIMENTAL: pixel-shift Nikon-menu build plus calibration step 1 (measure every frame of a 16/32-shot group, A:\\PSC_nnnn.CSV); no pre-capture')
     profiles.add_argument('--pixel-menu',action='store_true',help='EXPERIMENTAL: disarmed pixel-shift menu with 4/16/32 frames')
     profiles.add_argument('--pixel-shift2',action='store_true',help='EXPERIMENTAL: pixel-shift series v2 (7 s settle, approach each y target from above)')
     profiles.add_argument('--af-buttons',action='store_true',help='everyday folder+playback LCD build plus AF-area buttons (Extras page)')
@@ -93,7 +94,7 @@ def main():
     if a.precap_copy or a.precap:
         a.precap_log=True
     assert not (a.precap and a.precap_copy)
-    if a.color_log or a.precap_log:
+    if a.color_log or a.precap_log or a.pixel_cal_measure:
         a.pixel_nikon_menu=True
     if a.pixel_nikon_menu:
         a.pixel_menu=True
@@ -116,6 +117,9 @@ def main():
         source=ROOT/'z7-native-modules/plugins/lcd_pixel_nikon_checkpoint.c'
     if a.color_log:
         source=ROOT/'z7-native-modules/plugins/lcd_color_log_checkpoint.c'
+    if a.pixel_cal_measure:
+        assert not (a.color_log or a.precap_log)
+        source=ROOT/'z7-native-modules/plugins/lcd_pixel_cal_checkpoint.c'
     if a.precap_log:
         assert not a.color_log
         source=ROOT/'z7-native-modules/plugins/lcd_precap_log_checkpoint.c'
@@ -169,6 +173,8 @@ def main():
     if 'z7_about_mark' in meta['symbols']:
         meta['module_id']='%08X'%module_id(packet,meta,functions)
     meta['configuration']['pixel_nikon_menu']=a.pixel_nikon_menu
+    if a.pixel_cal_measure:
+        meta['configuration']['pixel_cal_measure']=True
     if a.color_log:
         meta['configuration']['color_log']=True
     if a.precap_log:

@@ -51,12 +51,14 @@ still require an exact installation/recovery assessment and explicit approval.
 Offline checks do not establish camera appearance, recording behavior, AF/IBIS
 behavior, card durability or recovery.
 
-The November 27 [native-menu pixel-shift candidate](LCD_PIXEL_NATIVE_TEST.md) and
-[revised computer merge](PIXEL_SHIFT_MERGE.md) supersede the earlier
-pixel-shift research-only status. Four shots have a camera result; the
-mode/count/timing controls and 8/16/32-shot geometry remain offline candidates.
-Photo shooting entry, full-press bridge, numeric interval, native folder controls
-and reversible RAW setup are implemented offline. AE bracketing remains
-unavailable; physical input, timing, folder durability and recovery are unverified. The
-upstream preview.42 centering/capture report was reviewed separately;
-no model-specific native setters were copied from the Z7 II.
+Pixel shift is camera-verified on the original Z7 for four shots: the Photo
+shooting menu entry, one-press capture of uncompressed 14-bit NEFs, and an
+in-camera merge to TIF with alignment and brightness matching (November 28,
+byte-for-byte equal to the [computer merge](PIXEL_SHIFT_MERGE.md)). Next, in
+order: an 8-shot camera trial, JPEG, NEFX and DNG merge output, 16- and 32-shot
+half-pixel series with Z7 sensor-move steps, then automatic calibration for each
+shot count. No model-specific native setters are copied from the Z7 II.
+
+Exposure merge (double exposure) is planned: take a shot, see it over live
+view, line up the second and merge them in camera. It starts from Nikon's own
+Multiple exposure feature, which already merges and overlays shots on the Z7.

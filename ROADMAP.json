@@ -142,9 +142,16 @@
       "id": "pixel-shift",
       "name": "Pixel shift shooting",
       "status": "partial",
-      "remaining": "Four-shot v2 camera result and corrected real-NEF merge exist. Current offline candidate adds Photo shooting entry, full-press worker bridge, Nikon delay choices, numeric 00-30 second interval, native folder/reset controls, reversible NEF-only quality and saved preferences with boot Off. AE bracketing remains unavailable. Physical input, timing, quality restoration, folder durability, new workflow and 8/16/32 geometry are unverified; expanded merge is synthetic only. NX Studio tags, in-camera merge, interruption/recovery and full hardware parity remain unfinished. Dec 1: the Photo menu row copied its event list without the 0x2F2 terminator (layout-dependent crash in variants); fixed with the label rebind in candidate c24db7d1, awaiting a camera run.",
-      "local_review": "LCD_PIXEL_NATIVE_TEST.md",
-      "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/pixel-shift.md"
+      "remaining": "Camera-verified: 4-shot capture from the Photo shooting menu (one full press, OK cancels), uncompressed 14-bit NEFs, and in-camera 4-shot merge to TIF with alignment and brightness matching (Nov 28: PS_8686.TIF byte-for-byte equal to the PC merge, 75.2 s). Catch-up plan, in order: (1) camera-verify 8-shot capture and merge (same four positions, averaged); (2) more merge outputs: full-resolution JPEG, then NEFX for NX Studio, then DNG; (3) 16- and 32-shot half-pixel series, which need Z7 sensor-move steps derived from C 3.80, not Z7 II values; (4) automatic sensor-move calibration per shot count. Also open: NX Studio tags, interruption/recovery, AE bracketing (unavailable). Dec 1: the Photo menu row event list overrun was fixed in c24db7d1, awaiting a camera run.",
+      "local_review": "PIXEL_SHIFT_MERGE.md",
+      "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/86c6a37/docs/pixel-shift.md"
+    },
+    {
+      "id": "exposure-merge",
+      "name": "Exposure merge (double exposure)",
+      "status": "idea",
+      "remaining": "Planned workflow: turn on Exposure merge, take the first shot, see it as an overlay in live view, line up and take the second, and the camera merges them. Nikon's own Multiple exposure (Photo shooting menu) already merges 2-10 NEFs in camera with Add, Average, Lighten or Darken and can show earlier shots over live view (Overlay shooting). First step: research where C 3.80 keeps those settings so one shortcut can arm a two-shot merge with overlay on. Later: overlay opacity, extra blend modes such as Screen, and a JPEG from the card as the first image. Nothing is built.",
+      "reference_doc": "https://onlinemanual.nikonimglib.com/z7_z6/en/09_menu_guide_03_28.html"
     },
     {
       "id": "wifi-settings",

@@ -527,7 +527,7 @@ themselves are right: holds of about 4 s match the owner's 2 s half plus
 1 s full press. Nikon's input words are clear at the down edge, so the
 step-6 design holds.
 
-## Step 8: trust the half-press callback (`--precap-owned`, prepared)
+## Step 8: trust the half-press callback (`--precap-owned`, `8c4fa639`, camera Dec 2)
 
 While pre-capture owns a press, the owned flag (set at the half-down
 callback, cleared at the half-up callback) is the held state. The switch
@@ -539,6 +539,43 @@ checks) replays the camera's lagging switch word. A half-down while the
 word reads `0x200` is owned and starts the stock capture entry, and a
 half-up while it still reads pressed ends the burst and forwards one
 half-up. The new checks fail on `28f200dc`.
+
+**Camera run (Dec 2): first accepted bursts; nothing held; buffer stuck.**
+The owner reported that pre-capture "finally" started, but only with AF-ON
+released, and that afterward the frame buffer never emptied until a power
+cycle. This happened twice. The log covers only the last power-on:
+- The module owned 8 half-presses. Nikon's unmodified capture entry accepted
+  two bursts (result 0): one ran its 8 frames, and the other ran about 5 s
+  until the full press. This is the first time the original Z7 ran the
+  pre-capture burst.
+- No frame was held. All 20 burst JPEGs went to Nikon's writer, and all 56
+  new JPEGs on the card are ordinary files.
+- The next three requests returned `0x7`. In the ROM, `0x101EC02A` returns
+  7 when status bits 1-2 of a capacity query are set.
+- With AF-ON held, every half-down was refused and forwarded to Nikon (switch
+  bit `0x00200000`, input-busy 1). That matches the owner's AF-ON note.
+- The pass-through path matches Nikon's dispatcher `0x100AB0AA` instruction
+  for instruction: lock, writer `0x100AAFE0`, aux `0x100AAE78`, unlock `0x32`,
+  done event.
+
+Leading suspect for the stuck buffer: the ring kept 8 x 16 MB of image pool
+0x10, Nikon's buffer memory, for as long as pre-capture was on. Leasing it
+took Nikon's free 87 MB blocks from 5 to 3.
+
+## Step 9: ring leased per burst, hold reasons logged (`--precap-owned`, log v8, prepared)
+
+- Enabling pre-capture only probes the pool, so Mem! still shows at once,
+  and then returns it.
+- The ring is leased when an owned half-press is admitted and goes back to
+  Nikon's pool as soon as each burst has drained. A refused burst returns it
+  at once. Too little pool at the press shows Mem!, starts nothing, and still
+  forwards the press's half-up.
+- Log v8 records per burst Nikon's free 87 MB blocks before leasing, after
+  leasing and after returning the ring. It also records card jobs seen while
+  not holding, hold attempts, a bit per hold-refusal reason (request,
+  multi-file, owner, context, destination, kind, no ring, and each copy
+  failure), and the first refusal's n, destination, kind and size.
+- Non-owned builds are byte for byte unchanged.
 
 ## Next steps
 

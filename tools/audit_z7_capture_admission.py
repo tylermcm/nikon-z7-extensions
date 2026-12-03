@@ -21,7 +21,7 @@ class Admission:
         u.mem_map(STOP,4096);u.mem_map(STACK,0x10000)
         self.calls=[];self.events=[];self.readiness=1;self.af_record=False
         self.clock=1000;self.requests=[];self.input_calls=[];self.files={};self.path=None;self.silent=1
-        self.properties={0x1804:0};self.property_writes=[]
+        self.properties={0x1804:0};self.property_writes=[];self.pool=None
         text=(ROOT/'z7-native-modules/plugins/precap_af_metadata.h').read_text()
         self.boundaries={int(t,16)&~1:0 for off,t in re.findall(r'\{(0x[0-9a-f]+)u,(0x[0-9a-f]+)u\}',text) if int(off,16)<0x42e}
         # These must execute real ROM, never be substituted by a guessed role.
@@ -49,8 +49,29 @@ class Admission:
     def word(self,address):return struct.unpack('<I',bytes(self.u.mem_read(address,4)))[0]
     def put(self,name,value):self.write(MOD+self.symbols[name],value)
     def ret(self,value):self.u.reg_write(UC_ARM_REG_R0,value);self.u.reg_write(UC_ARM_REG_PC,self.u.reg_read(UC_ARM_REG_LR))
+    def setup_pool(self,mb=300,big=None):
+        # Image pool 0x10 model (as audit_z7_pixel_nikon.py): count = free // size,
+        # lease -> record {owner, node}, node {address, capacity}; free gives it back.
+        base,total=0xb5f00000,mb<<20
+        self.write(0xa1f1d98c+0x10*0x68+4,base);self.write(0xa1f1d98c+0x10*0x68+8,total)
+        self.pool=dict(base=base,next=base,total=total,free=total,rec=0xa3f00000,live={},big=big,leases=0,frees=0)
+    def pool_call(self,u,address):
+        P=self.pool;r0,r1,r2=(u.reg_read(x) for x in (UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2))
+        if address==0x100d8654:
+            if r1==0x56ac000 and P['big'] is not None:self.ret(P['big']);return
+            self.ret(P['free']//r1 if r0==0x10 and r1 else 0);return
+        if address==0x100d85a8:
+            if r1!=0x10 or not r2 or r2>P['free']:self.ret(0);return
+            a=P['next'];P['next']+=r2;P['free']-=r2;rec=P['rec'];P['rec']+=16;P['leases']+=1
+            for k,v in enumerate((r0,rec+8,a,r2)):self.write(rec+4*k,v)
+            P['live'][rec]=r2;self.ret(rec);return
+        if r1==0x10 and r0 in P['live']:
+            P['free']+=P['live'].pop(r0);P['frees']+=1
+            if not P['live']:P['next']=P['base'];P['free']=P['total']
+        self.ret(1)
     def hook(self,u,address,size,context):
         self.trace=(getattr(self,'trace',[])+[hex(address)])[-16:]
+        if self.pool is not None and address in (0x100d85a8,0x100d85f2,0x100d8654):self.pool_call(u,address);return
         if address==0x1005f756:self.input_calls.append(u.reg_read(UC_ARM_REG_R0))
         if address==0x101ecfb0:self.requests.append(bytes(u.mem_read(u.reg_read(UC_ARM_REG_R0),20)))
         if address==0x1016468a and u.reg_read(UC_ARM_REG_R0) in self.properties:
@@ -162,7 +183,7 @@ def owned_checks(raw,module,check):
     finish(f);check('owned-releases-are-not-replayed',f.input_calls==[12])
     from decode_z7_precap_run import decode
     log=decode(f.files['A:\\Z7PCAP.DAT'])
-    check('owned-v7-records-real-admission-and-balanced-input',log['header']['version']==7 and log['header']['input']==dict(half_downs=1,half_ups=1,release_pending=0,early_fulls=0) and list(log['generations'][0]['admission'].values())==[0,0,0,0,1])
+    check('owned-v7-records-real-admission-and-balanced-input',log['header']['version']==8 and log['header']['input']==dict(half_downs=1,half_ups=1,release_pending=0,early_fulls=0) and list(log['generations'][0]['admission'].values())==[0,0,0,0,1])
     hv=log['header']['halves']
     check('owned-v7-logs-each-half-callback-with-raw-words',log['header']['hook']['half_seen']==2 and log['header']['hook']['dispatches']>=4 and
           [(e['kind'],e['why']) for e in hv]==[('half-down',0),('half-up',0)] and hv[0]['sw0']==0x80000000 and hv[0]['window']>0)
@@ -194,7 +215,23 @@ def owned_checks(raw,module,check):
     check('owned-half-up-ends-the-burst-though-the-switch-word-still-reads-pressed',word(f,'z7_pcp_state')==1 and
           word(f,'z7_pcp_half_owned')==0 and f.input_calls==[8] and word(f,'z7_pcp_release_pending')==0)
     f.write(0xa1f90aa4,0x200);finish(f);edge(f,1,0x200);tick(f)
-    check('owned-next-press-rearms-and-starts-again',len(f.requests)==2)
+    # Version 8: the ring is leased at the owned press and returned after each burst.
+    f=fresh();f.setup_pool();f.put('z7_pcp_slots',0);edge(f,1,0x200);tick(f)
+    check('owned-ring-is-leased-at-the-press',word(f,'z7_pcp_state')==2 and word(f,'z7_pcp_slots')==8 and len(f.pool['live'])==8 and len(f.requests)==1)
+    f.write(0xa1f90aa4,0x80000200);edge(f,8,0x80000200);finish(f)
+    check('owned-ring-goes-back-to-Nikons-pool-after-the-burst',word(f,'z7_pcp_state')==1 and word(f,'z7_pcp_slots')==0 and
+          not f.pool['live'] and f.pool['frees']==8 and f.input_calls==[8])
+    f.write(0xa1f90aa4,0x200);finish(f);edge(f,1,0x200);tick(f)
+    check('owned-next-press-rearms-leases-and-starts-again',len(f.requests)==2 and len(f.pool['live'])==8)
+    f.write(0xa1f90aa4,0x80000200);edge(f,8,0x80000200);finish(f);finish(f)
+    log=decode(f.files['A:\\Z7PCAP.DAT']);b=log['header']['burst']
+    check('owned-v8-logs-pool-before-leased-and-after-each-burst',
+          [(b[k]['big_start'],b[k]['big_leased'],b[k]['big_end']) for k in (1,2)]==[(3,1,3),(3,1,3)])
+    f=fresh();f.setup_pool(mb=20,big=0);f.put('z7_pcp_slots',0);edge(f,1,0x200);tick(f)
+    check('owned-too-little-pool-at-the-press-shows-Mem!-and-starts-nothing',not f.requests and word(f,'z7_pcp_error')==1 and
+          not f.pool['live'] and word(f,'z7_pcp_half_owned')==1)
+    edge(f,8,0x80000200);finish(f)
+    check('owned-Mem!-press-still-forwards-its-half-up',f.input_calls==[8] and word(f,'z7_pcp_half_owned')==0)
     for name,change in (
         ('Off',lambda f:f.put('z7_pcp_window_index',0)),
         ('unallocated',lambda f:f.put('z7_pcp_state',0)),

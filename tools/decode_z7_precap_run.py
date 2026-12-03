@@ -20,6 +20,11 @@ input hook is live, its dispatch count, the number of half callbacks seen,
 the times the ring became ready, and the last 16 half callbacks: kind
 (half-down / half-up), the checks that refused ownership, and the raw switch,
 body-input and input-busy words.
+Version 8 (the ring is leased per burst) appends per generation: Nikon's free
+87 MB blocks before leasing, after leasing and after returning the ring; card
+jobs seen while not holding; hold attempts; a bit per hold refusal reason;
+the first refusal's reason and its detail (n | destination<<8 | kind<<16 |
+MB<<24).
 
 usage: decode_z7_precap_run.py Z7PCAP.DAT [--json out.json]
 """
@@ -35,6 +40,12 @@ STATES = {0: 'empty', 1: 'held', 2: 'saved', 3: 'save failed', 4: 'dropped'}
 ERRORS = {0: None, 1: 'no memory', 2: 'refused', 3: 'not JPEG only', 4: 'burst did not stop'}
 GENS, FRAMES = 16, 64
 HALVES = 16
+GDIAG = ('big_start', 'big_leased', 'big_end', 'not_holding', 'attempts', 'why_mask', 'first_why', 'first_detail')
+HOLD_WHY = {1: 'request not in RAM or busy', 2: 'multi-file job (NEF+JPEG?)', 3: 'second part of a multi-file job',
+            4: 'not one file or owner not in RAM', 5: 'context not in RAM or flag +0xA3 set',
+            6: 'destination not card or no card lease', 7: 'not a JPEG kind', 8: 'no ring leased',
+            21: 'JPEG over slot or record shape', 22: 'part getter failed', 23: 'part outside RAM/pool or size',
+            24: 'part sizes do not add up', 25: 'not FFD8'}
 HALF = ('seq', 'ms', 'kind_why', 'sw0', 'body', 'busy', 'misc', 'fef3')
 WHY = ((0, 'ring not idle'), (1, 'pre-capture off'), (2, 'error set'), (3, 'release pending'), (4, 'rearm block'),
        (5, 'switch word shows no half-press'), (6, 'switch word shows full press'), (7, 'pixel-shift mode'),
@@ -50,14 +61,14 @@ def dcf(i):
 
 def decode(data):
     h = dict(zip(HEAD, struct.unpack_from('<15I', data)))
-    if h['magic'] != 0x5043375A or h['version'] not in (1, 2, 3, 4, 5, 6, 7):
-        raise ValueError('not a Z7PCAP.DAT v1-v7 file')
+    if h['magic'] != 0x5043375A or h['version'] not in (1, 2, 3, 4, 5, 6, 7, 8):
+        raise ValueError('not a Z7PCAP.DAT v1-v8 file')
     gb, fb = h['gen_bytes'], h['frame_bytes']
     words = 14 if h['version'] == 1 else 24 if h['version'] >= 5 else 16
     if gb != 4 * words or fb != 32:
         raise ValueError('unexpected record sizes')
     base = 60
-    tail = {3: 48, 4: 64, 5: 64, 6: 80, 7: 80 + 16 + HALVES * 32}.get(h['version'], 0)
+    tail = {3: 48, 4: 64, 5: 64, 6: 80, 7: 80 + 16 + HALVES * 32, 8: 80 + 16 + HALVES * 32 + GENS * 32}.get(h['version'], 0)
     if len(data) != base + GENS * gb + FRAMES * fb + tail:
         raise ValueError('unexpected size %d' % len(data))
     if tail:   # v3: heap probe (slot size MB, blocks the heap gave) and JPEGs over the slot size
@@ -70,7 +81,7 @@ def decode(data):
         if h['version'] >= 6:
             o = base + GENS * gb + FRAMES * fb + 64
             h['input'] = dict(zip(('half_downs','half_ups','release_pending','early_fulls'),struct.unpack_from('<4I',data,o)))
-        if h['version'] == 7:
+        if h['version'] >= 7:
             o = base + GENS * gb + FRAMES * fb + 80
             h['hook'] = dict(zip(('input_ready', 'dispatches', 'half_seen', 'idle_entries'), struct.unpack_from('<4I', data, o)))
             halves = []
@@ -85,6 +96,9 @@ def decode(data):
                          capture=e['misc'] >> 24)
                 halves.append(e)
             h['halves'] = sorted(halves, key=lambda e: e['seq'])
+        if h['version'] >= 8:
+            o = base + GENS * gb + FRAMES * fb + 80 + 16 + HALVES * 32
+            h['burst'] = [dict(zip(GDIAG, struct.unpack_from('<8I', data, o + 32 * k))) for k in range(GENS)]
     gens = []
     for k in range(GENS):
         values = struct.unpack_from('<%dI' % words, data, base + k * gb)
@@ -146,6 +160,14 @@ def main():
                   % (e['seq'], e['ms'], e['kind'], ', '.join(e['why_text']) or ('owned' if e['kind'] == 'half-down' else 'forwarded'),
                      e['sw0'], e['body'], e['busy'], e['state'], e['window'], e['error'], e['capture'], e['fef3']))
     for g in d['generations']:
+        if 'burst' in h:
+            b = h['burst'][g['gen'] % GENS]
+            print('  burst: 87 MB blocks %d before, %d leased, %d after; jobs while not holding %d; hold attempts %d; refused for %s%s'
+                  % (b['big_start'], b['big_leased'], b['big_end'], b['not_holding'], b['attempts'],
+                     ', '.join(HOLD_WHY.get(k, str(k)) for k in range(32) if b['why_mask'] >> k & 1) or 'nothing',
+                     '; first: %s (n %d, destination %d, kind %d, %d MB)' % (HOLD_WHY.get(b['first_why'], b['first_why']),
+                     b['first_detail'] & 255, b['first_detail'] >> 8 & 255, b['first_detail'] >> 16 & 255, b['first_detail'] >> 24)
+                     if b['first_why'] else ''))
         if 'admission' in g:
             print('  admission %s' % g['admission'])
             if 'af_raw' in g:print('  legacy BODY bypass: raw %#x allowed %d; prepare %d' % (g['af_raw'],g['af_allowed'],g['prepare']))

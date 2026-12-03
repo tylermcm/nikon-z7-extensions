@@ -799,13 +799,20 @@ def precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put):
         for _ in range(index):press(f,3)
     POOL='z7_pcp_pool_base' in symbols   # ring memory from Nikon's image pool 0x10
     OWNED='z7_pcp_half_owned' in symbols
-    VERSION=7 if OWNED else 5 if 'z7_pcp_af_code' in symbols else 4 if POOL else 3
+    VERSION=8 if OWNED else 5 if 'z7_pcp_af_code' in symbols else 4 if POOL else 3
     PCP_GEN=96 if VERSION>=5 else 64
     request=bytes([0,0,2,0])+PCP_REQUEST[4:] if OWNED else PCP_REQUEST
+    def lease(f):
+        # Owned build (log v8): enabling only probes the pool and returns it; each
+        # burst leases its own ring at the press. Lease it here so the ring checks
+        # below apply; per-burst leasing is audited in audit_z7_capture_admission.py.
+        if OWNED and not word(f,'z7_pcp_error') and word(f,'z7_pcp_state')==1 and not f.pool['live']:
+            f.call(f.base+symbols['z7_pcp_alloc'])
+        return f
     def run(f,heap_mb=160,silent=1,index=1,pool_mb=300,big=None):
-        f=restore();pcp_setup(f,heap_mb,silent,pool_mb,big);tick(f);enable(f,index);tick(f);return f
+        f=restore();pcp_setup(f,heap_mb,silent,pool_mb,big);tick(f);enable(f,index);tick(f);return lease(f)
     def ring(f):return f.pool['live'] if POOL else f.heap_live
-    LOG_SIZE=(PCP_POOL_SIZE if POOL else PCP_SIZE)+16*(PCP_GEN-64)+(16+16+16*32 if OWNED else 0)   # v7: input counters, hook counters, 16 half-callback records
+    LOG_SIZE=(PCP_POOL_SIZE if POOL else PCP_SIZE)+16*(PCP_GEN-64)+(16+16+16*32+16*32 if OWNED else 0)   # v8: input counters, hook counters, 16 half-callback records, 16 burst records
     def half(f,on=True):
         f.u.mem_write(SW0,struct.pack('<I',0x80000000 if on else 0))
         if OWNED:f.call(dispatch,1 if on else 8)
@@ -853,7 +860,7 @@ def precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put):
         check('too-little-pool-shows-Mem!-returns-everything-and-logs-the-pool-probe',word(f,'z7_pcp_slots')==0 and not f.pool['live'] and
               word(f,'z7_pcp_error')==1 and (put(f,'z7_settings_view',5) or labels(f).get(241)=='Mem!') and
               probe==[16,0,12,0,8,0,6,0,4,2] and tail==[1,0,0,PCP_POOL_BASE] and data[4:8]==struct.pack('<I',VERSION))
-        f.pool.update(total=300<<20,free=300<<20,big=None);f.u.mem_write(0xa1f1d98c+0x10*0x68+8,struct.pack('<I',300<<20));press(f,3);tick(f)
+        f.pool.update(total=300<<20,free=300<<20,big=None);f.u.mem_write(0xa1f1d98c+0x10*0x68+8,struct.pack('<I',300<<20));press(f,3);tick(f);lease(f)
         check('choosing-the-next-value-after-Mem!-tries-again',word(f,'z7_pcp_window_index')==2 and word(f,'z7_pcp_error')==0 and
               word(f,'z7_pcp_slots')==8 and labels(f).get(241)=='0.5')
         f=restore();pcp_setup(f);f.u.mem_write(0x100d85a8,b'\0\0\0\0');tick(f);enable(f);tick(f)
@@ -950,7 +957,7 @@ def precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put):
     if ok:
         h=struct.unpack_from('<15I',data);g1=struct.unpack_from('<16I',data,PCP_HEAD+PCP_GEN*1)
         fr=[struct.unpack_from('<8I',data,PCP_HEAD+16*PCP_GEN+PCP_FRAME*k) for k in range(4)]
-        ok=h[:2]==(0x5043375a,VERSION) and h[4]==8 and h[5]==16<<20 and h[7]==1 and h[8]==4 and g1[0]==1 and g1[6:10]==(4,1,2,0) and g1[14:16]==(2,1) and \
+        ok=h[:2]==(0x5043375a,VERSION) and h[4]==(0 if OWNED else 8) and h[5]==16<<20 and h[7]==1 and h[8]==4 and g1[0]==1 and g1[6:10]==(4,1,2,0) and g1[14:16]==(2,1) and \
            [x[2] for x in fr]==[pcp_id(n) for n in (201,202,203,204)] and [x[6] for x in fr]==[4,4,2,2] and \
            [x[7] for x in fr]==[0x1000,0x1000,0x101,2]
     check('log-records-the-generation-and-each-frame',ok)
@@ -978,7 +985,7 @@ def precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put):
     for n in range(401,406):pcp_job(f,n,seed=n);card(f);f.clock_offset+=50
     f.call(dispatch,2);tick(f);f.call(dispatch,4);half(f,False);tick(f);f.clock_offset+=1000;tick(f)
     files=sorted(k for k in f.sound_files if k.endswith('.JPG'))
-    check('a-three-slot-ring-saves-the-newest-three-in-the-window',word(f,'z7_pcp_slots')==3 and
+    check('a-three-slot-ring-saves-the-newest-three-in-the-window',(not ring(f) if OWNED else word(f,'z7_pcp_slots')==3) and
           files==['A:'+chr(92)+'PC_%04d.JPG'%n for n in (403,404,405)])
 
     # Nikon never ends the burst: bounded wait, re-stop, give up after 10 s.

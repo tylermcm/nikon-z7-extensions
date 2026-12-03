@@ -43,7 +43,7 @@ class NikonUnit(MenuUnit):
         self.effective_bias={}
         self.external_exposure=None;self.reject_property_value=None;self.j_after=None
         self.capture_latency_ms=0;self.remaining_capture_ms=0
-        self.extra_prefixes=('A:'+chr(92)+'DCIM'+chr(92),'A:'+chr(92)+'PS_','A:'+chr(92)+'Z7PSM.DAT','A:'+chr(92)+'Z7CLR.DAT','A:'+chr(92)+'Z7PRE.DAT','A:'+chr(92)+'Z7PRC.DAT','A:'+chr(92)+'Z7PC','A:'+chr(92)+'PC_','A:'+chr(92)+'Z7AFB.DAT','A:'+chr(92)+'Z7WAF.DAT')
+        self.extra_prefixes=('A:'+chr(92)+'DCIM'+chr(92),'A:'+chr(92)+'PS_','A:'+chr(92)+'PSC_','A:'+chr(92)+'Z7PSM.DAT','A:'+chr(92)+'Z7CLR.DAT','A:'+chr(92)+'Z7PRE.DAT','A:'+chr(92)+'Z7PRC.DAT','A:'+chr(92)+'Z7PC','A:'+chr(92)+'PC_','A:'+chr(92)+'Z7AFB.DAT','A:'+chr(92)+'Z7WAF.DAT')
         self.clr_native=[]   # (r0..r3) each time the stock upload worker 0x100D6130 is entered
         self.pre_native=[]   # (address, r0..r3) each time a stock still-image writer handler is entered
         self.tint_stubs=None;self.tint_calls=[]
@@ -1210,7 +1210,7 @@ def trk_checks(f,restore,check,word,labels,press,put,symbols):
     check('positions-outside-the-image-never-become-the-anchor',log['seeds'][3]==P(300,200) and word(f,'z7_trk_assists')==0)
 
 
-SECTIONS=('color','precap','precap-copy','about','wide-af','reacquire')
+SECTIONS=('color','precap','precap-copy','about','wide-af','reacquire','pixel-cal')
 
 
 def main():
@@ -1284,7 +1284,7 @@ def main():
     f=load();restore=snapshot(f)
     if a.colour_only:a.only='color'
     if a.only:
-        need={'color':'z7_clr_hook_a','precap':'z7_pre_hook_file','precap-copy':'z7_prc_card','about':'z7_about_hash','wide-af':'z7_waf_choice','reacquire':'z7_trk_step'}[a.only]
+        need={'color':'z7_clr_hook_a','precap':'z7_pre_hook_file','precap-copy':'z7_prc_card','about':'z7_about_hash','wide-af':'z7_waf_choice','reacquire':'z7_trk_step','pixel-cal':'z7_pcm_runs'}[a.only]
         assert need in symbols,'module has no %s section'%a.only
         if a.only=='color':
             colour_log_checks(f,restore,check,tick,word,symbols)
@@ -1298,6 +1298,33 @@ def main():
             waf_checks(f,restore,check,word,labels,press,put,focus='z7_trk_step' in symbols)
         elif a.only=='reacquire':
             trk_checks(f,restore,check,word,labels,press,put,symbols)
+        elif a.only=='pixel-cal':
+            B=chr(92)
+            def psc(f):return {k:v for k,v in f.sound_files.items() if k.startswith('A:'+B+'PSC_')}
+            def cmds(n):
+                out=[]
+                for k in range(n):
+                    c=((0,0),(1,0),(1,1),(0,1));x=20*c[k&3][0]+10*c[(k>>2)&3][0];y=18*c[k&3][1]+9*c[(k>>2)&3][1];out.append((x,y))
+                return out
+            # Baseline: an 8-shot group is never measured; whatever it leaves live is the series' own.
+            f=restore();choose(f,1,1);choose(f,0,1);trigger(f);tick(f,4)
+            check('cal-8-shot-group-is-not-measured',word(f,'z7_pcm_runs')==0 and not psc(f))
+            base_heap=sorted(f.heap_live.values())
+            for index,count in ((2,16),(3,32)):
+                f=restore();choose(f,1,index);choose(f,0,1);trigger(f);tick(f,4)
+                files=psc(f)
+                check(f'cal-{count}-shot-group-measures-once-and-writes-one-CSV',word(f,'z7_pcm_runs')==1 and len(files)==1)
+                text=next(iter(files.values()),b'').decode('ascii')
+                lines=[l for l in text.split(chr(13)+chr(10)) if l]
+                rows=[l.split(',') for l in lines[1:] if not l.startswith('#')]
+                check(f'cal-{count}-CSV-has-header-every-frame-and-summary',lines[0].startswith('frame,file,cmd_x,cmd_y') and len(rows)==count and lines[-1].startswith('# z7 pixel-shift calibration measure v1, shots %d'%count))
+                check(f'cal-{count}-CSV-commands-follow-the-series-geometry',[(int(r[2]),int(r[3])) for r in rows]==cmds(count))
+                check(f'cal-{count}-expected-shift-x-minus-16-per-20-y-plus-16-per-18',all(int(r[4])==round(-16*int(r[2])/20) and int(r[5])==round(16*int(r[3])/18) for r in rows))
+                check(f'cal-{count}-missing-NEF-fails-cleanly-as-E10',int(rows[0][-1])==10 and word(f,'z7_pmg_state')==3 and word(f,'z7_pmg_error')==10 and word(f,'z7_pcm_request')==0)
+                check(f'cal-{count}-file-named-after-the-first-frame',next(iter(files)).endswith('_%04d.CSV'%int(rows[0][1])))
+                check(f'cal-{count}-measuring-frees-all-memory-and-closes-files',sorted(f.heap_live.values())==base_heap and not f.sound_handles and f.heap_peak<64<<20)
+            f=restore();choose(f,0,1);trigger(f);tick(f,4)
+            check('cal-4-shot-group-is-not-measured',word(f,'z7_pcm_runs')==0 and not psc(f) and word(f,'z7_pmg_ready')==1)
         elif a.only=='precap-copy':
             precap_checks(f,restore,check,tick,word,symbols)
             precap_copy_checks(f,restore,check,tick,word,symbols)

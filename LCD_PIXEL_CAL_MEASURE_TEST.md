@@ -22,6 +22,19 @@ Each CSV line has the frame, file number, sensor command (x, y counts), the
 expected image shift, the measured shift (1/16 px), the difference, whether
 the frame could be measured, its brightness gain and an error code.
 
+## Checks run
+
+- Emulator, `audit_z7_pixel_nikon.py --only pixel-cal`, 16 checks: one CSV per
+  16- or 32-shot group with every frame and the series' exact commands,
+  expected shifts, a clean E10 when a NEF is missing, files closed and memory
+  returned; 4- and 8-shot groups are not measured.
+- Rebuilds: the pre-capture build d4966745 and the camera-verified merge build
+  de08429d are byte-identical, so nothing else changed.
+- PC tool: `compare_z7_pixel_cal.py` on the Nov 28 four-shot NEFs.
+
+The measurement itself is the merge's alignment pass, which matched the PC
+byte for byte on the camera on Nov 28. Reading 32 NEFs on the camera is new.
+
 ## Camera steps
 
 1. Tripod, a flat printed target with fine text and lines in both directions,

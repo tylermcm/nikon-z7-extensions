@@ -27,6 +27,8 @@ def main(argv=None):
     p.add_argument('csv', type=Path)
     p.add_argument('--photos', type=Path, required=True, help='Folder holding DSC_nnnn.NEF for the group')
     p.add_argument('--output', type=Path)
+    p.add_argument('--band', type=int, nargs=2, metavar=('TOP', 'BOTTOM'),
+                   help='measure only raw rows TOP..BOTTOM (where the calibration target is), with smaller tiles')
     a = p.parse_args(argv)
     rows = read_csv(a.csv)
     files = []
@@ -35,7 +37,11 @@ def main(argv=None):
         if not hits:
             raise SystemExit(f'missing NEF for file {r["file"]}')
         files.append(hits[0])
-    pc = measure(files)
+    if a.band:
+        top, bottom = a.band[0] // 2, a.band[1] // 2
+        pc = measure(files, tile=256, grid=(max(1, (bottom - top) // 256 * 2 - 1), 14), rows=(top, bottom))
+    else:
+        pc = measure(files)
     # Mean of the four colour planes per frame (frame 1 is the reference).
     pcx = [0.0] + [float(np.mean([pc[n][k]['dx'] for n in pc])) for k in range(len(files) - 1)]
     pcy = [0.0] + [float(np.mean([pc[n][k]['dy'] for n in pc])) for k in range(len(files) - 1)]

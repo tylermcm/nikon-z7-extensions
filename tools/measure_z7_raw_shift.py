@@ -31,18 +31,20 @@ def planes(path):
     return {NAMES[int(pat[y][x])]: a[y::2, x::2] for y in range(2) for x in range(2)}
 
 
-def measure(files, tile=512, grid=(5, 7)):
+def measure(files, tile=512, grid=(5, 7), rows=None):
+    """rows: (top, bottom) plane rows to place the tiles in (default: the whole frame)."""
     data = [planes(f) for f in files]
     han = np.outer(np.hanning(tile), np.hanning(tile))
     out = {}
     for name in ('R', 'G', 'G2', 'B'):
         h, w = data[0][name].shape
+        top, bottom = (0, h) if rows is None else rows
         rows = []
         for k in range(1, len(files)):
             r = []
             for ty in range(grid[0]):
                 for tx in range(grid[1]):
-                    y0 = int((h - tile) * ty / (grid[0] - 1)); x0 = int((w - tile) * tx / (grid[1] - 1))
+                    y0 = top + int((bottom - top - tile) * ty / max(grid[0] - 1, 1)); x0 = int((w - tile) * tx / (grid[1] - 1))
                     b = data[0][name][y0:y0 + tile, x0:x0 + tile]
                     if b.std() < 20:
                         continue

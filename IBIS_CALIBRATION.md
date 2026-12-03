@@ -77,6 +77,40 @@ status value (none, saved, failed). Values must fit the "Card" width.
 This is groundwork for the next item on the list: 8/16/32-shot in-camera
 merging with JPEG, NEFX and DNG output.
 
+## Measuring sub-pixel shifts (December 3)
+
+Three camera runs of step 1 showed the sensor moves repeat within about
+1/16 px, but the camera's measurement and the PC's raw-plane measurement of
+the same NEFs disagreed by up to 1 px. `tools/simulate_z7_pixel_align.py`
+renders Bayer frames of one scene at exactly known shifts and runs both
+methods on them (the camera's own code through `tools/z7_pixel_align_sim.c`).
+Worst error over 41 shifts (16 series positions, x and y sweeps in 1/8 px):
+
+| Scene | Camera method | PC method |
+| --- | --- | --- |
+| Real target with fine text, sharp | 0.56 px x, 5.4 px y (two wrong matches) | 0.66 px x, 0.79 px y |
+| Same, smoothed (sigma 2 px) | 0.19 px x, 0.31 px y | 0.07 px x, 0.08 px y |
+| Smooth noise, sigma 2 px | 0.06 px | 0.03 px |
+| Smooth noise, sigma 4 px | 0.06 px | 0.07 px |
+
+Detail finer than about 4 pixels per cycle aliases in each Bayer colour plane
+(each samples every second pixel) and pulls both methods toward whole plane
+samples. On smooth texture both are accurate to 1/16 px, which is the
+camera's reporting step. The real soft-target run was noisy for a second
+reason: most tiles had no texture, so their random results pulled the PC's
+median off.
+
+Calibration target: `tools/make_z7_calibration_target.py` writes three letter
+sheets of smooth grey noise (sigma 0.25 mm, edges fading to white). Taped in
+one row on a flat wall, shot square-on and in sharp focus with the row filling
+the frame width, the smoothing is about 2.5 px on the sensor and the camera's
+probe band (the middle 4% of the frame height) lies inside the sheets. Compare
+with `compare_z7_pixel_cal.py ... --band 1900 3600` so the PC measures only
+where the sheets are.
+
+The sharp-scene result also matters for the merge itself: on fine repeating
+detail the camera's alignment can lock onto a match several pixels away.
+
 ## Open questions
 
 - The probe band covers only the middle of the frame. Calibration may need

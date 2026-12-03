@@ -42,3 +42,15 @@ Fine detail near the sensor's resolution limit biases both sub-pixel methods,
 so neither can be used as calibration yet. Next: the same 32-shot run with the
 target slightly out of focus, which removes that detail; if camera and PC then
 agree, those numbers are the calibration data.
+
+## Calibration run with a soft target, December 3 (PSC_9002.CSV)
+
+Same setup with the target slightly out of focus. The camera now reads the
+four whole-pixel frames exactly, but both measurements got noisier: repeated
+positions differ by up to 0.75 px (against 1/16 px when sharp), and camera
+and PC still differ by up to 0.98 px in y (rms 0.48). Defocus removes the
+detail that biases the measurement and also the texture it needs.
+
+Calibration waits on a better measurement: test both methods on simulated
+frames with known shifts, and shoot a printed target with smooth, high-contrast
+detail several pixels wide, in sharp focus.

@@ -19,7 +19,7 @@ recovery is provided. Read [RISK_NOTICE.md](RISK_NOTICE.md).**
 
 Independent, modified research workspace for the **original Nikon Z7 C 3.80**.
 It grew from [WonderLantern's z7-qemu](https://github.com/WonderLantern/z7-qemu)
-emulator and follows [JKWTCN's Z7 II extensions](https://github.com/JKWTCN/z7ii-extensions).
+emulator and builds on [JKWTCN's Z7 II extensions](https://github.com/JKWTCN/z7ii-extensions).
 This repository was previously named WonderLanternZ7; old links redirect.
 This is not an official Nikon or Wonder Lantern release. Component licenses,
 credits and notices are preserved; see [CREDITS.md](CREDITS.md) and
@@ -232,8 +232,8 @@ label repair, histogram presets, movie LCD battery and Information page into one
 SD module for a single camera session on the installed host. It is not yet staged
 or camera-tested.
 
-[Upstream feature parity work](UPSTREAM_PARITY.md) now tracks all 22 headline
-Z7II features against a pinned upstream commit. The next combined
+[The original-Z7 roadmap](ROADMAP.md) tracks this project's own feature set.
+Parity with the Z7II project is no longer a goal. The next combined
 [photo highlights lab profile](LCD_HIGHLIGHTS_INTEGRATION.md) uses a newer offline
 host and separate settings journals; it is incompatible with the installed host.
 

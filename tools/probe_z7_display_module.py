@@ -1090,7 +1090,7 @@ def main():
                     check('pixel-shift-back-to-extras', settings_view() == 5)
                 if module['configuration'].get('af_buttons'):
                     def ab_state(): return int.from_bytes(camera.remote.memory(base + module['symbols']['z7_ab_state'], 4), 'little')
-                    row(0, 2)
+                    row(0, 5 if module['configuration'].get('precap') else 2)   # pre-capture Extras: after Version
                     key('ok', lambda: settings_view() == 6)
                     capture('af-buttons-page')
                     check('af-buttons-page-opens', settings_view() == 6 and ab_state() == 0)

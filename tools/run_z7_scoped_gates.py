@@ -26,11 +26,14 @@ sys.path.insert(0, str(ROOT / 'tools'))
 from z7_function_fingerprint import fingerprint, compare
 
 PY = str(ROOT / '.venv/Scripts/python.exe')
+if not Path(PY).is_file():   # Linux/cloud: the interpreter running this script (the lab venv)
+    PY = sys.executable
 HOST = '.private/builds/20261124-host-display-current-01'
 CLIP = '.private/builds/20261125-shutter-click-02/SHUTTER1.WAV'
 NEFS = ['.private/photos/20261128-uncompressed-run/DSC_%d.NEF' % n for n in range(8678, 8682)]
 MERGE = '.private/research/20261128-align2/aligned-a'
-SOURCES = {'precap-owned': 'lcd_precap_owned_checkpoint.c', 'precap-admission': 'lcd_precap_admission_checkpoint.c', 'precap': 'lcd_precap_checkpoint.c', 'precap-copy': 'lcd_precap_copy_checkpoint.c',
+SOURCES = {'precap': 'lcd_precap_checkpoint.c', 'precap-af': 'lcd_precap_af_checkpoint.c', 'precap-af-wide': 'lcd_precap_af_wide_checkpoint.c',
+           'precap-admission': 'lcd_precap_admission_checkpoint.c', 'precap-owned': 'lcd_precap_owned_checkpoint.c', 'precap-copy': 'lcd_precap_copy_checkpoint.c',
            'precap-log': 'lcd_precap_log_checkpoint.c', 'wide-af': 'lcd_wide_af_checkpoint.c', 'reacquire': 'lcd_reacquire_checkpoint.c', 'pixel-nikon-menu': 'lcd_pixel_nikon_checkpoint.c',
            'color-log': 'lcd_color_log_checkpoint.c', 'color-tint': 'lcd_color_tint_checkpoint.c',
            'color-style': 'lcd_color_style_checkpoint.c', 'color-probe': 'lcd_color_probe_checkpoint.c'}
@@ -66,11 +69,39 @@ def gates_for(names):
     return chosen, why
 
 
+# Inputs that exist only on the owner's PC. Without them a gate is reported
+# as unavailable (never as passed); sections that do not read them still run.
+SECTION_SYMBOLS = {'capture:color': 'z7_clr_hook_a', 'capture:precap': 'z7_pre_hook_file',
+                   'capture:precap-copy': 'z7_prc_card', 'capture:about': 'z7_about_hash'}
+
+
+def private_inputs_missing(gate):
+    if gate == 'capture:full':
+        need = NEFS + [MERGE + '/merge.tif', MERGE + '/result.json']
+    elif gate == 'display':
+        need = ['.private/tmp/run-pixel-native-display-suite.py']
+    else:
+        return []
+    return [n for n in need if not (ROOT / n).is_file()]
+
+
+def clip_path(out):
+    if (ROOT / CLIP).is_file():
+        return CLIP
+    # Scoped sections only load the clip; a synthetic one keeps them runnable.
+    path = out / 'synthetic-shutter.wav'
+    if not path.is_file():
+        sys.path.insert(0, str(ROOT / 'tools'))
+        import audit_z7_lcd_shutter_sound as shutter
+        path.write_bytes(shutter.wav([((i * 37) % 20000) - 10000 for i in range(4800)]))
+    return str(path)
+
+
 def command(gate, module, out):
     if gate == 'capture:admission':
         return [PY, 'tools/audit_z7_capture_admission.py', '--main', HOST+'/module-host.emulator.main.bin',
                 '--module', str(module), '--output', str(out/'capture-admission.json')]
-    capture = [PY, 'tools/audit_z7_pixel_nikon.py', '--host', HOST, '--module', str(module), '--clip', CLIP,
+    capture = [PY, 'tools/audit_z7_pixel_nikon.py', '--host', HOST, '--module', str(module), '--clip', clip_path(out),
                '--merge-nefs', *NEFS, '--merge-tif', MERGE + '/merge.tif', '--merge-result', MERGE + '/result.json']
     if gate == 'capture:full':
         return capture + ['--output', str(out / 'capture.json')]
@@ -112,6 +143,7 @@ def run(gate, module, out, frozen):
 
 
 def main():
+    global HOST
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--flag', required=True, choices=sorted(SOURCES))
     p.add_argument('--baseline', type=Path, help='fingerprint.json of the last gated build')
@@ -120,7 +152,10 @@ def main():
     p.add_argument('--module', type=Path, help='already built candidate directory (default: build it)')
     p.add_argument('--output', type=Path, required=True)
     p.add_argument('--dry-run', action='store_true', help='show the plan only')
+    p.add_argument('--host', help='module host build directory (default: %s)' % HOST)
     a = p.parse_args()
+    if a.host:
+        HOST = a.host
     out = a.output.resolve(); out.mkdir(parents=True, exist_ok=False)
     source = ROOT / 'z7-native-modules/plugins' / SOURCES[a.flag]
     new = fingerprint(source)
@@ -155,13 +190,36 @@ def main():
                        stdout=subprocess.DEVNULL)
     meta = json.loads((module / 'module.json').read_text())
     report['module_sha256'] = meta['module_sha256']
+    unavailable = {}
+    for g in list(plan):
+        missing = private_inputs_missing(g)
+        if not missing:
+            continue
+        unavailable[g] = missing; plan.remove(g)
+        if g == 'capture:full':   # still run every section that needs no private input
+            for section, symbol in SECTION_SYMBOLS.items():
+                if symbol in meta['symbols'] and section not in plan:
+                    plan.insert(0, section)
+    for g, missing in unavailable.items():
+        print('UNAVAILABLE %-13s needs %s' % (g, ', '.join(missing[:2]) + (' ...' if len(missing) > 2 else '')))
+    # The emulator gate runs on its own afterwards: its watchdog is wall-clock.
+    pooled = [g for g in plan if g != 'qemu']
     with ThreadPoolExecutor(max_workers=6) as pool:
-        results = list(pool.map(lambda g: run(g, module.resolve(), out, frozen), plan))
+        results = list(pool.map(lambda g: run(g, module.resolve(), out, frozen), pooled))
+    if 'qemu' in plan:
+        results.append(run('qemu', module.resolve(), out, frozen))
     report['results'] = results; report['passed'] = all(r['passed'] for r in results)
+    report['unavailable'] = unavailable
+    report['complete'] = not unavailable
     (out / 'report.json').write_text(json.dumps(report, indent=1) + '\n')
     for r in results:
         print('%s %-20s %s (%d s)' % ('PASS' if r['passed'] else 'FAIL', r['gate'], r['detail'], r['seconds']))
-    print('ALL PASSED' if report['passed'] else 'FAILED')
+    if not report['passed']:
+        print('FAILED')
+    elif unavailable:
+        print('ALL RUN GATES PASSED; NOT COMPLETE: %s unavailable here' % ', '.join(unavailable))
+    else:
+        print('ALL PASSED')
     sys.exit(0 if report['passed'] else 1)
 
 

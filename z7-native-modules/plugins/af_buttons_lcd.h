@@ -36,6 +36,9 @@ volatile uint32_t z7_ab_steps, z7_ab_applied, z7_ab_refused, z7_ab_last, z7_ab_s
 static uint32_t z7_ab_observed, z7_ab_quiet, z7_ab_retry;
 static _Alignas(64) uint32_t z7_ab_record[16];
 static struct z7_af_runtime z7_ab_runtime;
+#ifdef Z7_AB_EXCLUSIVE
+static uint32_t z7_ab_exclusive_busy(void);   /* defined by the checkpoint after its features */
+#endif
 
 static uint32_t z7_ab_check(uint32_t state) { return AB_MAGIC ^ (AB_VERSION<<8) ^ (state*0x9e3779b1u) ^ 0x5a5a5a5au; }
 static uint32_t z7_ab_choice(uint32_t state, uint32_t row) { return state>>(AB_BITS*row)&7u; }
@@ -98,6 +101,11 @@ static void z7_ab_update(void)
     ++z7_ab_steps;
     uint32_t photo=!*(const volatile uint8_t *)(uintptr_t)0xa18237c6u &&
         !*(const volatile uint8_t *)(uintptr_t)(0xa201d4d0u+0x40u);
+#ifdef Z7_AB_EXCLUSIVE
+    /* A press during a pixel-shift series or pre-capture burst is dropped,
+     * not deferred: outside photo context the policy clears pending presses. */
+    if (photo && z7_ab_exclusive_busy()) photo=0;
+#endif
     uint32_t r=z7_af_runtime_step(&z7_ab_runtime,photo,0,z7_af_native_none_buttons());
     if (!r) return;
     z7_ab_last=z7_ab_runtime.last|r<<16;

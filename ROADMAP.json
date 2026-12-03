@@ -1,0 +1,232 @@
+{
+  "schema": 2,
+  "direction": "Independent original-Z7 roadmap. Features are chosen and designed for the original Z7 on its own terms; matching another project feature-for-feature is not a goal.",
+  "scope": "Research, builds, offline checks and camera verification are distinct. No feature is marked complete from emulator results alone.",
+  "reference_projects": [
+    {
+      "repository": "https://github.com/JKWTCN/z7ii-extensions",
+      "role": "Credited prior art for the module framework and several feature concepts. Consulted for ideas and when stuck; not tracked or matched release-for-release.",
+      "last_reviewed_commit": "321bdfb48656f5305db0cfeb6203e948ad3814f8",
+      "last_reviewed": "2026-11-27"
+    }
+  ],
+  "features": [
+    {
+      "id": "framing-grid",
+      "name": "Framing grid",
+      "status": "partial",
+      "remaining": "Center cross supplies 2x2 midlines; upstream output coverage and rounding parity remain to assess",
+      "local_review": "LCD_GRID_PERSISTENCE_REVIEW.md",
+      "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/framing-grid.md"
+    },
+    {
+      "id": "histogram-horizon",
+      "name": "Histogram and virtual horizon",
+      "status": "partial",
+      "remaining": "LCD candidate integrated; EVF and real statistics/pixels pending",
+      "local_review": "LCD_HISTOGRAM_PRESETS_REVIEW.md",
+      "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/histogram-horizon.md"
+    },
+    {
+      "id": "portrait-ui",
+      "name": "Portrait display",
+      "status": "research",
+      "remaining": "Native geometry/input/draw foundations; complete rotating UI not integrated",
+      "local_review": "z7-native-modules/PORTRAIT_RESEARCH.md",
+      "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/portrait-ui.md"
+    },
+    {
+      "id": "photo-highlights",
+      "name": "Photo shooting highlights",
+      "status": "partial",
+      "remaining": "Combined LCD API72/v4 integration passes offline checks; host installation, physical stripes, EVF/portrait and lifecycle remain",
+      "local_review": "LCD_HIGHLIGHTS_INTEGRATION.md",
+      "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/photo-highlights.md"
+    },
+    {
+      "id": "custom-disp",
+      "name": "Custom DISP pages",
+      "status": "partial",
+      "remaining": "Four presets and optional fifth native page; camera and native-list parity pending",
+      "local_review": "LCD_INFORMATION_PAGE_REVIEW.md",
+      "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/custom-disp.md"
+    },
+    {
+      "id": "focal-length",
+      "name": "Focal length display",
+      "status": "partial",
+      "remaining": "LCD implementation exists; lens coverage and lifecycle pending",
+      "local_review": "FOCAL_LENGTH_RESEARCH.md",
+      "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/focal-length.md"
+    },
+    {
+      "id": "battery-percent",
+      "name": "Battery percentage display",
+      "status": "partial",
+      "remaining": "Photo LCD owner reports; movie LCD candidate awaits hardware",
+      "local_review": "LCD_MOVIE_BATTERY_REVIEW.md",
+      "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/battery-percent.md"
+    },
+    {
+      "id": "movie-recording-limit",
+      "name": "Extended movie recording",
+      "status": "partial",
+      "remaining": "Native ceiling experiment and differential capacity checks pass; full recorder propagation/stop/split/thermal paths and hardware long recording remain unverified",
+      "local_review": "MOVIE_DURATION_RESEARCH.md",
+      "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/movie-recording-limit.md"
+    },
+    {
+      "id": "video-rotation",
+      "name": "Automatic video orientation",
+      "status": "research",
+      "remaining": "Cumulative native dispatcher-to-metadata cycles verified with supplied file operations/contexts; actual file splitting, negative-I/O lifecycle, playable media and physical scheduling/orientation remain pending",
+      "local_review": "MOVIE_ORIENTATION_RESEARCH.md",
+      "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/video-rotation.md"
+    },
+    {
+      "id": "jpeg-pre-capture",
+      "name": "JPEG pre-capture",
+      "status": "in_progress",
+      "remaining": "Camera runs Dec 1: c24db7d1 refused for memory (native heap 12-16 MB free); ef82b109 leases the ring from Nikon's image pool 0x10 (8 x 16 MB on the camera) but every burst request returns 0x1C; the AF-admission bypass b6283c2c (--precap-admission) passed the AF check and was still refused (input busy word 0xA238C284 = 4/5). Next: trace that busy word / the owned half-press trial (--precap-owned, offline), then DMA copy if needed and Photo shooting menu placement",
+      "local_review": "JPEG_PRECAPTURE_RESEARCH.md",
+      "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/jpeg-pre-capture.md"
+    },
+    {
+      "id": "shutter-sound",
+      "name": "Silent shutter sound",
+      "status": "partial",
+      "remaining": "Works on the camera inside the LCD module (Nov 25): sound on every photo and burst frame in Silent photography, volume row with preview, level saved in Z7SND.DAT. Sound lab: digital 8/9 clean, driver tone must stay at 31 (37 stopped audio). OFF/1-9 build works on the camera and is installed. Sound choice from A:/SHUTTER/SOUND01-10.WAV works on the camera and is installed (8b2b30b1); first-shot-only option and per-boot log remain. October firmware-patch build stays on hold.",
+      "local_review": "LCD_SHUTTER_SOUND_TEST.md",
+      "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/shutter-sound.md"
+    },
+    {
+      "id": "filtered-playback",
+      "name": "Filtered playback",
+      "status": "idea",
+      "remaining": "Native playback index and filter bindings needed",
+      "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/filtered-playback.md"
+    },
+    {
+      "id": "af-area-shortcut",
+      "name": "AF-area shortcuts",
+      "status": "in_progress",
+      "remaining": "Merged into the current module line (Dec 2): lcd_precap_af_checkpoint.c (--precap-af, 7fe303d3, module 60DA5C20) is pre-capture v1 c24db7d1 plus AF-area buttons on Extras row 6; presses are dropped while a pixel-shift series or pre-capture burst runs. 48 offline checks and 63 emulator checks pass; c24db7d1, e33474d1 and the frozen builds rebuild byte for byte. Remaining: owner-PC pixel-line gates (run_z7_scoped_gates.py --flag precap-af), then the camera test (LCD_PRECAP_AF_BUTTONS_TEST.md), including whether the AF-area icon refreshes without a half-press. Natives: AF-area 0x568, focus mode 0x567, f2 assignments 0x1048-0x1057 (see AF_SHORTCUT_RESEARCH.md).",
+      "local_review": "LCD_PRECAP_AF_BUTTONS_TEST.md",
+      "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/af-area-shortcut.md"
+    },
+    {
+      "id": "custom-wide-area-af",
+      "name": "Wide-area AF size (original-Z7 custom wide area)",
+      "status": "in_progress",
+      "remaining": "Geometry decoded and re-verified (WIDE_AREA_AF_RESEARCH.md): ROM 0x114B64DC -> bank A 0xA23685BC (photo) / B 0xA2368DE4 by 0x1016D816; 0x10167FD6 copies a bank to the live block 0xA2367D94. 72 rows = 8 AF-area groups x 9 image areas; Wide-L is group 4. Candidate --precap-af-wide (6bcac49e): Extras > AF-area buttons > Wide-L size (Nikon/Small/Large/Wide/Tall) rewrites the Wide-L rows of bank A and the live block, 47 offline checks against the Python model (every row passes Nikon's row check 0x10164794), 48 AF checks, QEMU walk. Reader trace (Dec 2): the live-view front end (FrontEndService, 0x100738DE) builds the AF rectangle from the live row via Nikon's locked getter 0x1016E5C8; the box sizes exist nowhere else in the image; Nikon re-copies bank A to the live block only on a photo/movie bank switch (0x1016F132). Camera: confirm focus follows the resized box and when the frame redraws (LCD_WIDE_AREA_TEST.md). Not planned: Z7II-style C1/C2 modes with subject detection. Parallel local prototype (Dec 1, merged Dec 2): --wide-af (wide_af_size.h), Extras > Wide-area L size Std/1/2/3/4/Big/Max, rewrites Wide-area L in both RAM banks and the live block, 14 offline checks; see WIDE_AREA_L_EXTRAS_PROTOTYPE.md. Offline only; one of the two is to be chosen.",
+      "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/custom-wide-area-af.md",
+      "local_review": "WIDE_AREA_AF_RESEARCH.md"
+    },
+    {
+      "id": "subject-tracking",
+      "name": "Subject tracking",
+      "status": "research",
+      "remaining": "The Z7 has the Z7 II's native tracker: the Auto-area OK path (GUI enter 0x10296FC1, core 0x102033D3) and the template matcher 0x10100ED3. Still needed: the tracking-state, exit and cancel helpers, AF-C/live-view gating, menu entries, persistence and camera runs",
+      "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/subject-tracking.md",
+      "local_review": "SUBJECT_TRACKING_RESEARCH.md"
+    },
+    {
+      "id": "focus-improvements",
+      "name": "Focus improvements",
+      "status": "research",
+      "remaining": "Reacquire after occlusion prototype (track_reacquire.h, --reacquire, Extras > Focus > Reacquire Off/On, volatile): On puts the module's port of upstream's step in Nikon's tracker handler slots 0xA18BB70C/0xA18BC90C (step 0x100B85F7, matcher 0x10100ED3, work block 0xA238FD6C), Off restores Nikon's step; 20 offline Unicorn checks. Upstream's Auto-area, standby, subject-type and live-view gates have no Z7 twins yet (the Z7 job has no Auto-area byte). Slot addresses come from QEMU without AF, so camera runs, persistence and the Setup-menu placement remain",
+      "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/focus-improvements.md",
+      "local_review": "SUBJECT_TRACKING_RESEARCH.md"
+    },
+    {
+      "id": "pixel-shift",
+      "name": "Pixel shift shooting",
+      "status": "partial",
+      "remaining": "Four-shot v2 camera result and corrected real-NEF merge exist. Current offline candidate adds Photo shooting entry, full-press worker bridge, Nikon delay choices, numeric 00-30 second interval, native folder/reset controls, reversible NEF-only quality and saved preferences with boot Off. AE bracketing remains unavailable. Physical input, timing, quality restoration, folder durability, new workflow and 8/16/32 geometry are unverified; expanded merge is synthetic only. NX Studio tags, in-camera merge, interruption/recovery and full hardware parity remain unfinished. Dec 1: the Photo menu row copied its event list without the 0x2F2 terminator (layout-dependent crash in variants); fixed with the label rebind in candidate c24db7d1, awaiting a camera run.",
+      "local_review": "LCD_PIXEL_NATIVE_TEST.md",
+      "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/pixel-shift.md"
+    },
+    {
+      "id": "wifi-settings",
+      "name": "Wi-Fi settings",
+      "status": "idea",
+      "remaining": "Original-Z7 radio/service capability and settings review needed",
+      "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/wifi-settings.md"
+    },
+    {
+      "id": "ftp-upload",
+      "name": "FTP upload",
+      "status": "idea",
+      "remaining": "Original-Z7 file selection/network transport/service integration needed",
+      "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/ftp-upload.md"
+    },
+    {
+      "id": "browser-gallery",
+      "name": "Browser gallery",
+      "status": "idea",
+      "remaining": "Original-Z7 card index/network HTTP integration needed",
+      "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/browser-gallery.md"
+    },
+    {
+      "id": "composition-reference",
+      "name": "Composition reference",
+      "status": "idea",
+      "remaining": "Original-Z7 image decoding/overlay/picker integration needed",
+      "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/composition-reference.md"
+    },
+    {
+      "id": "menu-localization",
+      "name": "Menu localization",
+      "status": "idea",
+      "remaining": "Native language bindings and separately licensed glyph integration needed",
+      "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/menu-localization.md"
+    },
+    {
+      "id": "inverted-photo-orientation",
+      "name": "Upside-down photo EXIF orientation",
+      "status": "partial",
+      "remaining": "EXIF Orientation 3 and in-camera playback of upside-down photos both work on the camera (Nov 25-26) in the installed LCD module (8dcee0e0). Playback only knows photos taken upside down with the module; NEF/JPEG+NEF, edge pixels and a Rotate-inverted menu switch remain.",
+      "local_review": "LCD_EXIF_ORIENTATION_TEST.md",
+      "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/2b596ab/docs/inverted-playback.md"
+    },
+    {
+      "id": "flexible-color-presets",
+      "name": "Flexible Color / NP3 presets from SD",
+      "status": "in_progress",
+      "remaining": "Tone curves already reach the camera without a module: tools/z7_np3_convert.py turns a Flexible Color NP3 into a Picture Control the Z7 loads natively. What only the module path adds is hue (CPXS colour tables), and its fitter (fit_z7_cpxs_style.py) needs the CPXS response probe fb8a2716 run on the camera first. Blocked on that camera run; a module menu of tone-only presets is not planned (it would duplicate the converter). In-camera tables: photo colour tables logged and modified (tint test works); tone-only Portra 800 (6db2dbbd) works mechanically.",
+      "local_review": "LCD_PIXEL_SHIFT_CAMERA_TEST.md",
+      "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/8916ac34ede308aa713fda9d54c790f33749b910/docs/flexible-color.md"
+    },
+    {
+      "id": "raw-video",
+      "name": "RAW video recording / CinemaDNG",
+      "status": "idea",
+      "remaining": "Added upstream after the f298964 pin (preview.49-52, Nov 28-29). Upstream plugins/movie_raw is ~300 KB: RAW12 frames (3826x2158 lossless / uncompressed, 2070x1166 for 1080p) streamed to CFexpress with NVMe/PCI timing, exFAT prefetch and size segments into a .ZRV container, PCM audio and MOV sync, converted on a PC to CinemaDNG (tools/zrv_cinemadng). Not reviewed for the original Z7; a port means re-deriving the card bandwidth path. Large, not started.",
+      "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/8916ac34ede308aa713fda9d54c790f33749b910/docs/movie-raw.md"
+    },
+    {
+      "id": "firmware-version",
+      "name": "Custom firmware version",
+      "status": "in_progress",
+      "remaining": "Display settings > Extras > Version shows the module ID (computed on the camera, equal to module.json module_id) and the C 3.80 target; host revision line not yet shown; offline checks only",
+      "local_review": "FIRMWARE_VERSION.md",
+      "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/12ffacd63725c7acf6e9edc3bce9a87fd85d37af/docs/firmware-version.md"
+    },
+    {
+      "id": "ibis-calibration",
+      "name": "Pixel shift half-step calibration",
+      "status": "idea",
+      "remaining": "Added upstream after the f298964 pin. In-camera calibration of the half-step D7 commands from measured RAW shifts; the Z7 uses PC-measured scales (x 20 / y 18 steps per pixel) today",
+      "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/12ffacd63725c7acf6e9edc3bce9a87fd85d37af/docs/IBIS-calibration.md"
+    },
+    {
+      "id": "host-module-version",
+      "name": "Host and module version display",
+      "status": "idea"
+    }
+  ],
+  "deferred": [
+    "Brief startup grid transition, at owner's request"
+  ],
+  "camera_flash_authorized": false
+}

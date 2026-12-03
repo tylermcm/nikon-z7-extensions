@@ -58,7 +58,3 @@ byte-for-byte equal to the [computer merge](PIXEL_SHIFT_MERGE.md)). Next, in
 order: an 8-shot camera trial, JPEG, NEFX and DNG merge output, 16- and 32-shot
 half-pixel series with Z7 sensor-move steps, then automatic calibration for each
 shot count. No model-specific native setters are copied from the Z7 II.
-
-Exposure merge (double exposure) is planned: take a shot, see it over live
-view, line up the second and merge them in camera. It starts from Nikon's own
-Multiple exposure feature, which already merges and overlays shots on the Z7.

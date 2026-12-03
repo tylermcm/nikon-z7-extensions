@@ -147,13 +147,6 @@
       "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/86c6a37/docs/pixel-shift.md"
     },
     {
-      "id": "exposure-merge",
-      "name": "Exposure merge (double exposure)",
-      "status": "idea",
-      "remaining": "Planned workflow: turn on Exposure merge, take the first shot, see it as an overlay in live view, line up and take the second, and the camera merges them. Nikon's own Multiple exposure (Photo shooting menu) already merges 2-10 NEFs in camera with Add, Average, Lighten or Darken and can show earlier shots over live view (Overlay shooting). First step: research where C 3.80 keeps those settings so one shortcut can arm a two-shot merge with overlay on. Later: overlay opacity, extra blend modes such as Screen, and a JPEG from the card as the first image. Nothing is built.",
-      "reference_doc": "https://onlinemanual.nikonimglib.com/z7_z6/en/09_menu_guide_03_28.html"
-    },
-    {
       "id": "wifi-settings",
       "name": "Wi-Fi settings",
       "status": "idea",

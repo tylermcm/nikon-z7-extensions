@@ -20,7 +20,7 @@ volatile uint32_t z7_pcm_keys[PCM_MAX],z7_pcm_count,z7_pcm_request,z7_pcm_runs,z
 static int16_t z7_pcm_cmd[PCM_MAX][2];
 struct pcm_result { int32_t x16,y16; uint32_t measured,gain,error; };
 static struct pcm_result z7_pcm_result[PCM_MAX];
-static char z7_pcm_text[(PCM_MAX+4u)*PCM_LINE];
+static _Alignas(64) char z7_pcm_text[(PCM_MAX+4u)*PCM_LINE];   /* card writes use 64-byte aligned buffers */
 
 /* Worker, when a group completes: keep the last complete group's files and commands. */
 static void z7_pcm_record(uint32_t shots,uint32_t groups,uint32_t photos)

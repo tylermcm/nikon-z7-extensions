@@ -3,11 +3,13 @@
  * writes the TIF the camera would write.
  * Usage: harness out.tif a b c d [--nominal] [--bump k dx dy]
  *   --nominal   skip alignment (version-1 output)
- *   --bump      move frame k's raw content by whole pixels (simulated tripod bump) */
+ *   --bump      move frame k's raw content by whole pixels (simulated tripod bump)
+ *   --dng path  also write the DNG the camera would write */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "pixel_merge_core.h"
+#include "pixel_merge_dng.h"
 
 static uint16_t *load_raw(FILE *in,const struct pmg_frame *f)
 {
@@ -36,9 +38,10 @@ static void bump(uint16_t *raw,int dx,int dy)
 int main(int argc,char **argv)
 {
     if (argc<6) { fprintf(stderr,"usage: %s out.tif a b c d [--nominal] [--bump k dx dy]\n",argv[0]); return 2; }
-    int nominal=0,bk=-1,bdx=0,bdy=0;
+    int nominal=0,bk=-1,bdx=0,bdy=0;const char *dng=0;
     for (int i=6;i<argc;++i) {
         if (!strcmp(argv[i],"--nominal")) nominal=1;
+        else if (!strcmp(argv[i],"--dng") && i+1<argc) dng=argv[++i];
         else if (!strcmp(argv[i],"--bump") && i+3<argc) { bk=atoi(argv[i+1]);bdx=atoi(argv[i+2]);bdy=atoi(argv[i+3]);i+=3; }
     }
     struct pmg_frame f[4]; uint16_t *raw[4];
@@ -80,5 +83,18 @@ int main(int argc,char **argv)
         fwrite(row,2,PMG_W*3,out);
     }
     fclose(out);
+    if (dng) {
+        FILE *d=fopen(dng,"wb");
+        static uint8_t dh[PMG_DNG_HEADER];
+        if (!d || !pmg_dng_header(dh,&f[0])) return 4;
+        fwrite(dh,1,sizeof dh,d);
+        for (uint32_t y=0;y<PMG_H;++y) {
+            const uint16_t *centre[4];
+            for (int k=0;k<4;++k) centre[k]=raw[k]+(size_t)((int32_t)(PMG_TOP+y)+plan[k].iy)*PMG_RAW_W;
+            pmg_row_dng(row,centre,y,&f[0],plan);
+            fwrite(row,2,PMG_W*3,d);
+        }
+        fclose(d);
+    }
     return 0;
 }

@@ -16,7 +16,7 @@ from audit_z7_pixel_release import RELEASE, SW0, RSLOT
 from audit_z7_vr_move import SLOT, BUSY, CENTRE, DELAY
 from audit_z7_lcd_shutter_sound import WAV, PIXPREF
 from audit_z7_lcd_grid_persistence import NEW, OBJECT, v3record
-from audit_z7_settings_files import PATHS
+from audit_z7_settings_files import PATHS, NOT_FOUND
 from build_z7_module_host import STATE
 from prepare_flash_review import require_private_output
 from decode_z7_pixel_menu_log import decode
@@ -43,7 +43,7 @@ class NikonUnit(MenuUnit):
         self.effective_bias={}
         self.external_exposure=None;self.reject_property_value=None;self.j_after=None
         self.capture_latency_ms=0;self.remaining_capture_ms=0
-        self.extra_prefixes=('A:'+chr(92)+'DCIM'+chr(92),'A:'+chr(92)+'PS_','A:'+chr(92)+'PSC_','A:'+chr(92)+'Z7PSM.DAT','A:'+chr(92)+'Z7CLR.DAT','A:'+chr(92)+'Z7PRE.DAT','A:'+chr(92)+'Z7PRC.DAT','A:'+chr(92)+'Z7PC','A:'+chr(92)+'PC_','A:'+chr(92)+'Z7AFB.DAT','A:'+chr(92)+'Z7WAF.DAT')
+        self.extra_prefixes=('A:'+chr(92)+'DCIM'+chr(92),'A:'+chr(92)+'PS_','A:'+chr(92)+'PSC_','A:'+chr(92)+'Z7PSM.DAT','A:'+chr(92)+'Z7CLR.DAT','A:'+chr(92)+'Z7PRE.DAT','A:'+chr(92)+'Z7PRC.DAT','A:'+chr(92)+'Z7PC','A:'+chr(92)+'PC_','A:'+chr(92)+'Z7AFB.DAT','A:'+chr(92)+'Z7WAF.DAT','A:'+chr(92)+'Z7FOP.')
         self.clr_native=[]   # (r0..r3) each time the stock upload worker 0x100D6130 is entered
         self.pre_native=[]   # (address, r0..r3) each time a stock still-image writer handler is entered
         self.tint_stubs=None;self.tint_calls=[]
@@ -1210,7 +1210,7 @@ def trk_checks(f,restore,check,word,labels,press,put,symbols):
     check('positions-outside-the-image-never-become-the-anchor',log['seeds'][3]==P(300,200) and word(f,'z7_trk_assists')==0)
 
 
-SECTIONS=('color','precap','precap-copy','about','wide-af','reacquire','pixel-cal')
+SECTIONS=('color','precap','precap-copy','about','wide-af','reacquire','pixel-cal','merge2')
 
 
 def main():
@@ -1219,6 +1219,7 @@ def main():
     p.add_argument('--merge-nefs',type=Path,nargs=4,required=True,help='Four uncompressed camera NEFs (private)')
     p.add_argument('--merge-tif',type=Path,required=True,help='PC core aligned output for the same NEFs (check_z7_pixel_merge.py)')
     p.add_argument('--merge-result',type=Path,required=True,help='check_z7_pixel_merge.py result.json for the same run (plans, colour)')
+    p.add_argument('--merge-dng',type=Path,help='PC DNG for the same NEFs (z7_pixel_merge_host --dng); needed by --only merge2')
     p.add_argument('--only',choices=SECTIONS,help='Scoped gate: run only this feature section (see tools/run_z7_scoped_gates.py)')
     p.add_argument('--colour-only',action='store_true',help='Same as --only color')
     p.add_argument('--warm-only',action='store_true',help='Development run omitting cold preference reloads; report scope records this')
@@ -1284,7 +1285,7 @@ def main():
     f=load();restore=snapshot(f)
     if a.colour_only:a.only='color'
     if a.only:
-        need={'color':'z7_clr_hook_a','precap':'z7_pre_hook_file','precap-copy':'z7_prc_card','about':'z7_about_hash','wide-af':'z7_waf_choice','reacquire':'z7_trk_step','pixel-cal':'z7_pcm_runs'}[a.only]
+        need={'color':'z7_clr_hook_a','precap':'z7_pre_hook_file','precap-copy':'z7_prc_card','about':'z7_about_hash','wide-af':'z7_waf_choice','reacquire':'z7_trk_step','pixel-cal':'z7_pcm_runs','merge2':'z7_fop_done'}[a.only]
         assert need in symbols,'module has no %s section'%a.only
         if a.only=='color':
             colour_log_checks(f,restore,check,tick,word,symbols)
@@ -1298,6 +1299,55 @@ def main():
             waf_checks(f,restore,check,word,labels,press,put,focus='z7_trk_step' in symbols)
         elif a.only=='reacquire':
             trk_checks(f,restore,check,word,labels,press,put,symbols)
+        elif a.only=='merge2':
+            # Merge groundwork build: the 4-shot merge also writes PS_nnnn.DNG, and the first
+            # merge after power-on runs the file-call probe (A:\Z7FOP.LOG) before measuring.
+            assert a.merge_dng,'--only merge2 needs --merge-dng'
+            B=chr(92)
+            def fop(f):
+                lines=f.sound_files.get('A:'+B+'Z7FOP.LOG',b'').decode('ascii','replace').split('\r\n')
+                return [[tuple(t.split('=',1)) for t in line.split() if '=' in t] for line in lines if line and not line.startswith('#')]
+            def merge_setup(f):
+                pc=json.loads(a.merge_result.read_text())['core'];plans=pc['plans'];frames=[]
+                for i,nef in enumerate(a.merge_nefs):
+                    data=nef.read_bytes()
+                    u16=lambda o:struct.unpack_from('<H',data,o)[0];u32=lambda o:struct.unpack_from('<I',data,o)[0]
+                    def entry(ifd,tag):return next(ifd+2+12*j for j in range(u16(ifd)) if u16(ifd+2+12*j)==tag)
+                    raw_ifd=u32(u32(entry(u32(4),0x14a)+8)+4);strip=u32(entry(raw_ifd,0x111)+8)
+                    f.sound_files[NEF_DIR+'DSC_%04d.NEF'%(8678+i)]=data[:strip+(8+plans[i][1]-2+12)*14512]
+                    frames.append([strip,*pc['black'],*pc['gain']])
+                f.measure=(0,frames,plans)
+            f=restore();choose(f,0,1);trigger(f);tick(f,3)
+            check('merge2-records-the-4-shot-group',word(f,'z7_pmg_ready')==1 and word(f,'z7_fop_done')==0)
+            put(f,'z7_settings_view',7);labels(f);press(f,6)
+            heap_before=dict(f.heap_live);merge_setup(f)
+            press(f,0);tick(f)
+            band=8*8256*6
+            tif=f.sound_files.get('A:'+B+'PS_8678.TIF',b'');dng=f.sound_files.get('A:'+B+'PS_8678.DNG',b'')
+            check('merge2-TIF-first-band-still-equals-PC-core',tif==a.merge_tif.read_bytes()[:512+band] and getattr(f,'measure_calls',0)==1)
+            ref=a.merge_dng.read_bytes()[:2048+band]
+            if dng!=ref:print('DNG-DIFF',len(dng),len(ref),next((i for i in range(min(len(dng),len(ref))) if dng[i]!=ref[i]),None),flush=True)
+            check('merge2-DNG-header-and-first-band-equal-PC-writer-byte-for-byte',dng==ref)
+            check('merge2-truncated-input-fails-cleanly-and-frees-everything',word(f,'z7_pmg_state')==3 and word(f,'z7_pmg_error')==11 and
+                  f.heap_live==heap_before and not f.sound_handles)
+            lines=fop(f);d=[dict(l) for l in lines];print('FOP',lines,flush=True)
+            NF='0x%08X'%NOT_FOUND
+            check('probe-ran-once-and-wrote-every-step',word(f,'z7_fop_done')==1 and len(lines)==7)
+            check('probe-scratch-create-and-256KB-write',int(d[0]['create'],16)<0x80000000 and d[0]['write']=='1')
+            check('probe-seek-end-set-and-current-land-and-read-the-right-bytes',
+                  lines[1][1:]==[('seek_end_r','0x00000000'),('pos','262144'),('seek_set_r','0x00000000'),('pos','100000'),('data_ok','1'),
+                                 ('seek_cur_r','0x00000000'),('pos','104160'),('data_ok','1')])
+            check('probe-NEF-seek-is-read-only-and-logged',d[2]['seek_r']=='0x00000000' and d[2]['pos']=='30000000' and
+                  not any(e[0] in ('create','write','rename','delete') and 'DCIM' in str(e[1]) for e in f.sound_events))
+            check('probe-opens-40-handles-and-closes-them-all',d[3]=={'handles':'40','refused':'0x00000000','closed':'40'})
+            check('probe-rename-moves-the-scratch-file',d[4]['rename_r']=='0x00000000' and d[4]['old_open']==NF and int(d[4]['new_open'],16)<0x80000000)
+            check('probe-delete-removes-it-and-leaves-no-scratch-files',d[5]=={'delete_r':'0x00000000','after_open':NF} and
+                  not any('Z7FOP.TMP' in k or 'Z7FOP.REN' in k for k in f.sound_files))
+            check('probe-logs-merge-error-and-phase-times',d[6]['merge_error']=='11' and 'measure_ms' in d[6] and 'merge_ms' in d[6] and int(d[6]['bytes'])>0)
+            f.measure=None;merge_setup(f);press(f,0);tick(f)
+            lines2=fop(f)
+            check('second-merge-skips-the-probe-and-appends-its-times',lines2[:7]==lines and len(lines2)==8 and
+                  sum(1 for e in f.sound_events if e[0]=='create' and 'Z7FOP.TMP' in e[1])==1)
         elif a.only=='pixel-cal':
             B=chr(92)
             def psc(f):return {k:v for k,v in f.sound_files.items() if k.startswith('A:'+B+'PSC_')}

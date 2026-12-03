@@ -74,11 +74,34 @@ class SoundAware(PersistenceFixture):
     def hook(self,u,address,size,context):
         if self.files_enabled and address==0x1027beae:
             p=self.r(UC_ARM_REG_R0);words=struct.unpack('<42I',u.mem_read(p,168));op=bytes(u.mem_read(p+0x9c,1))[0]
-            path=self.cstring(words[4]) if op in (5,13) else None
-            if path in (WAV,LEVEL,INVERTED,DEBUGFILE,VRLOG,VRMOVE,PIXLOG,PIXPREF,AFB) or (path or '').startswith(FOLDER_PREFIX) or \
-               any((path or '').startswith(prefix) for prefix in getattr(self,'extra_prefixes',())) or (op in (6,8,9) and words[7] in self.sound_handles):
+            # Request kinds (C 3.80 static analysis, Dec 3): 5 open, 13 create (+0x10 path); 8 read, 9 write,
+            # 10 seek (+0x1C fd, +0x34 offset, +0x38 whence 0/1/2, +0x3C &pos); 14 rename (+0x4C old, +0x50 new);
+            # 15 delete (+0x10 path). Anything else on a known fd is a close.
+            path=self.cstring(words[4]) if op in (5,13,15) else self.cstring(words[19]) if op==14 else None
+            owned=lambda q:q in (WAV,LEVEL,INVERTED,DEBUGFILE,VRLOG,VRMOVE,PIXLOG,PIXPREF,AFB) or (q or '').startswith(FOLDER_PREFIX) or \
+               any((q or '').startswith(prefix) for prefix in getattr(self,'extra_prefixes',()))
+            if (owned(path) and (op!=14 or owned(self.cstring(words[20])))) or (op in (6,8,9,10) and words[7] in self.sound_handles):
                 result=0
-                if op in (5,13):
+                if op==10:
+                    fd,offset,whence,where=words[7],words[13],words[14],words[15]
+                    fpath,pos=self.sound_handles[fd]
+                    if offset>=0x80000000:offset-=0x100000000
+                    target=(0,pos,len(self.sound_files[fpath]))[whence]+offset if whence<3 else -1
+                    if not 0<=target<=0xffffffff:result=NOT_FOUND
+                    else:
+                        self.sound_handles[fd][1]=target
+                        if where:u.mem_write(where,struct.pack('<I',target))
+                    self.sound_events.append(('seek',fpath,offset,whence))
+                elif op==14:
+                    new=self.cstring(words[20])
+                    if path not in self.sound_files or new in self.sound_files or any(h[0]==path for h in self.sound_handles.values()):result=NOT_FOUND
+                    else:self.sound_files[new]=self.sound_files.pop(path)
+                    self.sound_events.append(('rename',path,new))
+                elif op==15:
+                    if path not in self.sound_files or any(h[0]==path for h in self.sound_handles.values()):result=NOT_FOUND
+                    else:del self.sound_files[path]
+                    self.sound_events.append(('delete',path))
+                elif op in (5,13):
                     self.sound_events.append(('open' if op==5 else 'create',path))
                     if op==5 and path not in self.sound_files:result=NOT_FOUND
                     else:

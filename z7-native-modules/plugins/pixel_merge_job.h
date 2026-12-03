@@ -20,6 +20,10 @@ volatile uint32_t z7_pmg_keys[4],z7_pmg_ready,z7_pmg_request,z7_pmg_state,z7_pmg
     z7_pmg_bytes_written,z7_pmg_ms;
 static char z7_pmg_label[24],z7_pmg_value[8];
 #define PMG_F(a,r,...) VM_F(a,r,__VA_ARGS__)
+#ifdef Z7_PIXEL_DNG
+#include "pixel_merge_dng.h"
+static uint32_t z7_pmg_dng_fd=UINT32_MAX;
+#endif
 
 static uint32_t z7_pmg_folder(uint32_t key) { return key>>19; }
 static uint32_t z7_pmg_number(uint32_t key) { return (key>>5)&0x3fffu; }
@@ -289,12 +293,20 @@ __attribute__((noinline)) static uint32_t z7_pmg_measure(struct pmg_frame frame[
 __attribute__((noinline)) static uint32_t z7_pmg_merge(const struct pmg_frame frame[4],const struct pmg_plan plan[4],uint32_t *out_fd)
 {
     enum { RING=PMG_BAND+4u };
+#ifdef Z7_PIXEL_DNG
+    void *m[4]={0,0,0,0};
+#else
     void *m[3]={0,0,0};
+#endif
     uint8_t *packed=z7_pmg_alloc(PMG_PACKED_BAND,&m[0]);
     uint16_t *ring=z7_pmg_alloc(4u*RING*PMG_RAW_W*2u,&m[1]);
     uint8_t *out=z7_pmg_alloc(PMG_OUT_BAND,&m[2]);
     uint32_t fd[4]={UINT32_MAX,UINT32_MAX,UINT32_MAX,UINT32_MAX};
     uint32_t e=packed && ring && out ? PMG_OK : PMG_E_MEMORY;
+#ifdef Z7_PIXEL_DNG
+    uint8_t *dng=z7_pmg_alloc(PMG_OUT_BAND,&m[3]);
+    if (!dng) e=PMG_E_MEMORY;
+#endif
     for (uint32_t k=0;!e && k<4u;++k) {
         uint32_t position=0;
         fd[k]=z7_pmg_open(z7_pmg_keys[k]);
@@ -315,6 +327,16 @@ __attribute__((noinline)) static uint32_t z7_pmg_merge(const struct pmg_frame fr
         if ((int32_t)*out_fd<0) e=PMG_E_CREATE;
         else { pmg_tif_header(out);if (!z7_pmg_write(*out_fd,out,PMG_TIF_HEADER)) e=PMG_E_WRITE; }
     }
+#ifdef Z7_PIXEL_DNG
+    if (!e) {
+        static char dpath[24];
+        z7_pmg_out_path(dpath,z7_pmg_keys[0]);
+        for (uint32_t i=0;dpath[i];++i) if (dpath[i]=='.') { dpath[i+1]='D';dpath[i+2]='N';dpath[i+3]='G';break; }
+        z7_pmg_dng_fd=PMG_F(0x1027c0dbu,uint32_t,const char *,uint32_t)(dpath,0);
+        if ((int32_t)z7_pmg_dng_fd<0) e=PMG_E_CREATE;
+        else if (!pmg_dng_header(dng,&frame[0]) || !z7_pmg_write(z7_pmg_dng_fd,dng,PMG_DNG_HEADER)) e=PMG_E_WRITE;
+    }
+#endif
     for (uint32_t y=0;!e && y<PMG_H;y+=PMG_BAND) {
         for (uint32_t r=0;r<PMG_BAND;++r) {
             const uint16_t *centre[4];
@@ -322,6 +344,14 @@ __attribute__((noinline)) static uint32_t z7_pmg_merge(const struct pmg_frame fr
             pmg_row((uint16_t *)(out+r*PMG_OUT_ROW),centre,y+r,&frame[0],plan);
         }
         if (!z7_pmg_write(*out_fd,out,PMG_OUT_BAND)) { e=PMG_E_WRITE;break; }
+#ifdef Z7_PIXEL_DNG
+        for (uint32_t r=0;r<PMG_BAND;++r) {
+            const uint16_t *centre[4];
+            for (uint32_t k=0;k<4u;++k) centre[k]=ring+(k*RING+r+2u)*PMG_RAW_W;
+            pmg_row_dng((uint16_t *)(dng+r*PMG_OUT_ROW),centre,y+r,&frame[0],plan);
+        }
+        if (!z7_pmg_write(z7_pmg_dng_fd,dng,PMG_OUT_BAND)) { e=PMG_E_WRITE;break; }
+#endif
         z7_pmg_percent=16u+(y+PMG_BAND)*84u/PMG_H;
         if (y+PMG_BAND<PMG_H)
             for (uint32_t k=0;k<4u;++k) {
@@ -334,7 +364,12 @@ __attribute__((noinline)) static uint32_t z7_pmg_merge(const struct pmg_frame fr
         z7_vm_sleep(1);
     }
     for (uint32_t k=0;k<4u;++k) z7_pmg_close(&fd[k]);
+#ifdef Z7_PIXEL_DNG
+    z7_pmg_close(&z7_pmg_dng_fd);
+    for (uint32_t i=4u;i--;) z7_pmg_free(m[i]);
+#else
     for (uint32_t i=3u;i--;) z7_pmg_free(m[i]);
+#endif
     return e;
 }
 
@@ -346,6 +381,9 @@ __attribute__((noinline)) static uint32_t z7_pmg_merge(const struct pmg_frame fr
 #ifdef Z7_PIXEL_CAL_MEASURE
 #include "pixel_cal_measure.h"
 #endif
+#ifdef Z7_PIXEL_FOP
+#include "pixel_file_probe.h"
+#endif
 static struct pmg_frame z7_pmg_frames[4];
 static struct pmg_plan z7_pmg_plans[4];
 __attribute__((noinline)) static void z7_pmg_run_request(void)
@@ -353,10 +391,19 @@ __attribute__((noinline)) static void z7_pmg_run_request(void)
     uint32_t started=z7_pn_now(),out_fd=UINT32_MAX;
     struct pmg_frame *frame=z7_pmg_frames;struct pmg_plan *plan=z7_pmg_plans;
     z7_pmg_bytes_written=0;
+#ifdef Z7_PIXEL_FOP
+    if (!z7_fop_done) { z7_fop_done=1;z7_fop_run(z7_pmg_keys[0]);started=z7_pn_now();z7_pmg_bytes_written=0; }
+#endif
     uint32_t e=z7_pmg_measure(frame,plan);
+#ifdef Z7_PIXEL_FOP
+    uint32_t measured_at=z7_pn_now();
+#endif
     if (!e) e=z7_pmg_merge(frame,plan,&out_fd);
     z7_pmg_close(&out_fd);
     z7_pmg_ms=z7_pn_now()-started;
+#ifdef Z7_PIXEL_FOP
+    z7_fop_times(measured_at-started,z7_pn_now()-measured_at,e,z7_pmg_bytes_written);
+#endif
     z7_pmg_error=e;
     __atomic_store_n(&z7_pmg_state,e ? PMG_FAILED : PMG_SAVED,__ATOMIC_RELEASE);
     z7_pmg_save(1);

@@ -162,7 +162,10 @@ def owned_checks(raw,module,check):
     finish(f);check('owned-releases-are-not-replayed',f.input_calls==[12])
     from decode_z7_precap_run import decode
     log=decode(f.files['A:\\Z7PCAP.DAT'])
-    check('owned-v6-records-real-admission-and-balanced-input',log['header']['version']==6 and log['header']['input']==dict(half_downs=1,half_ups=1,release_pending=0,early_fulls=0) and list(log['generations'][0]['admission'].values())==[0,0,0,0,1])
+    check('owned-v7-records-real-admission-and-balanced-input',log['header']['version']==7 and log['header']['input']==dict(half_downs=1,half_ups=1,release_pending=0,early_fulls=0) and list(log['generations'][0]['admission'].values())==[0,0,0,0,1])
+    hv=log['header']['halves']
+    check('owned-v7-logs-each-half-callback-with-raw-words',log['header']['hook']['half_seen']==2 and log['header']['hook']['dispatches']>=4 and
+          [(e['kind'],e['why']) for e in hv]==[('half-down',0),('half-up',0)] and hv[0]['sw0']==0x80000000 and hv[0]['window']>0)
     f=fresh();half(f);edge(f,2,0xc0000000);edge(f,4,0x80000000);edge(f,8,0);finish(f)
     check('owned-too-quick-full-press-does-not-start-foreign-capture',not f.requests and word(f,'z7_pcp_early_fulls')==1 and word(f,'z7_pcp_half_owned')==0 and f.input_calls==[12])
     f=fresh();half(f);tick(f);edge(f,8,0);half(f);tick(f)
@@ -175,6 +178,12 @@ def owned_checks(raw,module,check):
         check('owned-preserves-native-refusal-%d-%d-%d'%(body,af,ready),word(f,'z7_pcp_state')==1 and word(f,'z7_pcp_rearm_block')==1)
         edge(f,8,0);finish(f)
         check('owned-refusal-does-not-strand-half-press-%d-%d-%d'%(body,af,ready),word(f,'z7_pcp_half_owned')==0 and f.input_calls==[8])
+    # A half-press refused before ownership (Dec 2 camera run) is logged with its reasons.
+    f=fresh();f.write(BODY,1);f.write(AF,4);half(f)
+    check('owned-refused-half-down-is-forwarded',word(f,'z7_pcp_half_owned')==0 and f.input_calls==[1])
+    for _ in range(25):tick(f)
+    log=decode(f.files['A:\\Z7PCAP.DAT']);e=log['header']['halves'][-1]
+    check('owned-refused-half-down-logs-why-and-raw-words',e['kind']=='half-down' and e['why']==(1<<15|1<<16) and e['body']==1 and e['busy']==4)
     for name,change in (
         ('Off',lambda f:f.put('z7_pcp_window_index',0)),
         ('unallocated',lambda f:f.put('z7_pcp_state',0)),

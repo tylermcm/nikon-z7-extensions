@@ -799,13 +799,13 @@ def precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put):
         for _ in range(index):press(f,3)
     POOL='z7_pcp_pool_base' in symbols   # ring memory from Nikon's image pool 0x10
     OWNED='z7_pcp_half_owned' in symbols
-    VERSION=6 if OWNED else 5 if 'z7_pcp_af_code' in symbols else 4 if POOL else 3
+    VERSION=7 if OWNED else 5 if 'z7_pcp_af_code' in symbols else 4 if POOL else 3
     PCP_GEN=96 if VERSION>=5 else 64
     request=bytes([0,0,2,0])+PCP_REQUEST[4:] if OWNED else PCP_REQUEST
     def run(f,heap_mb=160,silent=1,index=1,pool_mb=300,big=None):
         f=restore();pcp_setup(f,heap_mb,silent,pool_mb,big);tick(f);enable(f,index);tick(f);return f
     def ring(f):return f.pool['live'] if POOL else f.heap_live
-    LOG_SIZE=(PCP_POOL_SIZE if POOL else PCP_SIZE)+16*(PCP_GEN-64)+(16 if OWNED else 0)
+    LOG_SIZE=(PCP_POOL_SIZE if POOL else PCP_SIZE)+16*(PCP_GEN-64)+(16+16+16*32 if OWNED else 0)   # v7: input counters, hook counters, 16 half-callback records
     def half(f,on=True):
         f.u.mem_write(SW0,struct.pack('<I',0x80000000 if on else 0))
         if OWNED:f.call(dispatch,1 if on else 8)

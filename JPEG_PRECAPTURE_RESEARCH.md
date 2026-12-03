@@ -459,7 +459,7 @@ No firmware update, commit or push was performed. Camera result is pending.
 Frozen assessment and one-trial instructions: [PRECAP_AF_CAMERA_TEST.md](PRECAP_AF_CAMERA_TEST.md).
 Private staging record: `.private/card-staging/20261201-lcd-precap-af-01/staging.json`.
 
-## Step 6: owned half-press (`--precap-owned`, `aa9ef65c`, prepared, not camera-tested)
+## Step 6: owned half-press (`--precap-owned`, `aa9ef65c`, camera Dec 2: never owned a half-press)
 
 The AF-admission run showed that bypassing one predicate is not enough: once
 Nikon has processed the physical half-press, its input state blocks the
@@ -486,6 +486,35 @@ audit and unit tests passed for this build; no menu code changed.
 Camera unknowns: whether AF selector 2 focuses as a half-press would, the
 burst rate and copy time, and that the deferred up edges leave Nikon idle
 in every case. Power-cycling restores Nikon's input (pre-capture starts Off).
+
+**Camera run (Dec 2): no effect.** The owner set Pre-capture to 0.5 s in
+JPEG, half-pressed about 2 s, then full-pressed. The camera shot about eight
+ordinary JPEGs (`DSC_8758`-`DSC_8765`) and `Z7PCAP.DAT` stayed byte for byte
+the pre-staging copy. This build writes its log only after it owns a
+half-press or requests a burst, so no half-press passed the ownership checks
+in `z7_pcp_owned_half`. Those checks were silent, so the run cannot tell
+which one failed. The leading suspect is the requirement that the body-input
+word `0xA238C22C` and the input-busy word `0xA238C284` both read zero at the
+half-down edge. The Dec 1 logs showed them nonzero once Nikon had the press.
+
+## Step 7: owned half-press with diagnostics (`--precap-owned`, log v7, prepared)
+
+Same behavior as step 6, plus log version 7:
+- Each half callback the input hook sees (ring of 16) is logged with its
+  kind (half-down / half-up). Each failed ownership check sets one bit of
+  `why`, for example bit 15 for the body-input word and bit 16 for the
+  input-busy word. The entry also records the raw switch word `0xA1F90AA4`,
+  both input words, the ring state, window, error, capture byte and the
+  stills-mode query.
+- Hook counters: whether the input hook was published, the dispatch count,
+  the number of half callbacks seen, and the times the ring became ready.
+- A log is written as soon as the ring is allocated, so every enabled run
+  leaves one.
+
+A refused half-down is still forwarded to Nikon at once, so the camera
+shoots normally. The ROM admission audit now has 73 checks, including a
+refused half-down that is forwarded and logged with bits 15 and 16. The log
+reader decodes v7 (`tools/decode_z7_precap_run.py`).
 
 ## Next steps
 

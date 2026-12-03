@@ -113,6 +113,13 @@ struct pcp_file {
 #endif
 #ifdef Z7_PCP_OWNED
     uint32_t half_downs,half_ups,release_pending,early_fulls;
+    /* Version 7 (camera run Dec 2, aa9ef65c: no half-press was ever owned and
+     * nothing was logged): every half callback the input hook sees, with the
+     * reasons it was not owned and the raw input words, newest last (ring of
+     * 16). kind: 1 half-down, 2 half-up. why: bit per failed check (see
+     * z7_pcp_owned_half). Plus the hook's counters. */
+    uint32_t input_ready,dispatches,half_seen,idle_entries;
+    struct pcp_half { uint32_t seq,ms,kind_why,sw0,body,busy,misc,fef3; } half[16];
 #endif
 };
 static _Alignas(64) struct pcp_file z7_pcp_log;
@@ -124,7 +131,8 @@ volatile uint32_t z7_pcp_window_index,z7_pcp_state,z7_pcp_slots,z7_pcp_error,z7_
     z7_pcp_next_slot,z7_pcp_last_job_ms,z7_pcp_stop_ms,z7_pcp_log_pending,z7_pcp_log_saves,z7_pcp_log_errors,
     z7_pcp_events,z7_pcp_last_event,z7_pcp_held,z7_pcp_passed,z7_pcp_restop_ms,z7_pcp_slot_bytes;
 #ifdef Z7_PCP_OWNED
-volatile uint32_t z7_pcp_half_owned,z7_pcp_half_downs,z7_pcp_half_ups,z7_pcp_release_pending,z7_pcp_early_fulls;
+volatile uint32_t z7_pcp_half_owned,z7_pcp_half_downs,z7_pcp_half_ups,z7_pcp_release_pending,z7_pcp_early_fulls,
+    z7_pcp_dispatches;
 static uint32_t z7_pcp_owned_half(uint32_t callback);
 #endif
 static uint32_t sm_menu_visible(void);
@@ -418,31 +426,51 @@ static uint32_t z7_pcp_ready(void)
         (z7_pre_installed&2u) && PRE_W(PRE_SLOT_CARD)!=PRE_NATIVE_CARD;
 }
 #ifdef Z7_PCP_OWNED
+/* Record one half callback (diagnostics, log version 7). */
+static void z7_pcp_half_note(uint32_t kind,uint32_t why)
+{
+    struct pcp_file *l=&z7_pcp_log;
+    uint32_t n=l->half_seen++;
+    struct pcp_half *h=&l->half[n%16u];
+    h->seq=n+1u;h->ms=z7_pn_now();h->kind_why=(kind<<28)|(why&0x0fffffffu);
+    h->sw0=VM_W(PCP_SW0);h->body=VM_W(0xa238c22cu);h->busy=VM_W(0xa238c284u);
+    h->misc=(z7_pcp_state&0xffu)|((z7_pcp_window_index&0xffu)<<8)|((z7_pcp_error&0xffu)<<16)|
+        ((uint32_t)*(volatile uint8_t *)(uintptr_t)PCP_CAPTURE_STATE<<24);
+    h->fef3=VM_F(0x1016fef3u,uint32_t,uint32_t)(0x576u);
+    z7_pcp_log_pending=1;
+}
 static uint32_t z7_pcp_owned_half(uint32_t callback)
 {
     if (callback==0x100609d9u) {
-        if (!__atomic_exchange_n(&z7_pcp_half_owned,0u,__ATOMIC_ACQ_REL)) return 0;
+        uint32_t owned=__atomic_exchange_n(&z7_pcp_half_owned,0u,__ATOMIC_ACQ_REL);
+        z7_pcp_half_note(2u,owned ? 0u : 1u);
+        if (!owned) return 0;
         ++z7_pcp_half_ups;z7_pcp_log_pending=1;
         __atomic_fetch_or(&z7_pcp_release_pending,8u,__ATOMIC_RELEASE);return 1;
     }
     if (callback!=0x10062a53u) return 0;
-    if (z7_pcp_half_owned) return 1;
+    if (z7_pcp_half_owned) { z7_pcp_half_note(1u,1u<<20);return 1; }
     if (z7_pcp_release_pending) {
         /* A new physical cycle cannot overtake the previous deferred up.
          * Swallow this short cycle and require another fresh press. */
+        z7_pcp_half_note(1u,1u<<21);
         ++z7_pcp_half_downs;z7_pcp_rearm_block=1;
         __atomic_store_n(&z7_pcp_half_owned,1u,__ATOMIC_RELEASE);return 1;
     }
     /* Own only a fresh press with an allocated, idle ring. A forwarded down
-     * always keeps its native up, even if pre-capture is enabled mid-press. */
-    if (z7_pcp_state!=PCP_IDLE || !z7_pcp_window_index || z7_pcp_error ||
-        z7_pcp_release_pending || z7_pcp_rearm_block || !z7_pcp_half_now() ||
-        (VM_W(PCP_SW0)&0x40000000u) || z7_pn_mode || z7_pn_busy() ||
-        VM_W(0xa201d510u) || *(volatile uint8_t *)(uintptr_t)0xa18237c6u || sm_menu_visible() ||
-        VM_F(0x1016fef3u,uint32_t,uint32_t)(0x576u)!=1u ||
-        *(volatile uint8_t *)(uintptr_t)PCP_CAPTURE_STATE || VM_W(PCP_RELEASE_SLOT) ||
-        VM_W(0xa238c22cu) || VM_W(0xa238c284u) ||
-        !(z7_pre_installed&2u) || PRE_W(PRE_SLOT_CARD)==PRE_NATIVE_CARD) return 0;
+     * always keeps its native up, even if pre-capture is enabled mid-press.
+     * Each failed check sets one bit of why (log version 7). */
+    uint32_t why=
+        (z7_pcp_state!=PCP_IDLE)<<0 | (!z7_pcp_window_index)<<1 | (!!z7_pcp_error)<<2 |
+        (!!z7_pcp_release_pending)<<3 | (!!z7_pcp_rearm_block)<<4 | (!z7_pcp_half_now())<<5 |
+        (!!(VM_W(PCP_SW0)&0x40000000u))<<6 | (!!z7_pn_mode)<<7 | (!!z7_pn_busy())<<8 |
+        (!!VM_W(0xa201d510u))<<9 | (!!*(volatile uint8_t *)(uintptr_t)0xa18237c6u)<<10 |
+        (!!sm_menu_visible())<<11 | (VM_F(0x1016fef3u,uint32_t,uint32_t)(0x576u)!=1u)<<12 |
+        (!!*(volatile uint8_t *)(uintptr_t)PCP_CAPTURE_STATE)<<13 | (!!VM_W(PCP_RELEASE_SLOT))<<14 |
+        (!!VM_W(0xa238c22cu))<<15 | (!!VM_W(0xa238c284u))<<16 |
+        (!(z7_pre_installed&2u))<<17 | (PRE_W(PRE_SLOT_CARD)==PRE_NATIVE_CARD)<<18;
+    z7_pcp_half_note(1u,why);
+    if (why) return 0;
     ++z7_pcp_half_downs;
     __atomic_store_n(&z7_pcp_half_owned,1u,__ATOMIC_RELEASE);return 1;
 }
@@ -571,6 +599,7 @@ static void z7_pcp_save_log(void)
 #elif defined(Z7_PCP_OWNED)
     l->version=6;l->half_downs=z7_pcp_half_downs;l->half_ups=z7_pcp_half_ups;
     l->release_pending=z7_pcp_release_pending;l->early_fulls=z7_pcp_early_fulls;
+    l->version=7;l->input_ready=z7_pn_input_ready;l->dispatches=z7_pcp_dispatches;
     z7_pcp_cur()->half_downs=z7_pcp_half_downs;z7_pcp_cur()->half_ups=z7_pcp_half_ups;
 #endif
     l->frame_bytes=sizeof(struct pcp_frame);l->gen_bytes=sizeof(struct pcp_gen);
@@ -625,7 +654,12 @@ __attribute__((noinline)) static void z7_pcp_worker(void)
     uint32_t now=z7_pn_now(),state=z7_pcp_state,want=z7_pcp_window_index!=0u;
     if (state==PCP_OFF) {
         if (want && !z7_pcp_error && (z7_pre_installed&2u)) {
-            if (z7_pcp_alloc()) __atomic_store_n(&z7_pcp_state,PCP_IDLE,__ATOMIC_RELEASE);
+            if (z7_pcp_alloc()) {
+                __atomic_store_n(&z7_pcp_state,PCP_IDLE,__ATOMIC_RELEASE);
+#ifdef Z7_PCP_OWNED
+                ++z7_pcp_log.idle_entries;z7_pcp_log_pending=1;
+#endif
+            }
             else { z7_pcp_error=PCP_E_MEMORY;z7_pcp_save_log(); }   /* the heap probe is the result */
         }
         if (!want) z7_pcp_error=0;

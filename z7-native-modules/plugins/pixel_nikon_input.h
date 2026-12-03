@@ -45,6 +45,9 @@ static uint32_t z7_pn_input_matches(void)
 }
 static void z7_pn_input_dispatch(uint32_t flags)
 {
+#ifdef Z7_PCP_OWNED
+    ++z7_pcp_dispatches;
+#endif
     for (uint32_t i=0;i<14u;++i) if (flags&(1u<<i)) {
         uint32_t callback=VM_W(PN_INPUT_CALLBACKS+i*4u),consume=0;
 #ifdef Z7_PCP_OWNED

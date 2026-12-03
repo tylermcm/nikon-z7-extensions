@@ -15,6 +15,11 @@ Correction: that build bypassed body-input state, not the AF-source mask;
 its legacy af_raw/af_allowed keys refer to body input. Version 6 retains
 96-byte generations, uses the final three fields for owned half/down/up,
 and appends four global input counters. It executes the stock capture entry.
+Version 7 (owned build with half-press diagnostics) also appends whether the
+input hook is live, its dispatch count, the number of half callbacks seen,
+the times the ring became ready, and the last 16 half callbacks: kind
+(half-down / half-up), the checks that refused ownership, and the raw switch,
+body-input and input-busy words.
 
 usage: decode_z7_precap_run.py Z7PCAP.DAT [--json out.json]
 """
@@ -29,6 +34,14 @@ FRAME = ('gen', 'ms', 'id', 'bytes', 'slot', 'copy_ms', 'state', 'save')
 STATES = {0: 'empty', 1: 'held', 2: 'saved', 3: 'save failed', 4: 'dropped'}
 ERRORS = {0: None, 1: 'no memory', 2: 'refused', 3: 'not JPEG only', 4: 'burst did not stop'}
 GENS, FRAMES = 16, 64
+HALVES = 16
+HALF = ('seq', 'ms', 'kind_why', 'sw0', 'body', 'busy', 'misc', 'fef3')
+WHY = ((0, 'ring not idle'), (1, 'pre-capture off'), (2, 'error set'), (3, 'release pending'), (4, 'rearm block'),
+       (5, 'switch word shows no half-press'), (6, 'switch word shows full press'), (7, 'pixel-shift mode'),
+       (8, 'pixel-shift busy'), (9, 'a201d510 set'), (10, 'a18237c6 set'), (11, 'menu visible'),
+       (12, 'not stills (0x576)'), (13, 'capture running'), (14, 'release slot busy'), (15, 'body input a238c22c set'),
+       (16, 'input busy a238c284 set'), (17, 'card hook not installed'), (18, 'card slot native'),
+       (20, 'already owned'), (21, 'swallowed: release still pending'))
 
 
 def dcf(i):
@@ -37,14 +50,14 @@ def dcf(i):
 
 def decode(data):
     h = dict(zip(HEAD, struct.unpack_from('<15I', data)))
-    if h['magic'] != 0x5043375A or h['version'] not in (1, 2, 3, 4, 5, 6):
-        raise ValueError('not a Z7PCAP.DAT v1-v6 file')
+    if h['magic'] != 0x5043375A or h['version'] not in (1, 2, 3, 4, 5, 6, 7):
+        raise ValueError('not a Z7PCAP.DAT v1-v7 file')
     gb, fb = h['gen_bytes'], h['frame_bytes']
     words = 14 if h['version'] == 1 else 24 if h['version'] >= 5 else 16
     if gb != 4 * words or fb != 32:
         raise ValueError('unexpected record sizes')
     base = 60
-    tail = {3: 48, 4: 64, 5: 64, 6: 80}.get(h['version'], 0)
+    tail = {3: 48, 4: 64, 5: 64, 6: 80, 7: 80 + 16 + HALVES * 32}.get(h['version'], 0)
     if len(data) != base + GENS * gb + FRAMES * fb + tail:
         raise ValueError('unexpected size %d' % len(data))
     if tail:   # v3: heap probe (slot size MB, blocks the heap gave) and JPEGs over the slot size
@@ -54,8 +67,24 @@ def decode(data):
         if h['version'] >= 4:   # v4: ring memory from Nikon's image pool 0x10
             p = struct.unpack_from('<4I', data, base + GENS * gb + FRAMES * fb + 48)
             h['pool'] = dict(free_16mb=p[0], free_87mb_before=p[1], free_87mb_after=p[2], base=p[3])
-        if h['version'] == 6:
-            h['input'] = dict(zip(('half_downs','half_ups','release_pending','early_fulls'),struct.unpack_from('<4I',data,len(data)-16)))
+        if h['version'] >= 6:
+            o = base + GENS * gb + FRAMES * fb + 64
+            h['input'] = dict(zip(('half_downs','half_ups','release_pending','early_fulls'),struct.unpack_from('<4I',data,o)))
+        if h['version'] == 7:
+            o = base + GENS * gb + FRAMES * fb + 80
+            h['hook'] = dict(zip(('input_ready', 'dispatches', 'half_seen', 'idle_entries'), struct.unpack_from('<4I', data, o)))
+            halves = []
+            for k in range(HALVES):
+                e = dict(zip(HALF, struct.unpack_from('<8I', data, o + 16 + 32 * k)))
+                if not e['seq']:
+                    continue
+                e['kind'] = {1: 'half-down', 2: 'half-up'}.get(e['kind_why'] >> 28, e['kind_why'] >> 28)
+                e['why'] = e['kind_why'] & 0x0fffffff
+                e['why_text'] = [t for b, t in WHY if e['why'] & (1 << b)]
+                e.update(state=e['misc'] & 255, window=(e['misc'] >> 8) & 255, error=(e['misc'] >> 16) & 255,
+                         capture=e['misc'] >> 24)
+                halves.append(e)
+            h['halves'] = sorted(halves, key=lambda e: e['seq'])
     gens = []
     for k in range(GENS):
         values = struct.unpack_from('<%dI' % words, data, base + k * gb)
@@ -67,7 +96,7 @@ def decode(data):
             # not the AF-source getter. Preserve keys for old audit consumers.
             g.update(af_raw=values[21], af_allowed=values[22], prepare=values[23])
             g['bypass_target'] = 'body_input'
-        elif h['version'] == 6:
+        elif h['version'] >= 6:
             g.update(half_owned=values[21],half_downs=values[22],half_ups=values[23])
         if g['gen']:
             g['flags_text'] = [t for b, t in ((1, 'refused'), (2, 'mixed output'), (4, 'stop timed out')) if g['flags'] & b]
@@ -107,6 +136,15 @@ def main():
     if 'heap_probe' in h:
         print('%s probe: %s; JPEGs larger than the slot: %d' % ('pool' if 'pool' in h else 'heap',
             ', '.join('%d MB x %d' % (p['slot_mb'], p['blocks']) for p in h['heap_probe']) or 'none', h['too_big']))
+    if 'hook' in h:
+        k = h['hook']
+        print('input hook %s, %d dispatches, %d half callbacks seen, ring ready %d time(s); owned downs %d ups %d early fulls %d'
+              % ('live' if k['input_ready'] else 'NOT live', k['dispatches'], k['half_seen'], k['idle_entries'],
+                 h['input']['half_downs'], h['input']['half_ups'], h['input']['early_fulls']))
+        for e in h['halves']:
+            print('  half #%d %d ms %s: %s; sw0 %#010x body %#x busy %#x state %d window %d error %d capture %d 0x576 %d'
+                  % (e['seq'], e['ms'], e['kind'], ', '.join(e['why_text']) or ('owned' if e['kind'] == 'half-down' else 'forwarded'),
+                     e['sw0'], e['body'], e['busy'], e['state'], e['window'], e['error'], e['capture'], e['fef3']))
     for g in d['generations']:
         if 'admission' in g:
             print('  admission %s' % g['admission'])

@@ -89,6 +89,22 @@ class PrecapRunLog(unittest.TestCase):
         with self.assertRaises(ValueError):
             decode(data[:-4])
 
+    def test_version_7_half_press_diagnostics(self):
+        head = struct.pack('<15I', 0x5043375A, 7, 32, 96, 8, 16 << 20, 1, 0, 0, 0, 0, 0, 0, 0, 0)
+        tail = bytes(48) + struct.pack('<4I', 28, 5, 3, 0xB5F00000) + struct.pack('<4I', 0, 0, 0, 0)
+        tail += struct.pack('<4I', 1, 40, 2, 1)
+        halves = struct.pack('<8I', 1, 1000, (1 << 28) | (1 << 15) | (1 << 16), 0x20000000, 1, 4, 1 | (2 << 8), 1)
+        halves += struct.pack('<8I', 2, 1500, 2 << 28 | 1, 0, 1, 4, 1 | (2 << 8), 1)
+        tail += halves + bytes(14 * 32)
+        d = decode(head + bytes(16 * 96) + bytes(64 * 32) + tail)
+        h = d['header']
+        self.assertEqual(h['hook'], dict(input_ready=1, dispatches=40, half_seen=2, idle_entries=1))
+        self.assertEqual([e['kind'] for e in h['halves']], ['half-down', 'half-up'])
+        self.assertEqual(h['halves'][0]['why_text'], ['body input a238c22c set', 'input busy a238c284 set'])
+        self.assertEqual((h['halves'][0]['state'], h['halves'][0]['window']), (1, 2))
+        with self.assertRaises(ValueError):
+            decode(head + bytes(16 * 96) + bytes(64 * 32) + tail[:80])
+
     def test_rejects_other_files(self):
         with self.assertRaises(ValueError):
             decode(b'\0' * 60)

@@ -57,3 +57,30 @@ card root, plus the NEFs.
 - `handles`: how many files can be open at once.
 - `rename_r`, `old_open`, `new_open`, `delete_r`, `after_open`: whether rename
   and delete work, which the merge needs for write-then-rename output.
+
+## Camera run, December 3
+
+Light: 1/50 s, f/4, ISO 3200 under artificial light (Nov 28 was 1/3 s, ISO 500).
+
+File-call probe (`Z7FOP.LOG`), all steps completed:
+
+- Seek works and returns 1 on success; end, absolute and relative all land
+  on the right byte and the reads after them match.
+- Seeking 30 MB into a NEF took 1 ms; reading up to the same point took
+  124 ms. Same bytes either way.
+- 30 files can be open at once; the 31st open is refused (0x80000901). A
+  32-shot merge cannot keep every NEF open; 16 shots can.
+- Rename and delete both work and return 0. File handle 0 is valid.
+
+Calibration step 1 wrote `PSC_8930.CSV` (32 frames, 80 s). The camera's
+numbers match the PC exactly for the same NEFs.
+
+The 4-shot merge stopped with E21: the four frames did not land on four
+different pixel positions, so it refused to write anything. That refusal is
+the intended behavior. The frames show horizontal flicker bands that change
+from frame to frame (about ±3 to 10% between stripes, against ±0.4% on
+Nov 28), and the measured y shifts wander by 1 to 4 px while x stays close
+to expected. The DNG was not written, so it is still untested on the camera.
+
+Next run: steady light (daylight or flicker-free lamps), or a shutter speed
+of 1/30 s or slower so mains flicker averages out, and a low ISO.

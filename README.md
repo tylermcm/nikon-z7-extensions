@@ -1,5 +1,7 @@
 # Nikon Z7 Extensions — Pixel Shift, Shutter Sound and Custom Grids for the Original Nikon Z7
 
+*Formerly known as WonderLanternZ7.*
+
 Experimental, source-only firmware extensions for the **original Nikon Z7
 (C 3.80)**:
 - **pixel shift**, hardware verified: 4/8/16-shot groups from Nikon's Photo

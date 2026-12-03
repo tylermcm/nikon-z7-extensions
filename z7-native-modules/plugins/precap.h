@@ -413,13 +413,24 @@ static uint32_t z7_pcp_alloc(void)
     return 0;
 }
 static uint32_t z7_pcp_half_now(void) { return !!(VM_W(PCP_SW0)&0xa0000000u); }
+#ifdef Z7_PCP_OWNED
+/* Camera run Dec 2 (28f200dc, log v7): the switch word lags the input
+ * callbacks. At every half-down callback it still read released (0x200), and
+ * at every half-up it still read pressed. Holds of about 4 s matched the
+ * owner's 2 s half + 1 s full presses, and Nikon's input words were clear at
+ * the down edge and set at the up edge. While pre-capture owns the press, the
+ * owned flag (set at half-down, cleared at half-up) is the held state. */
+#define PCP_HELD() (!!z7_pcp_half_owned)
+#else
+#define PCP_HELD() z7_pcp_half_now()
+#endif
 static uint32_t z7_pcp_ready(void)
 {
     return
 #ifdef Z7_PCP_OWNED
         z7_pcp_half_owned && !z7_pcp_release_pending &&
 #endif
-        z7_pcp_half_now() && !z7_pcp_rearm_block && !z7_pn_mode && !z7_pn_busy() &&
+        PCP_HELD() && !z7_pcp_rearm_block && !z7_pn_mode && !z7_pn_busy() &&
         VM_W(0xa201d510u)==0u && !*(volatile uint8_t *)(uintptr_t)0xa18237c6u && !sm_menu_visible() &&
         VM_F(0x1016fef3u,uint32_t,uint32_t)(0x576u)==1u &&
         !*(volatile uint8_t *)(uintptr_t)PCP_CAPTURE_STATE && !VM_W(PCP_RELEASE_SLOT) &&
@@ -459,7 +470,9 @@ static uint32_t z7_pcp_owned_half(uint32_t callback)
     }
     /* Own only a fresh press with an allocated, idle ring. A forwarded down
      * always keeps its native up, even if pre-capture is enabled mid-press.
-     * Each failed check sets one bit of why (log version 7). */
+     * Each failed check sets one bit of why (log version 7). Bit 5 (switch
+     * word not yet pressed) is recorded but does not refuse: the word lags
+     * the callback (camera run Dec 2). */
     uint32_t why=
         (z7_pcp_state!=PCP_IDLE)<<0 | (!z7_pcp_window_index)<<1 | (!!z7_pcp_error)<<2 |
         (!!z7_pcp_release_pending)<<3 | (!!z7_pcp_rearm_block)<<4 | (!z7_pcp_half_now())<<5 |
@@ -470,7 +483,7 @@ static uint32_t z7_pcp_owned_half(uint32_t callback)
         (!!VM_W(0xa238c22cu))<<15 | (!!VM_W(0xa238c284u))<<16 |
         (!(z7_pre_installed&2u))<<17 | (PRE_W(PRE_SLOT_CARD)==PRE_NATIVE_CARD)<<18;
     z7_pcp_half_note(1u,why);
-    if (why) return 0;
+    if (why&~(1u<<5)) return 0;
     ++z7_pcp_half_downs;
     __atomic_store_n(&z7_pcp_half_owned,1u,__ATOMIC_RELEASE);return 1;
 }
@@ -672,7 +685,13 @@ __attribute__((noinline)) static void z7_pcp_worker(void)
             if (z7_pcp_log_pending) z7_pcp_save_log();
             return;
         }
+        /* Re-arm only once the press is over by both measures (the switch
+         * word lags; an owned press ends at its half-up callback). */
+#ifdef Z7_PCP_OWNED
+        if (z7_pcp_rearm_block && !z7_pcp_half_now() && !PCP_HELD()) z7_pcp_rearm_block=0;
+#else
         if (z7_pcp_rearm_block && !z7_pcp_half_now()) z7_pcp_rearm_block=0;
+#endif
         if (z7_pcp_ready()) { z7_pcp_start(now);return; }
         if (z7_pcp_log_pending && now-z7_pcp_last_job_ms>=2000u) z7_pcp_save_log();
         return;
@@ -686,7 +705,7 @@ __attribute__((noinline)) static void z7_pcp_worker(void)
 #ifdef Z7_PCP_OWNED
             !want ||
 #endif
-            !z7_pcp_half_now() || z7_pcp_mixed || now-z7_pcp_cur()->start_ms>=PCP_MAX_RUN_MS) {
+            !PCP_HELD() || z7_pcp_mixed || now-z7_pcp_cur()->start_ms>=PCP_MAX_RUN_MS) {
             if (z7_pcp_mixed) { z7_pcp_cur()->flags|=2u;z7_pcp_error=PCP_E_MIXED; }
             z7_pcp_stop(now);
         }

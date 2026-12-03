@@ -497,7 +497,7 @@ which one failed. The leading suspect is the requirement that the body-input
 word `0xA238C22C` and the input-busy word `0xA238C284` both read zero at the
 half-down edge. The Dec 1 logs showed them nonzero once Nikon had the press.
 
-## Step 7: owned half-press with diagnostics (`--precap-owned`, log v7, prepared)
+## Step 7: owned half-press with diagnostics (`--precap-owned`, log v7, `28f200dc`, camera Dec 2)
 
 Same behavior as step 6, plus log version 7:
 - Each half callback the input hook sees (ring of 16) is logged with its
@@ -515,6 +515,30 @@ A refused half-down is still forwarded to Nikon at once, so the camera
 shoots normally. The ROM admission audit now has 73 checks, including a
 refused half-down that is forwarded and logged with bits 15 and 16. The log
 reader decodes v7 (`tools/decode_z7_precap_run.py`).
+
+**Camera run (Dec 2): cause found.** The input hook was live: 1017
+dispatches and 11 half callbacks. No half-press was owned. Every half-down
+was refused because the switch word `0xA1F90AA4` still read released (`0x200`)
+when the callback ran. Two were also refused for other reasons: one with a
+menu visible, and one with input-busy 1. Every half-up saw the switch word
+still pressed (`0x80000200`, or `0xC0...` after a full press), body-input 1 and
+input-busy 4/5. So the switch word lags the callbacks. The callbacks
+themselves are right: holds of about 4 s match the owner's 2 s half plus
+1 s full press. Nikon's input words are clear at the down edge, so the
+step-6 design holds.
+
+## Step 8: trust the half-press callback (`--precap-owned`, prepared)
+
+While pre-capture owns a press, the owned flag (set at the half-down
+callback, cleared at the half-up callback) is the held state. The switch
+word no longer refuses ownership; bit 5 is still logged. It no longer gates
+the burst start or ends a running burst. Re-arming needs both the switch
+word released and no owned press. Non-owned builds are byte for byte
+unchanged (`ef82b109`, `a71f64e6`, `b6283c2c`). The ROM admission audit (77
+checks) replays the camera's lagging switch word. A half-down while the
+word reads `0x200` is owned and starts the stock capture entry, and a
+half-up while it still reads pressed ends the burst and forwards one
+half-up. The new checks fail on `28f200dc`.
 
 ## Next steps
 

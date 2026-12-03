@@ -184,6 +184,17 @@ def owned_checks(raw,module,check):
     for _ in range(25):tick(f)
     log=decode(f.files['A:\\Z7PCAP.DAT']);e=log['header']['halves'][-1]
     check('owned-refused-half-down-logs-why-and-raw-words',e['kind']=='half-down' and e['why']==(1<<15|1<<16) and e['body']==1 and e['busy']==4)
+    # Camera run Dec 2 (28f200dc): the switch word lags the callbacks. It reads
+    # released (0x200) at the half-down callback and pressed at the half-up one.
+    f=fresh();edge(f,1,0x200)
+    check('owned-lagging-switch-word-still-owns-the-half-down',word(f,'z7_pcp_half_owned')==1 and not f.input_calls)
+    tick(f)
+    check('owned-lagging-switch-word-starts-the-burst',word(f,'z7_pcp_state')==2 and len(f.requests)==1)
+    f.write(0xa1f90aa4,0x80000200);edge(f,8,0x80000200);finish(f)
+    check('owned-half-up-ends-the-burst-though-the-switch-word-still-reads-pressed',word(f,'z7_pcp_state')==1 and
+          word(f,'z7_pcp_half_owned')==0 and f.input_calls==[8] and word(f,'z7_pcp_release_pending')==0)
+    f.write(0xa1f90aa4,0x200);finish(f);edge(f,1,0x200);tick(f)
+    check('owned-next-press-rearms-and-starts-again',len(f.requests)==2)
     for name,change in (
         ('Off',lambda f:f.put('z7_pcp_window_index',0)),
         ('unallocated',lambda f:f.put('z7_pcp_state',0)),

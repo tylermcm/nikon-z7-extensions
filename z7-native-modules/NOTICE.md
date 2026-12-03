@@ -172,3 +172,18 @@ https://github.com/JKWTCN/z7ii-extensions/commit/e9879e077028b20fc799b9bc13f7e58
 Copyright (c) 2026 JKWTCN; the component MIT license is retained. Original-Z7
 status/close handling, bindings and tests are independent modifications. The
 upstream startup-copy padding patch is not transplanted into this host layout.
+
+The optional `--precap-admission` profile (built as `--precap-af` before December 2) adapts the runtime entry-copy and absolute
+veneer technique from JKWTCN's MIT `pre_capture_af_sdk.h`, preserved locally
+with the pre-capture research snapshot. Copyright (c) 2026 JKWTCN; the component
+MIT license is retained. Original-Z7 C 3.80 call/literal metadata, ownership
+predicate, diagnostic log and instruction checks are independent modifications.
+The source contains relocation metadata, not Nikon instruction bytes. This is
+an experimental independent profile, not a Nikon or upstream release.
+
+The optional `--precap-owned` profile adapts JKWTCN's MIT pre-capture shutter
+ownership and deferred-release design (`pre_capture_jpeg_input.h` and
+`finish_input_releases` in `pre_capture.c`). Copyright (c) 2026 JKWTCN; the
+component MIT license is retained. Original-Z7 bindings, bounded early-full
+handling, input guards, logging and native-ROM probe are independent work.
+This profile uses Nikon's original SDK entry and bypasses no admission gate.

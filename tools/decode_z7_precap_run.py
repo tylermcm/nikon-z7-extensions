@@ -9,6 +9,12 @@ frames (ring order by sequence number). Version 3 appends the memory probe
 (per slot size, blocks obtained) and JPEGs over the slot size; version 4
 (ring in Nikon's image pool 0x10) also the pool's free 16 MB blocks before
 leasing, its free 87 MB blocks before and after, and the pool base.
+Version 5 extends each generation with five admission snapshots, the raw AF
+mask, the bypass count and the copy preparation result (96-byte records).
+Correction: that build bypassed body-input state, not the AF-source mask;
+its legacy af_raw/af_allowed keys refer to body input. Version 6 retains
+96-byte generations, uses the final three fields for owned half/down/up,
+and appends four global input counters. It executes the stock capture entry.
 
 usage: decode_z7_precap_run.py Z7PCAP.DAT [--json out.json]
 """
@@ -31,14 +37,14 @@ def dcf(i):
 
 def decode(data):
     h = dict(zip(HEAD, struct.unpack_from('<15I', data)))
-    if h['magic'] != 0x5043375A or h['version'] not in (1, 2, 3, 4):
-        raise ValueError('not a Z7PCAP.DAT v1-v4 file')
+    if h['magic'] != 0x5043375A or h['version'] not in (1, 2, 3, 4, 5, 6):
+        raise ValueError('not a Z7PCAP.DAT v1-v6 file')
     gb, fb = h['gen_bytes'], h['frame_bytes']
-    words = 14 if h['version'] == 1 else 16
+    words = 14 if h['version'] == 1 else 24 if h['version'] >= 5 else 16
     if gb != 4 * words or fb != 32:
         raise ValueError('unexpected record sizes')
     base = 60
-    tail = {3: 48, 4: 64}.get(h['version'], 0)
+    tail = {3: 48, 4: 64, 5: 64, 6: 80}.get(h['version'], 0)
     if len(data) != base + GENS * gb + FRAMES * fb + tail:
         raise ValueError('unexpected size %d' % len(data))
     if tail:   # v3: heap probe (slot size MB, blocks the heap gave) and JPEGs over the slot size
@@ -48,9 +54,21 @@ def decode(data):
         if h['version'] >= 4:   # v4: ring memory from Nikon's image pool 0x10
             p = struct.unpack_from('<4I', data, base + GENS * gb + FRAMES * fb + 48)
             h['pool'] = dict(free_16mb=p[0], free_87mb_before=p[1], free_87mb_after=p[2], base=p[3])
+        if h['version'] == 6:
+            h['input'] = dict(zip(('half_downs','half_ups','release_pending','early_fulls'),struct.unpack_from('<4I',data,len(data)-16)))
     gens = []
     for k in range(GENS):
-        g = dict(zip(GEN, struct.unpack_from('<%dI' % words, data, base + k * gb)))
+        values = struct.unpack_from('<%dI' % words, data, base + k * gb)
+        g = dict(zip(GEN, values))
+        if h['version'] >= 5:
+            g['admission'] = dict(zip(('capture_state', 'body_input', 'af_mask', 'input_flag', 'release_ready'), values[16:21]))
+        if h['version'] == 5:
+            # Legacy field names: the failed v5 build redirected BODY input,
+            # not the AF-source getter. Preserve keys for old audit consumers.
+            g.update(af_raw=values[21], af_allowed=values[22], prepare=values[23])
+            g['bypass_target'] = 'body_input'
+        elif h['version'] == 6:
+            g.update(half_owned=values[21],half_downs=values[22],half_ups=values[23])
         if g['gen']:
             g['flags_text'] = [t for b, t in ((1, 'refused'), (2, 'mixed output'), (4, 'stop timed out')) if g['flags'] & b]
             g['first'] = dcf(g['first_id']); g['last'] = dcf(g['last_id'])
@@ -90,6 +108,10 @@ def main():
         print('%s probe: %s; JPEGs larger than the slot: %d' % ('pool' if 'pool' in h else 'heap',
             ', '.join('%d MB x %d' % (p['slot_mb'], p['blocks']) for p in h['heap_probe']) or 'none', h['too_big']))
     for g in d['generations']:
+        if 'admission' in g:
+            print('  admission %s' % g['admission'])
+            if 'af_raw' in g:print('  legacy BODY bypass: raw %#x allowed %d; prepare %d' % (g['af_raw'],g['af_allowed'],g['prepare']))
+            else:print('  half owned %d, downs %d, ups %d' % (g['half_owned'],g['half_downs'],g['half_ups']))
         print('gen %d: result %#x held %d passed %d saved %d failed %d refreshed %s rolled back %s window %d ms%s %s'
               % (g['gen'], g['result'], g['held'], g['passed'], g['saved'], g['failed'], g.get('refreshed', '-'),
                  g.get('rolled_back', '-'), g['window_ms'],

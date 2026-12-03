@@ -5,8 +5,10 @@
  *   slot 2 full up 10060A0D (event 19), slot 3 half up 100609D9 (event 18).
  * Camera run 8e1da6c8 (Nov 27) owned 100609D9 by mistake: the module swallowed
  * Nikon's half-up, so Nikon stayed half-pressed (menus/playback locked) until a
- * power cycle. Only full-down/full-up are owned; half down/up always reach Nikon,
- * and the registration literals are verified before publishing.
+ * power cycle. Pixel-shift/default profiles own only full-down/full-up. The
+ * optional Z7_PCP_OWNED pre-capture profile owns a complete half-press cycle,
+ * defers matching up edges until native capture drains, and additionally
+ * verifies both half callback bindings before publishing.
  * Input task publishes a request. Capture/log reset stays on the worker.
  */
 enum { PN_INPUT_SLOT=0xa238c1b4u,PN_INPUT_NATIVE=0x1005f757u,PN_INPUT_CALLBACKS=0xa238c140u,
@@ -27,7 +29,12 @@ static uint32_t z7_pn_gui_key(uint32_t key,uint32_t a,uint32_t b,uint32_t c)
 }
 static uint32_t z7_pn_input_matches(void)
 {
-    return VM_W(PN_INPUT_SLOT)==PN_INPUT_NATIVE && VM_W(0xa1829b0cu)==0x1030da57u &&
+    return
+#ifdef Z7_PCP_OWNED
+        VM_W(0x10060cbcu)==0x10062a53u && VM_W(0x10060cc0u)==0x100609d9u &&
+        VM_W(0x10062a52u)==0xb5084897u && VM_W(0x100609d8u)==0x4ca5b510u &&
+#endif
+        VM_W(PN_INPUT_SLOT)==PN_INPUT_NATIVE && VM_W(0xa1829b0cu)==0x1030da57u &&
         VM_W(0x1030da56u)==0x2600b570u &&
         VM_W(0x106345e4u)==1u && VM_W(0x106345ecu)==1u && VM_W(0x106345f0u)==1u &&
         VM_W(PN_INPUT_NATIVE-1u)==0x41f0e92du &&
@@ -40,6 +47,9 @@ static void z7_pn_input_dispatch(uint32_t flags)
 {
     for (uint32_t i=0;i<14u;++i) if (flags&(1u<<i)) {
         uint32_t callback=VM_W(PN_INPUT_CALLBACKS+i*4u),consume=0;
+#ifdef Z7_PCP_OWNED
+        if ((callback==0x10062a53u || callback==0x100609d9u) && z7_pcp_owned_half(callback)) continue;
+#endif
         if (callback==PN_FULL_UP) {
 #ifdef Z7_PRECAP
             if (z7_pcp_full_up()) consume=1; else

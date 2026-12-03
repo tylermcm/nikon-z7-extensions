@@ -53,6 +53,8 @@ def main():
     profiles.add_argument('--pixel-shift',action='store_true',help='EXPERIMENTAL: first real Z7 pixel-shift series (4 module-fired frames, calibrated x 20 / y 18 steps, settle delays, D2 apply restore)')
     profiles.add_argument('--pixel-deadzone',action='store_true',help='EXPERIMENTAL: pixel-shift y dead-zone run (20 module-fired frames of small y steps, x control, direction tests)')
     profiles.add_argument('--pixel-nikon-menu',action='store_true',help='EXPERIMENTAL: Nikon-style pixel shift settings, 4/8/16/32 frames')
+    profiles.add_argument('--precap-admission',action='store_true',help='EXPERIMENTAL: pre-capture with owned AF-admission bypass; offline only')
+    profiles.add_argument('--precap-owned',action='store_true',help='EXPERIMENTAL: own shutter half-press lifecycle, unmodified native capture entry')
     profiles.add_argument('--precap',action='store_true',help='EXPERIMENTAL: JPEG pre-capture v1 (Extras > JPEG pre-capture) on the pixel-shift Nikon-menu build, with the writer log (A:\\Z7PRE.DAT, A:\\Z7PCAP.DAT)')
     profiles.add_argument('--wide-af',action='store_true',help='EXPERIMENTAL: the --precap build plus Extras > Wide-area L size (wide_af_size.h), volatile; no camera run yet')
     profiles.add_argument('--reacquire',action='store_true',help='EXPERIMENTAL: the --wide-af build with Extras > Focus (Wide-area L size, Reacquire after occlusion: track_reacquire.h), volatile; no camera run yet')
@@ -76,6 +78,10 @@ def main():
         a.color_log=True
     if a.reacquire:
         a.wide_af=True
+    if a.precap_admission:
+        a.precap=True
+    if a.precap_owned:
+        a.precap=True
     if a.wide_af:
         a.precap=True
     if a.precap_copy or a.precap:
@@ -111,6 +117,10 @@ def main():
         source=ROOT/'z7-native-modules/plugins/lcd_precap_copy_checkpoint.c'
     if a.precap:
         source=ROOT/'z7-native-modules/plugins/lcd_precap_checkpoint.c'
+    if a.precap_admission:
+        source=ROOT/'z7-native-modules/plugins/lcd_precap_admission_checkpoint.c'
+    if a.precap_owned:
+        source=ROOT/'z7-native-modules/plugins/lcd_precap_owned_checkpoint.c'
     if a.wide_af:
         source=ROOT/'z7-native-modules/plugins/lcd_wide_af_checkpoint.c'
     if a.reacquire:
@@ -157,6 +167,10 @@ def main():
         meta['configuration']['precap_copy']=True
     if a.precap:
         meta['configuration']['precap']=True
+    if a.precap_admission:
+        meta['configuration']['precap_admission']=True
+    if a.precap_owned:
+        meta['configuration']['precap_owned']=True
     if a.wide_af:
         meta['configuration']['wide_af']=True
     if a.reacquire:

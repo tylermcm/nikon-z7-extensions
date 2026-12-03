@@ -1,6 +1,6 @@
 # JPEG pre-capture on the original Z7: research, probes and the v1 candidate
 
-Status: **full v1 candidate `c24db7d1` prepared (JPEG pre-capture from the menu, offline gates passed); not run on the camera yet.** Earlier probes: writer log `d5e4167f`, shadow copy `c9730f20`. Target: JKWTCN's MIT [Z7II JPEG pre-capture](https://github.com/JKWTCN/z7ii-extensions/blob/8916ac34ede308aa713fda9d54c790f33749b910/docs/jpeg-pre-capture.md)
+Status: **pool candidate `ef82b109` ran on camera: memory works, all seven capture requests refused (`0x1C`). Separate AF-admission candidate `b6283c2c` (`--precap-admission`) was camera-tested Dec 1: still refused (`0x1C`).** Earlier probes: writer log `d5e4167f`, shadow copy `c9730f20`. Target: JKWTCN's MIT [Z7II JPEG pre-capture](https://github.com/JKWTCN/z7ii-extensions/blob/8916ac34ede308aa713fda9d54c790f33749b910/docs/jpeg-pre-capture.md)
 (`plugins/pre_capture/`, unchanged between `8b76a65e` and `8916ac34`). Every Z7
 address below was derived from the Z7 C 3.80 firmware and checked there; no
 Z7II address is reused.
@@ -322,7 +322,7 @@ taken while it was held, nothing from step 4. If the camera stops responding,
 power-cycle it; the build changes nothing that survives a restart (the menu
 starts at Off).
 
-## Step 4: ring in Nikon's image pool (`ef82b109`, prepared, not camera-tested)
+## Step 4: ring in Nikon's image pool (`ef82b109`, camera-tested: memory succeeds, capture refused)
 
 **Camera run of `c24db7d1` (Dec 1):** the Version page read `Module 9A963B09`.
 Choosing 0.3 showed `Mem!`. `Z7PCAP.DAT` recorded the native heap probe
@@ -371,9 +371,131 @@ answers: whether the CPU may write into pool memory at full speed, whether
 the burst is slowed by eight leased blocks, and where the JPEG parts live
 (the copy now also accepts sources inside pool `0x10`).
 
+## Step 5: narrow AF-admission bypass (`--precap-admission`, camera-tested Dec 1: refused)
+
+The saved Dec 1 run log (`.private/camera-runs/20261201-precap-06-run1/`)
+confirms eight 16 MB slots, 28 free 16 MB blocks before leasing, five free
+87 MB blocks before and three after, seven requests returning `0x1C`, no
+release callbacks and no held frames. The owner reports no pre-capture
+frames and approximately six ordinary shots per second while fully pressed.
+The log does not identify which admission check refused the request.
+
+The original C 3.80 entry `0x101ECFB0..0x101ED3DE` returns `0x1C` when any
+of these predicates fails:
+
+| Predicate entry | Required value | Role |
+|---|---|---|
+| `0x101EDEF7` | 0 | capture state |
+| `0x10061203` | 0 | input/AF mask; upstream's corresponding redirected call |
+| `0x10060E11` | 0 | input busy word |
+| `0x10062485` | 0 | input state byte |
+| `0x10060357` | nonzero | release readiness |
+
+The first refusal is not proven to be the AF mask. The Z7II upstream copy
+also has other local-control handling; this Z7 experiment ports only the
+entry's AF predicate, not that broader bypass.
+
+Build with `tools/build_z7_lcd_volatile.py --precap-admission --output PRIVATE_DIR` (built as `--precap-af`; renamed `--precap-admission` on December 2 because the cloud branch uses `--precap-af` for pre-capture plus AF-area buttons).
+This profile includes `precap_af.h` and relocation metadata, with no Nikon
+instruction bytes in the public source. Before its first request, it checks
+the complete entry with FNV-1a and verifies the external literal, then copies
+the entry into aligned module RAM. This is a fingerprint guard, not a
+cryptographic integrity guarantee. All 78 BL/BLX calls go through aligned
+absolute veneers with their original target/state, except offset `0x64`,
+which calls the owned AF-mask wrapper. Internal branches, TBB tables and
+embedded literals retain their bytes and PC alignment. One external literal
+is copied to its original relative offset. Cache publication follows the
+existing SD host loader's clean/barrier/invalidate sequence.
+
+The wrapper changes only mask **1** to **0**, while the module is synchronously
+making its own request, the ring and running state are present, pre-capture
+is enabled, the physical half-press is held without full-press, and the
+existing readiness checks still pass (no pixel job, movie, playback, menu,
+foreign native capture or release slot; silent enabled). Other masks and
+all four other busy gates remain native. No native entry, global AF mask,
+AF setting or callback slot is patched by this bypass. Ownership clears on
+every normal return. Guard failure refuses capture rather than falling back
+to an unguarded copy.
+
+Log **v5** extends each generation from 64 to 96 bytes: five predicate
+snapshots, raw AF mask at the actual check, allowed-bypass count and prepare
+result. Snapshots are diagnostic reads before entry, not an atomic record
+of the short-circuiting native checks. Existing v1-v4 decoding is retained.
+
+Candidate `.private/builds/20261201-precap-af-03`: 66,376 bytes, SHA256
+`b6283c2c8654d061af9009c50f1f8d187561b7a968a4c3aeb7ac5b7309f805dc`,
+Version page **Module CD080468**, reproducible build. Exact binary passed
+**178 scoped pre-capture checks**, including **125 new AF checks**: all 78
+call veneers, complete call coverage, unchanged internal instructions/tables,
+ROM corruption rejection, original/copy busy-gate comparisons, successful
+entry completion, other AF masks and ownership exclusions, real worker routing
+and v5 diagnostic serialization. Subordinate native services, capture completion,
+storage and time are supplied. The older ring/writer checks supply the capture
+result; the new AF tests execute both original and copied entry instructions.
+Repository tests: **138 pass**. Four frozen profiles rebuild byte-identically;
+the existing `--precap` also rebuilds exact `ef82b109`. No menu rendering changes
+were made, so new QEMU/visual and full pixel-shift/merge audits were not repeated.
+Source-safe summary: `evidence/20261201-precap-af-candidate.json`.
+
+No card write, installation or flash is authorized
+by this build task. This is the first pre-capture profile to execute a relocated
+Nikon entry; instruction tests cannot establish physical cache publication,
+AF/capture concurrency, sustained JPEG throughput or successful recovery.
+If a later camera trial is approved, preserve `ef82b109` and the card's logs,
+review the exact new module/hash and restoration script first, and test one
+half-press request before broader use. Restart loads pre-capture Off; restoring
+the previous module requires a powered-off camera and the card on the laptop.
+A restart/restoration is a plan, not a physically verified recovery guarantee.
+
+## AF candidate staged December 1
+
+Owner authorized staging: "stage it and tell me exactly what to do".
+Exact candidate `b6283c2c` / Module **CD080468** is now active on the identified
+Sony card, with full readback and safe eject verified. All 836 existing files
+were preserved. Previous pool module is `Z7APP.LCD-PRECAP-06.disabled`;
+previous logs are `Z7PCAP-BEFORE-AF.DAT` and `Z7PRE-BEFORE-AF.DAT`.
+Everyday fallback remains `Z7APP.LCD-EVERYDAY-8DCE.disabled`.
+No firmware update, commit or push was performed. Camera result is pending.
+Frozen assessment and one-trial instructions: [PRECAP_AF_CAMERA_TEST.md](PRECAP_AF_CAMERA_TEST.md).
+Private staging record: `.private/card-staging/20261201-lcd-precap-af-01/staging.json`.
+
 ## Next steps
 
-1. **Camera run of the pool candidate** (`ef82b109`), steps above. Check Display settings > Extras > Version first: it should read `Module E46A1AA8`. Its logs answer
+**AF camera trial result (Dec 1): failed; do not repeat this candidate.**
+Owner followed the trial exactly and reports no pre-capture, same visible result
+as the prior run. The card's active module hash matches `b6283c2c`; new v5 logs
+were copied with readback verification to
+`.private/camera-runs/20261201-precap-af-01-run1/`. Both recorded requests
+returned `0x1C`, with zero callbacks and zero held/passed frames. Pool allocation
+again succeeded: eight 16 MB slots, 28 free before, 87 MB blocks five to three.
+
+| Generation | Capture state | AF mask | Input busy | Input flag | Release ready | AF bypasses | Prepare |
+|---|---|---|---|---|---|---|---|
+| 1 | 0 | 1 | 4 | 0 | 0 | 1 | 0 |
+| 2 | 0 | 1 | 5 | 0 | 1 | 1 | 0 |
+
+The runtime copy passed its fingerprint guard, entered the replacement AF
+predicate and admitted mask 1 once on each request. Thus the AF-only bypass
+was insufficient. The next native busy predicate `0x10060E11` reads the word
+at `0xA238C284`, which was nonzero in both snapshots. The release-ready query
+also returned zero in the first snapshot. Snapshots precede the entry and are
+not atomic proof of each later predicate value; the actual AF observations
+do establish that the entry reached and passed that check.
+
+Do not extend the bypass to arbitrary busy values or force release readiness.
+Next offline work: trace the writers/ownership of `0xA238C284` (values 4/5),
+derive the Z7 counterpart of upstream's local-control ownership exclusions,
+and explain the release-ready difference. The ordinary JPEGs were not held;
+a delayed playback refresh cannot account for the missing pre-frames here.
+The logs are preserved. Owner subsequently approved restoration with "go ahead".
+The guarded restore script saved all five trial logs, parked this failed build
+as `Z7APP.LCD-PRECAP-AF-01.disabled`, and restored the exact everyday `8dcee0e0`
+module. Active and parked module hashes and card identity were verified;
+safe eject was verified. Record:
+`.private/card-staging/20261201-lcd-precap-af-01-restore/restore.json`.
+No new trial is staged, and no firmware was flashed.
+
+1. **Resolve the additional input-busy ownership offline before another trial.** The existing runs answered memory allocation and AF-copy execution but not accepted capture/writer operation. Future logs must answer
    what the step-1/2 probes would have: the writer path, whether the JPEG
    parts are in this processor's RAM (held frames count up), copy time per
    frame, and whether Nikon accepts the continuous request and the stop.

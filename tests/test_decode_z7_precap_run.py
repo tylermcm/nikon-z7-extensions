@@ -64,6 +64,31 @@ class PrecapRunLog(unittest.TestCase):
         with self.assertRaises(ValueError):
             decode(head + bytes(16 * 64) + bytes(64 * 32) + tail[:48])
 
+    def test_version_5_admission_record(self):
+        head = struct.pack('<15I', 0x5043375A, 5, 32, 96, 8, 16 << 20, 1, 1, 0, 0, 1, 0, 0, 0, 0)
+        generations = bytearray(16 * 96)
+        struct.pack_into('<24I', generations, 96, 1, 100, 0x1c, *([0] * 13), 0, 1, 2, 0, 1, 1, 0, 0)
+        data = head + generations + bytes(64 * 32 + 64)
+        d = decode(data)
+        g = d['generations'][0]
+        self.assertEqual(g['admission'], dict(capture_state=0, body_input=1, af_mask=2, input_flag=0, release_ready=1))
+        self.assertEqual(g['bypass_target'], 'body_input')
+        self.assertEqual((g['af_raw'], g['af_allowed'], g['prepare'], g['result']), (1, 0, 0, 0x1c))
+        with self.assertRaises(ValueError):
+            decode(data[:-4])
+
+    def test_version_6_owned_input_record(self):
+        head = struct.pack('<15I', 0x5043375A, 6, 32, 96, 8, 16 << 20, 1, 1, 0, 0, 0, 0, 0, 0, 0)
+        generations = bytearray(16 * 96)
+        struct.pack_into('<24I', generations, 96, 1, 100, *([0] * 14), 0, 0, 0, 0, 1, 1, 1, 1)
+        data = head + generations + bytes(64 * 32 + 64) + struct.pack('<4I', 1, 1, 0, 0)
+        d = decode(data)
+        self.assertEqual(d['header']['input'], dict(half_downs=1, half_ups=1, release_pending=0, early_fulls=0))
+        self.assertEqual(d['generations'][0]['half_owned'], 1)
+        self.assertNotIn('af_allowed', d['generations'][0])
+        with self.assertRaises(ValueError):
+            decode(data[:-4])
+
     def test_rejects_other_files(self):
         with self.assertRaises(ValueError):
             decode(b'\0' * 60)

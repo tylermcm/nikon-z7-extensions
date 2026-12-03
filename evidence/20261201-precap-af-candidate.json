@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "profile": "precap-admission",
+  "independent_work": true,
+  "module_sha256": "b6283c2c8654d061af9009c50f1f8d187561b7a968a4c3aeb7ac5b7309f805dc",
+  "module_bytes": 66376,
+  "module_id": "CD080468",
+  "reproducible": true,
+  "capture_checks": 178,
+  "new_af_checks": 125,
+  "repository_tests": 138,
+  "frozen_profiles": {
+    "pixel-nikon-menu": true,
+    "color-probe": true,
+    "precap-log": true,
+    "precap-copy": true
+  },
+  "existing_precap_sha256": "ef82b1092b5f94ee5ce816be05123505d08d8c6d87fc4918876990322a2e2dcd",
+  "scope": "Original and copied entry instructions with supplied service boundaries; writer/ring/capture/storage/time simulation. No new menu or full pixel/merge audit.",
+  "camera_tested": false,
+  "card_written": false,
+  "firmware_flashed": false
+}

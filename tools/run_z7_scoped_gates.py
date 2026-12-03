@@ -30,7 +30,7 @@ HOST = '.private/builds/20261124-host-display-current-01'
 CLIP = '.private/builds/20261125-shutter-click-02/SHUTTER1.WAV'
 NEFS = ['.private/photos/20261128-uncompressed-run/DSC_%d.NEF' % n for n in range(8678, 8682)]
 MERGE = '.private/research/20261128-align2/aligned-a'
-SOURCES = {'precap': 'lcd_precap_checkpoint.c', 'precap-copy': 'lcd_precap_copy_checkpoint.c',
+SOURCES = {'precap-owned': 'lcd_precap_owned_checkpoint.c', 'precap-admission': 'lcd_precap_admission_checkpoint.c', 'precap': 'lcd_precap_checkpoint.c', 'precap-copy': 'lcd_precap_copy_checkpoint.c',
            'precap-log': 'lcd_precap_log_checkpoint.c', 'wide-af': 'lcd_wide_af_checkpoint.c', 'reacquire': 'lcd_reacquire_checkpoint.c', 'pixel-nikon-menu': 'lcd_pixel_nikon_checkpoint.c',
            'color-log': 'lcd_color_log_checkpoint.c', 'color-tint': 'lcd_color_tint_checkpoint.c',
            'color-style': 'lcd_color_style_checkpoint.c', 'color-probe': 'lcd_color_probe_checkpoint.c'}
@@ -67,6 +67,9 @@ def gates_for(names):
 
 
 def command(gate, module, out):
+    if gate == 'capture:admission':
+        return [PY, 'tools/audit_z7_capture_admission.py', '--main', HOST+'/module-host.emulator.main.bin',
+                '--module', str(module), '--output', str(out/'capture-admission.json')]
     capture = [PY, 'tools/audit_z7_pixel_nikon.py', '--host', HOST, '--module', str(module), '--clip', CLIP,
                '--merge-nefs', *NEFS, '--merge-tif', MERGE + '/merge.tif', '--merge-result', MERGE + '/result.json']
     if gate == 'capture:full':
@@ -130,6 +133,9 @@ def main():
     diff = compare(old, new)
     touched = diff['changed'] + diff['added'] + diff['removed']
     chosen, why = gates_for(diff['changed'] + diff['added'])   # removed code has nothing left to test
+    if a.flag == 'precap-owned':
+        chosen['capture:admission']=['native body/AF identity and shutter lifecycle']
+        why['capture:admission']='Execute original ROM getters, SDK and matching input releases'
     frozen = json.loads((ROOT / 'tools/z7_frozen_builds.json').read_text())['builds']
     plan = list(chosen) + ['unit'] + ['rebuild:' + f for f in frozen if f != a.flag]
     skipped = [g for g in ALL + ['capture:precap', 'capture:precap-copy', 'capture:color', 'capture:about', 'capture:wide-af', 'capture:reacquire'] if g not in chosen and not ('capture:full' in chosen and g.startswith('capture:'))]

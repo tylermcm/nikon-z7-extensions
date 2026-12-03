@@ -10,6 +10,9 @@
  * setting), no AF, +8 = 1 continuous, frames 8}: the capture call stores +8
  * as its continuous flag (0x101ED28C, read with release mode 0x1319) as on
  * the Z7 II, and Nikon's own remote burst (0x10520ED4) fills the same layout.
+ * Z7_PCP_OWNED instead uses AF selector 2 (the upstream normal request) and
+ * owns the physical half-press lifecycle, avoiding a competing native body
+ * capture. It calls the stock SDK; no admission predicate is bypassed.
  * Stop: 0x101ED3DF(&mode), which stops only while the capture state byte
  * (0xA18B83C0, read by 0x101EDEF7) reports a continuous burst (2).
  *
@@ -75,12 +78,23 @@ enum {
 static const uint16_t z7_pcp_windows[5]={0,300,500,700,1000};
 struct z7_pcp_request { uint8_t mode,destination,af_mode,sub; uint32_t af,continuous,wordc,frames; };
 _Static_assert(sizeof(struct z7_pcp_request)==0x14,"pre-capture request");
+#ifdef Z7_PCP_OWNED
+/* Upstream normal H* request: AF selector 2, handled by Nikon's SDK. */
+static const struct z7_pcp_request z7_pcp_request={0,0,2,0,0,1,0,8};
+#else
 static const struct z7_pcp_request z7_pcp_request={0,0,0,0,0,1,0,8};
+#endif
 /* One record per held frame, newest last (ring of 64). */
 struct pcp_frame { uint32_t gen,ms,id,bytes,slot,copy_ms,state,save; };
 /* save: bits 0-3 path (1 Nikon's, 2 PC_nnnn), 4-7 write error, bit 8 metadata
  * refreshed, bit 9 refresh failed, bit 12 reservation rolled back. */
-struct pcp_gen { uint32_t gen,start_ms,result,press_ms,stop_ms,end_ms,held,passed,saved,failed,first_id,last_id,window_ms,flags,rolled_back,refreshed; };
+struct pcp_gen { uint32_t gen,start_ms,result,press_ms,stop_ms,end_ms,held,passed,saved,failed,first_id,last_id,window_ms,flags,rolled_back,refreshed;
+#ifdef Z7_PCP_AF
+    uint32_t checks[5],af_raw,af_allowed,prepare;
+#elif defined(Z7_PCP_OWNED)
+    uint32_t checks[5],half_owned,half_downs,half_ups;
+#endif
+};
 /* Version 3 appends the heap probe: per slot size tried (16/12/8/6/4 MB) how
  * many blocks Nikon's heap gave (up to 9), and how many JPEGs were larger
  * than the chosen slot (left to Nikon). */
@@ -97,6 +111,9 @@ struct pcp_file {
      * Nikon's 87 MB block was free before and after, the pool base. */
     uint32_t pool_free16,pool_big_before,pool_big_after,pool_base;
 #endif
+#ifdef Z7_PCP_OWNED
+    uint32_t half_downs,half_ups,release_pending,early_fulls;
+#endif
 };
 static _Alignas(64) struct pcp_file z7_pcp_log;
 static uint8_t *z7_pcp_buf[PCP_SLOTS];
@@ -106,6 +123,10 @@ volatile uint32_t z7_pcp_window_index,z7_pcp_state,z7_pcp_slots,z7_pcp_error,z7_
     z7_pcp_frozen,z7_pcp_press_ms,z7_pcp_full_owned,z7_pcp_rearm_block,z7_pcp_multi,z7_pcp_mixed,
     z7_pcp_next_slot,z7_pcp_last_job_ms,z7_pcp_stop_ms,z7_pcp_log_pending,z7_pcp_log_saves,z7_pcp_log_errors,
     z7_pcp_events,z7_pcp_last_event,z7_pcp_held,z7_pcp_passed,z7_pcp_restop_ms,z7_pcp_slot_bytes;
+#ifdef Z7_PCP_OWNED
+volatile uint32_t z7_pcp_half_owned,z7_pcp_half_downs,z7_pcp_half_ups,z7_pcp_release_pending,z7_pcp_early_fulls;
+static uint32_t z7_pcp_owned_half(uint32_t callback);
+#endif
 static uint32_t sm_menu_visible(void);
 static struct pcp_gen *z7_pcp_cur(void) { return &z7_pcp_log.g[z7_pcp_gen%PCP_GENS]; }
 static uint32_t pcp_ram(uint32_t p,uint32_t n) { return p>=0xa0000000u && p<0xb0000000u && n<=0xb0000000u-p; }
@@ -262,16 +283,29 @@ __attribute__((used,noinline)) uint32_t z7_pcp_card_take(uint32_t flags)
     return 1;
 }
 
-/* ---- input task (from z7_pn_input_dispatch): full down/up only ---- */
+/* ---- input task (from z7_pn_input_dispatch) ---- */
 static uint32_t z7_pcp_full_down(void)
 {
+#ifdef Z7_PCP_OWNED
+    if (z7_pcp_half_owned && z7_pcp_state!=PCP_RUNNING) {
+        /* A quick full edge must not start an ordinary competing capture. */
+        __atomic_store_n(&z7_pcp_full_owned,1u,__ATOMIC_RELEASE);
+        z7_pcp_rearm_block=1;++z7_pcp_early_fulls;z7_pcp_log_pending=1;return 1;
+    }
+#endif
     if (__atomic_load_n(&z7_pcp_state,__ATOMIC_ACQUIRE)!=PCP_RUNNING || z7_pcp_mixed) return 0;
     z7_pcp_press_ms=z7_pn_now();
     __atomic_store_n(&z7_pcp_full_owned,1u,__ATOMIC_RELEASE);
     __atomic_store_n(&z7_pcp_frozen,1u,__ATOMIC_RELEASE);
     return 1;
 }
-static uint32_t z7_pcp_full_up(void) { return __atomic_exchange_n(&z7_pcp_full_owned,0u,__ATOMIC_ACQ_REL); }
+static uint32_t z7_pcp_full_up(void) {
+    uint32_t owned=__atomic_exchange_n(&z7_pcp_full_owned,0u,__ATOMIC_ACQ_REL);
+#ifdef Z7_PCP_OWNED
+    if (owned) __atomic_fetch_or(&z7_pcp_release_pending,4u,__ATOMIC_RELEASE);
+#endif
+    return owned;
+}
 
 /* ---- capture task: release progress (record only) ---- */
 static uint32_t z7_pcp_callback(uint32_t event,const uint32_t *arg,uint32_t c,uint32_t d)
@@ -373,12 +407,55 @@ static uint32_t z7_pcp_alloc(void)
 static uint32_t z7_pcp_half_now(void) { return !!(VM_W(PCP_SW0)&0xa0000000u); }
 static uint32_t z7_pcp_ready(void)
 {
-    return z7_pcp_half_now() && !z7_pcp_rearm_block && !z7_pn_mode && !z7_pn_busy() &&
+    return
+#ifdef Z7_PCP_OWNED
+        z7_pcp_half_owned && !z7_pcp_release_pending &&
+#endif
+        z7_pcp_half_now() && !z7_pcp_rearm_block && !z7_pn_mode && !z7_pn_busy() &&
         VM_W(0xa201d510u)==0u && !*(volatile uint8_t *)(uintptr_t)0xa18237c6u && !sm_menu_visible() &&
         VM_F(0x1016fef3u,uint32_t,uint32_t)(0x576u)==1u &&
         !*(volatile uint8_t *)(uintptr_t)PCP_CAPTURE_STATE && !VM_W(PCP_RELEASE_SLOT) &&
         (z7_pre_installed&2u) && PRE_W(PRE_SLOT_CARD)!=PRE_NATIVE_CARD;
 }
+#ifdef Z7_PCP_OWNED
+static uint32_t z7_pcp_owned_half(uint32_t callback)
+{
+    if (callback==0x100609d9u) {
+        if (!__atomic_exchange_n(&z7_pcp_half_owned,0u,__ATOMIC_ACQ_REL)) return 0;
+        ++z7_pcp_half_ups;z7_pcp_log_pending=1;
+        __atomic_fetch_or(&z7_pcp_release_pending,8u,__ATOMIC_RELEASE);return 1;
+    }
+    if (callback!=0x10062a53u) return 0;
+    if (z7_pcp_half_owned) return 1;
+    if (z7_pcp_release_pending) {
+        /* A new physical cycle cannot overtake the previous deferred up.
+         * Swallow this short cycle and require another fresh press. */
+        ++z7_pcp_half_downs;z7_pcp_rearm_block=1;
+        __atomic_store_n(&z7_pcp_half_owned,1u,__ATOMIC_RELEASE);return 1;
+    }
+    /* Own only a fresh press with an allocated, idle ring. A forwarded down
+     * always keeps its native up, even if pre-capture is enabled mid-press. */
+    if (z7_pcp_state!=PCP_IDLE || !z7_pcp_window_index || z7_pcp_error ||
+        z7_pcp_release_pending || z7_pcp_rearm_block || !z7_pcp_half_now() ||
+        (VM_W(PCP_SW0)&0x40000000u) || z7_pn_mode || z7_pn_busy() ||
+        VM_W(0xa201d510u) || *(volatile uint8_t *)(uintptr_t)0xa18237c6u || sm_menu_visible() ||
+        VM_F(0x1016fef3u,uint32_t,uint32_t)(0x576u)!=1u ||
+        *(volatile uint8_t *)(uintptr_t)PCP_CAPTURE_STATE || VM_W(PCP_RELEASE_SLOT) ||
+        VM_W(0xa238c22cu) || VM_W(0xa238c284u) ||
+        !(z7_pre_installed&2u) || PRE_W(PRE_SLOT_CARD)==PRE_NATIVE_CARD) return 0;
+    ++z7_pcp_half_downs;
+    __atomic_store_n(&z7_pcp_half_owned,1u,__ATOMIC_RELEASE);return 1;
+}
+static void z7_pcp_owned_release(void)
+{
+    if (!z7_pcp_release_pending || z7_pcp_half_owned || z7_pcp_full_owned ||
+        z7_pcp_state==PCP_RUNNING || z7_pcp_state==PCP_FROZEN || z7_pcp_state==PCP_STOPPING ||
+        *(volatile uint8_t *)(uintptr_t)PCP_CAPTURE_STATE || VM_W(PCP_RELEASE_SLOT) ||
+        z7_pcp_hook_busy || *(volatile uint8_t *)(uintptr_t)(PCP_STATE+1u)) return;
+    uint32_t flags=__atomic_exchange_n(&z7_pcp_release_pending,0u,__ATOMIC_ACQ_REL);
+    if (flags) VM_F(0x1005f757u,void,uint32_t)(flags);
+}
+#endif
 static uint32_t z7_pcp_write(const char *path,const uint8_t *data,uint32_t bytes)
 {
     uint32_t fd=VM_F(0x1027c0dbu,uint32_t,const char *,uint32_t)(path,0),actual=0,r=0;
@@ -489,12 +566,22 @@ static void z7_pcp_save_log(void)
 #else
     l->magic=0x5043375au;l->version=3;
 #endif
+#ifdef Z7_PCP_AF
+    l->version=5;
+#elif defined(Z7_PCP_OWNED)
+    l->version=6;l->half_downs=z7_pcp_half_downs;l->half_ups=z7_pcp_half_ups;
+    l->release_pending=z7_pcp_release_pending;l->early_fulls=z7_pcp_early_fulls;
+    z7_pcp_cur()->half_downs=z7_pcp_half_downs;z7_pcp_cur()->half_ups=z7_pcp_half_ups;
+#endif
     l->frame_bytes=sizeof(struct pcp_frame);l->gen_bytes=sizeof(struct pcp_gen);
     l->slots=z7_pcp_slots;l->slot_bytes=z7_pcp_slot_bytes;l->generations=z7_pcp_gen;
     l->held=z7_pcp_held;l->passed=z7_pcp_passed;l->events=z7_pcp_events;l->last_event=z7_pcp_last_event;l->errors=z7_pcp_error;
     if (z7_pcp_write("A:\\Z7PCAP.DAT",(const uint8_t *)l,sizeof(*l))) ++z7_pcp_log_errors;
     else { ++z7_pcp_log_saves;z7_pcp_log_pending=0; }
 }
+#ifdef Z7_PCP_AF
+#include "precap_af.h"
+#endif
 static void z7_pcp_start(uint32_t now)
 {
     ++z7_pcp_gen;
@@ -503,8 +590,20 @@ static void z7_pcp_start(uint32_t now)
     g->gen=z7_pcp_gen;g->start_ms=now;
     z7_pcp_frozen=0;z7_pcp_multi=0;z7_pcp_mixed=0;
     __atomic_store_n(&z7_pcp_state,PCP_RUNNING,__ATOMIC_RELEASE);
+#ifdef Z7_PCP_AF
+    uint32_t r=z7_pcp_af_capture();
+#else
+#ifdef Z7_PCP_OWNED
+    g->checks[0]=VM_F(0x101edef7u,uint32_t,void)();
+    g->checks[1]=VM_F(0x10061203u,uint32_t,void)(); /* body-input word */
+    g->checks[2]=VM_F(0x10060e11u,uint32_t,void)(); /* AF-source mask */
+    g->checks[3]=VM_F(0x10062485u,uint32_t,void)();
+    g->checks[4]=VM_F(0x10060357u,uint32_t,void)();
+    g->half_owned=z7_pcp_half_owned;g->half_downs=z7_pcp_half_downs;g->half_ups=z7_pcp_half_ups;
+#endif
     uint32_t r=VM_F(0x101ecfb1u,uint32_t,const struct z7_pcp_request *,
         uint32_t (*)(uint32_t,const uint32_t *,uint32_t,uint32_t))(&z7_pcp_request,z7_pcp_callback);
+#endif
     g->result=r;
     if (r) {
         __atomic_store_n(&z7_pcp_state,PCP_IDLE,__ATOMIC_RELEASE);
@@ -520,6 +619,9 @@ static void z7_pcp_stop(uint32_t now)
 }
 __attribute__((noinline)) static void z7_pcp_worker(void)
 {
+#ifdef Z7_PCP_OWNED
+    z7_pcp_owned_release();
+#endif
     uint32_t now=z7_pn_now(),state=z7_pcp_state,want=z7_pcp_window_index!=0u;
     if (state==PCP_OFF) {
         if (want && !z7_pcp_error && (z7_pre_installed&2u)) {
@@ -546,14 +648,22 @@ __attribute__((noinline)) static void z7_pcp_worker(void)
             z7_pcp_cur()->press_ms=z7_pcp_press_ms;
             __atomic_store_n(&z7_pcp_state,PCP_FROZEN,__ATOMIC_RELEASE);return;
         }
-        if (!z7_pcp_half_now() || z7_pcp_mixed || now-z7_pcp_cur()->start_ms>=PCP_MAX_RUN_MS) {
+        if (
+#ifdef Z7_PCP_OWNED
+            !want ||
+#endif
+            !z7_pcp_half_now() || z7_pcp_mixed || now-z7_pcp_cur()->start_ms>=PCP_MAX_RUN_MS) {
             if (z7_pcp_mixed) { z7_pcp_cur()->flags|=2u;z7_pcp_error=PCP_E_MIXED; }
             z7_pcp_stop(now);
         }
         return;
     }
     if (state==PCP_FROZEN) {
-        if (!__atomic_load_n(&z7_pcp_full_owned,__ATOMIC_ACQUIRE) || now-z7_pcp_press_ms>=PCP_MAX_RUN_MS) z7_pcp_stop(now);
+        if (
+#ifdef Z7_PCP_OWNED
+            !want ||
+#endif
+            !__atomic_load_n(&z7_pcp_full_owned,__ATOMIC_ACQUIRE) || now-z7_pcp_press_ms>=PCP_MAX_RUN_MS) z7_pcp_stop(now);
         return;
     }
     /* PCP_STOPPING: wait for Nikon to end the burst and the writers to go quiet. */

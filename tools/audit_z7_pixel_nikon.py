@@ -106,7 +106,12 @@ class NikonUnit(MenuUnit):
             # answered here so the worker's own flow runs; the uploader records.
             self.tint_calls.append((address,)+tuple(u.reg_read(r) for r in (UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3)))
             self.ret(0);return
-        if hasattr(self,'pcp') and address==RELEASE:
+        if hasattr(self,'af_stubs') and address in self.af_stubs:
+            self.ret(self.af_stubs[address]);return
+        if getattr(self,'af_native',False) and address==RELEASE:
+            return   # Execute the original entry, without the parent fixture's release stub.
+        af_entry=hasattr(self,'symbols') and 'z7_pcp_af_code' in self.symbols and address==self.base+self.symbols['z7_pcp_af_code']
+        if hasattr(self,'pcp') and (address==RELEASE or af_entry) and not getattr(self,'af_native',False):
             # Pre-capture burst request: record it, answer with the fixture's code.
             self.fires.append(dict(request=bytes(u.mem_read(u.reg_read(UC_ARM_REG_R0),0x14)),callback=u.reg_read(UC_ARM_REG_R1)))
             self.ret(self.pcp['release_code']);return
@@ -748,6 +753,11 @@ def pcp_setup(f,heap_mb=160,silent=1,pool_mb=300,big87=None):
     f.u.mem_write(0xa1f1d98c+0x10*0x68,struct.pack('<4I',0x20000000,PCP_POOL_BASE,total,0x34c800))
     f.pool=dict(base=PCP_POOL_BASE,next=PCP_POOL_BASE,total=total,free=total,rec=PCP_POOL_RECORDS,live={},calls=[],big=big87)
     f.pcp=dict(calls=[],release_code=0,objects={},paths={},kind={})
+    if 'z7_pcp_af_code' in f.symbols or 'z7_pcp_half_owned' in f.symbols:
+        # Ordinary ring/writer cases supply admission reads as well as capture.
+        # af_checks replaces these boundaries and executes both entry bodies.
+        f.af_stubs={0x101edef6:0,0x10061202:0,0x10060e10:0,0x10062484:0,0x10060356:1}
+        f.af_native=False
     owner=struct.unpack('<I',bytes(f.u.mem_read(req_card+0xc,4)))[0]
     context=struct.unpack('<I',bytes(f.u.mem_read(owner+0x3a4,4)))[0]
     f.u.mem_write(context+0x249e,b'\0');f.u.mem_write(context+0xa3,b'\0')
@@ -788,11 +798,17 @@ def precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put):
         put(f,'z7_settings_view',5)
         for _ in range(index):press(f,3)
     POOL='z7_pcp_pool_base' in symbols   # ring memory from Nikon's image pool 0x10
+    OWNED='z7_pcp_half_owned' in symbols
+    VERSION=6 if OWNED else 5 if 'z7_pcp_af_code' in symbols else 4 if POOL else 3
+    PCP_GEN=96 if VERSION>=5 else 64
+    request=bytes([0,0,2,0])+PCP_REQUEST[4:] if OWNED else PCP_REQUEST
     def run(f,heap_mb=160,silent=1,index=1,pool_mb=300,big=None):
         f=restore();pcp_setup(f,heap_mb,silent,pool_mb,big);tick(f);enable(f,index);tick(f);return f
     def ring(f):return f.pool['live'] if POOL else f.heap_live
-    LOG_SIZE=PCP_POOL_SIZE if POOL else PCP_SIZE
-    def half(f,on=True):f.u.mem_write(SW0,struct.pack('<I',0x80000000 if on else 0))
+    LOG_SIZE=(PCP_POOL_SIZE if POOL else PCP_SIZE)+16*(PCP_GEN-64)+(16 if OWNED else 0)
+    def half(f,on=True):
+        f.u.mem_write(SW0,struct.pack('<I',0x80000000 if on else 0))
+        if OWNED:f.call(dispatch,1 if on else 8)
     def card(f):f.pcp['calls']=[];f.pre_native=[];f.call(hooks[1],1,0,0,0)
 
     f=restore();pcp_setup(f);tick(f,2)
@@ -836,7 +852,7 @@ def precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put):
         tail=list(struct.unpack_from('<4I',data,o+48)) if len(data)==LOG_SIZE else []
         check('too-little-pool-shows-Mem!-returns-everything-and-logs-the-pool-probe',word(f,'z7_pcp_slots')==0 and not f.pool['live'] and
               word(f,'z7_pcp_error')==1 and (put(f,'z7_settings_view',5) or labels(f).get(241)=='Mem!') and
-              probe==[16,0,12,0,8,0,6,0,4,2] and tail==[1,0,0,PCP_POOL_BASE] and data[4:8]==struct.pack('<I',4))
+              probe==[16,0,12,0,8,0,6,0,4,2] and tail==[1,0,0,PCP_POOL_BASE] and data[4:8]==struct.pack('<I',VERSION))
         f.pool.update(total=300<<20,free=300<<20,big=None);f.u.mem_write(0xa1f1d98c+0x10*0x68+8,struct.pack('<I',300<<20));press(f,3);tick(f)
         check('choosing-the-next-value-after-Mem!-tries-again',word(f,'z7_pcp_window_index')==2 and word(f,'z7_pcp_error')==0 and
               word(f,'z7_pcp_slots')==8 and labels(f).get(241)=='0.5')
@@ -869,7 +885,7 @@ def precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put):
     f=run(f);f.u.mem_write(PCP_CAPTURE,b'\x02');half(f);tick(f,2)
     check('no-burst-while-Nikon-is-already-capturing',not f.fires)
     f=run(f);half(f);tick(f)
-    check('half-press-starts-one-continuous-burst-with-the-module-callback',len(f.fires)==1 and f.fires[0]['request']==PCP_REQUEST and
+    check('half-press-starts-one-continuous-burst-with-the-module-callback',len(f.fires)==1 and f.fires[0]['request']==request and
           f.fires[0]['callback']==(f.base+symbols['z7_pcp_callback'])|1 and word(f,'z7_pcp_state')==2)
     tick(f,3);check('burst-is-requested-once-per-half-press',len(f.fires)==1)
 
@@ -934,7 +950,7 @@ def precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put):
     if ok:
         h=struct.unpack_from('<15I',data);g1=struct.unpack_from('<16I',data,PCP_HEAD+PCP_GEN*1)
         fr=[struct.unpack_from('<8I',data,PCP_HEAD+16*PCP_GEN+PCP_FRAME*k) for k in range(4)]
-        ok=h[:2]==(0x5043375a,4 if POOL else 3) and h[4]==8 and h[5]==16<<20 and h[7]==1 and h[8]==4 and g1[0]==1 and g1[6:10]==(4,1,2,0) and g1[14:16]==(2,1) and \
+        ok=h[:2]==(0x5043375a,VERSION) and h[4]==8 and h[5]==16<<20 and h[7]==1 and h[8]==4 and g1[0]==1 and g1[6:10]==(4,1,2,0) and g1[14:16]==(2,1) and \
            [x[2] for x in fr]==[pcp_id(n) for n in (201,202,203,204)] and [x[6] for x in fr]==[4,4,2,2] and \
            [x[7] for x in fr]==[0x1000,0x1000,0x101,2]
     check('log-records-the-generation-and-each-frame',ok)
@@ -971,6 +987,9 @@ def precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put):
     check('a-burst-that-does-not-stop-is-retried-then-abandoned-after-10-s',calls(f).count('stop')>=3 and word(f,'z7_pcp_state')==1 and word(f,'z7_pcp_error')==4)
     f=run(f);f.pcp['release_code']=0x1c;half(f);tick(f,3)
     check('refused-burst-waits-for-a-new-half-press',len(f.fires)==1 and word(f,'z7_pcp_state')==1 and word(f,'z7_pcp_rearm_block')==1)
+    if 'z7_pcp_af_code' in symbols:
+        from audit_z7_precap_af import af_checks
+        af_checks(run,half,check,tick,word,put,symbols)
 
 
 def about_checks(f,restore,check,tick,word,symbols,labels,press,put,module_id):

@@ -99,7 +99,7 @@ class SoundAware(PersistenceFixture):
                     self.sound_events.append(('rename',path,new))
                 elif op==15:
                     if path not in self.sound_files or any(h[0]==path for h in self.sound_handles.values()):result=NOT_FOUND
-                    else:del self.sound_files[path]
+                    else:self.__dict__.setdefault('deleted_files',{})[path]=self.sound_files.pop(path)
                     self.sound_events.append(('delete',path))
                 elif op in (5,13):
                     self.sound_events.append(('open' if op==5 else 'create',path))

@@ -1210,7 +1210,7 @@ def trk_checks(f,restore,check,word,labels,press,put,symbols):
     check('positions-outside-the-image-never-become-the-anchor',log['seeds'][3]==P(300,200) and word(f,'z7_trk_assists')==0)
 
 
-SECTIONS=('color','precap','precap-copy','about','wide-af','reacquire','pixel-cal','merge2')
+SECTIONS=('color','precap','precap-copy','about','wide-af','reacquire','pixel-cal','merge2','merge-tmp')
 
 
 def main():
@@ -1285,7 +1285,7 @@ def main():
     f=load();restore=snapshot(f)
     if a.colour_only:a.only='color'
     if a.only:
-        need={'color':'z7_clr_hook_a','precap':'z7_pre_hook_file','precap-copy':'z7_prc_card','about':'z7_about_hash','wide-af':'z7_waf_choice','reacquire':'z7_trk_step','pixel-cal':'z7_pcm_runs','merge2':'z7_fop_done'}[a.only]
+        need={'color':'z7_clr_hook_a','precap':'z7_pre_hook_file','precap-copy':'z7_prc_card','about':'z7_about_hash','wide-af':'z7_waf_choice','reacquire':'z7_trk_step','pixel-cal':'z7_pcm_runs','merge2':'z7_fop_done','merge-tmp':'z7_pmg_finish'}[a.only]
         assert need in symbols,'module has no %s section'%a.only
         if a.only=='color':
             colour_log_checks(f,restore,check,tick,word,symbols)
@@ -1299,6 +1299,51 @@ def main():
             waf_checks(f,restore,check,word,labels,press,put,focus='z7_trk_step' in symbols)
         elif a.only=='reacquire':
             trk_checks(f,restore,check,word,labels,press,put,symbols)
+        elif a.only=='merge-tmp':
+            # The merge writes PS_nnnnT.TMP / PS_nnnnD.TMP and renames them only when it completes.
+            assert a.merge_dng,'--only merge-tmp needs --merge-dng'
+            B=chr(92);band=8*8256*6
+            T,D,TIF,DNG=('A:'+B+'PS_8678'+x for x in ('T.TMP','D.TMP','.TIF','.DNG'))
+            f=restore();choose(f,0,1);trigger(f);tick(f,3)
+            check('tmp-records-the-4-shot-group',word(f,'z7_pmg_ready')==1)
+            put(f,'z7_settings_view',7);labels(f);press(f,6)
+            heap_before=dict(f.heap_live)
+            pc=json.loads(a.merge_result.read_text())['core'];plans=pc['plans'];frames=[]
+            for i,nef in enumerate(a.merge_nefs):
+                data=nef.read_bytes()
+                u16=lambda o:struct.unpack_from('<H',data,o)[0];u32=lambda o:struct.unpack_from('<I',data,o)[0]
+                def entry(ifd,tag):return next(ifd+2+12*j for j in range(u16(ifd)) if u16(ifd+2+12*j)==tag)
+                raw_ifd=u32(u32(entry(u32(4),0x14a)+8)+4);strip=u32(entry(raw_ifd,0x111)+8)
+                f.sound_files[NEF_DIR+'DSC_%04d.NEF'%(8678+i)]=data[:strip+(8+plans[i][1]-2+12)*14512]
+                frames.append([strip,*pc['black'],*pc['gain']])
+            f.measure=(0,frames,plans)
+            f.sound_files[TIF]=b'earlier merge'
+            press(f,0);tick(f)
+            made=[e[1] for e in f.sound_events if e[0]=='create' and 'PS_' in e[1]]
+            gone=getattr(f,'deleted_files',{})
+            check('merge-writes-only-temporary-names',made==[T,D])
+            check('temporary-files-held-the-PC-TIF-and-DNG-bands',gone.get(T,b'')[:512+band]==a.merge_tif.read_bytes()[:512+band] and
+                  gone.get(D,b'')[:2048+band]==a.merge_dng.read_bytes()[:2048+band])
+            check('failed-merge-deletes-its-temporary-files-and-keeps-the-earlier-output',
+                  T not in f.sound_files and D not in f.sound_files and f.sound_files.get(TIF)==b'earlier merge' and DNG not in f.sound_files)
+            check('failed-merge-shows-E11-and-frees-everything',word(f,'z7_pmg_state')==3 and word(f,'z7_pmg_error')==11 and
+                  f.heap_live==heap_before and not f.sound_handles)
+            f.sound_files[T]=b'new tif';f.sound_files[D]=b'new dng'
+            r=f.call(f.base+symbols['z7_pmg_finish'],0)
+            check('complete-merge-renames-both-and-replaces-the-earlier-output',r==0 and f.sound_files.get(TIF)==b'new tif' and
+                  f.sound_files.get(DNG)==b'new dng' and T not in f.sound_files and D not in f.sound_files)
+            f.sound_files[T]=b'x';f.sound_files[D]=b'y'
+            r=f.call(f.base+symbols['z7_pmg_finish'],11)
+            check('finish-after-failure-deletes-temporaries-and-keeps-outputs',r==11 and T not in f.sound_files and D not in f.sound_files and
+                  f.sound_files.get(TIF)==b'new tif')
+            f.sound_files[D]=b'complete dng'
+            r=f.call(f.base+symbols['z7_pmg_finish'],0)
+            check('missing-temporary-reports-E16-and-keeps-the-earlier-output',r==16 and f.sound_files.get(TIF)==b'new tif' and
+                  f.sound_files.get(DNG)==b'complete dng' and D not in f.sound_files)
+            f.sound_files[T]=b'complete tif';f.sound_handles[0x7ff]=[T,0]   # held open: rename refused
+            r=f.call(f.base+symbols['z7_pmg_finish'],0);del f.sound_handles[0x7ff]
+            check('refused-rename-reports-E16-and-keeps-the-complete-temporary',r==16 and f.sound_files.get(T)==b'complete tif' and
+                  f.sound_files.get(DNG)==b'complete dng' and not f.sound_handles)
         elif a.only=='merge2':
             # Merge groundwork build: the 4-shot merge also writes PS_nnnn.DNG, and the first
             # merge after power-on runs the file-call probe (A:\Z7FOP.LOG) before measuring.

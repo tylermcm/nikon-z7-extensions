@@ -64,6 +64,7 @@ def main():
     profiles.add_argument('--color-style',action='store_true',help='EXPERIMENTAL: colour-log build plus one Flexible Color style (color_style_preset.h) on photos in the first 90 s after power-on')
     profiles.add_argument('--color-tint',action='store_true',help='EXPERIMENTAL: colour-log build plus the photo tint test (warm tint on photos in the first 90 s after power-on)')
     profiles.add_argument('--color-log',action='store_true',help='EXPERIMENTAL: pixel-shift Nikon-menu build plus a read-only colour-table logger (A:\\Z7CLR.DAT)')
+    profiles.add_argument('--pixel-merge3',action='store_true',help='EXPERIMENTAL: --pixel-cal-measure plus 4-shot merge to TIF and DNG through temporary files renamed on success (no file-call probe)')
     profiles.add_argument('--pixel-merge2',action='store_true',help='EXPERIMENTAL: --pixel-cal-measure plus merge groundwork (4-shot merge also writes A:\\PS_nnnn.DNG; first merge after power-on runs the file-call probe, A:\\Z7FOP.LOG)')
     profiles.add_argument('--pixel-cal-measure',action='store_true',help='EXPERIMENTAL: pixel-shift Nikon-menu build plus calibration step 1 (measure every frame of a 16/32-shot group, A:\\PSC_nnnn.CSV); no pre-capture')
     profiles.add_argument('--pixel-menu',action='store_true',help='EXPERIMENTAL: disarmed pixel-shift menu with 4/16/32 frames')
@@ -95,8 +96,9 @@ def main():
     if a.precap_copy or a.precap:
         a.precap_log=True
     assert not (a.precap and a.precap_copy)
-    if a.pixel_merge2:
+    if a.pixel_merge2 or a.pixel_merge3:
         a.pixel_cal_measure=True
+    assert not (a.pixel_merge2 and a.pixel_merge3)
     if a.color_log or a.precap_log or a.pixel_cal_measure:
         a.pixel_nikon_menu=True
     if a.pixel_nikon_menu:
@@ -125,6 +127,8 @@ def main():
         source=ROOT/'z7-native-modules/plugins/lcd_pixel_cal_checkpoint.c'
         if a.pixel_merge2:
             source=ROOT/'z7-native-modules/plugins/lcd_pixel_merge2_checkpoint.c'
+        if a.pixel_merge3:
+            source=ROOT/'z7-native-modules/plugins/lcd_pixel_merge3_checkpoint.c'
     if a.precap_log:
         assert not a.color_log
         source=ROOT/'z7-native-modules/plugins/lcd_precap_log_checkpoint.c'
@@ -182,6 +186,8 @@ def main():
         meta['configuration']['pixel_cal_measure']=True
     if a.pixel_merge2:
         meta['configuration']['pixel_merge2']=True
+    if a.pixel_merge3:
+        meta['configuration']['pixel_merge3']=True
     if a.color_log:
         meta['configuration']['color_log']=True
     if a.precap_log:

@@ -58,6 +58,21 @@ static void z7_pmg_out_path(char *path,uint32_t key)
     p=z7_pmg_digits(p,z7_pmg_number(key),4);
     *p++='.';*p++='T';*p++='I';*p++='F';*p=0;
 }
+#ifdef Z7_PIXEL_TMP_OUT
+/* Output k (0 TIF, 1 DNG). While the merge writes, the files are PS_nnnnT.TMP
+ * and PS_nnnnD.TMP; z7_pmg_finish renames them to PS_nnnn.TIF / .DNG only
+ * when the merge completed, and deletes them when it failed. Rename 1027C103
+ * and delete 1027C129 return 0 on success (camera probe, Dec 3). */
+enum { PMG_E_RENAME=16 };
+static uint32_t z7_pmg_created;
+static void z7_pmg_output_path(char *path,uint32_t key,uint32_t k,uint32_t temporary)
+{
+    z7_pmg_out_path(path,key);
+    char *dot=path;while (*dot!='.') ++dot;
+    if (temporary) { dot[0]=k ? 'D' : 'T';dot[1]='.';dot[2]='T';dot[3]='M';dot[4]='P';dot[5]=0; }
+    else if (k) { dot[1]='D';dot[2]='N';dot[3]='G'; }
+}
+#endif
 
 /* The record survives standby and power cycles in its own file (camera run
  * 5d64a963: waking from standby restarted the module and lost it). */
@@ -322,7 +337,11 @@ __attribute__((noinline)) static uint32_t z7_pmg_merge(const struct pmg_frame fr
     }
     if (!e) {
         char path[24];
+#ifdef Z7_PIXEL_TMP_OUT
+        z7_pmg_output_path(path,z7_pmg_keys[0],0,1);z7_pmg_created=1;
+#else
         z7_pmg_out_path(path,z7_pmg_keys[0]);
+#endif
         *out_fd=PMG_F(0x1027c0dbu,uint32_t,const char *,uint32_t)(path,0);
         if ((int32_t)*out_fd<0) e=PMG_E_CREATE;
         else { pmg_tif_header(out);if (!z7_pmg_write(*out_fd,out,PMG_TIF_HEADER)) e=PMG_E_WRITE; }
@@ -330,8 +349,12 @@ __attribute__((noinline)) static uint32_t z7_pmg_merge(const struct pmg_frame fr
 #ifdef Z7_PIXEL_DNG
     if (!e) {
         static char dpath[24];
+#ifdef Z7_PIXEL_TMP_OUT
+        z7_pmg_output_path(dpath,z7_pmg_keys[0],1,1);
+#else
         z7_pmg_out_path(dpath,z7_pmg_keys[0]);
         for (uint32_t i=0;dpath[i];++i) if (dpath[i]=='.') { dpath[i+1]='D';dpath[i+2]='N';dpath[i+3]='G';break; }
+#endif
         z7_pmg_dng_fd=PMG_F(0x1027c0dbu,uint32_t,const char *,uint32_t)(dpath,0);
         if ((int32_t)z7_pmg_dng_fd<0) e=PMG_E_CREATE;
         else if (!pmg_dng_header(dng,&frame[0]) || !z7_pmg_write(z7_pmg_dng_fd,dng,PMG_DNG_HEADER)) e=PMG_E_WRITE;
@@ -386,6 +409,36 @@ __attribute__((noinline)) static uint32_t z7_pmg_merge(const struct pmg_frame fr
 #endif
 static struct pmg_frame z7_pmg_frames[4];
 static struct pmg_plan z7_pmg_plans[4];
+#ifdef Z7_PIXEL_TMP_OUT
+#ifdef Z7_PIXEL_DNG
+#define PMG_OUTPUTS 2u
+#else
+#define PMG_OUTPUTS 1u
+#endif
+/* Files closed. A failed merge drops its partial files; a complete one is
+ * renamed into place, replacing an earlier merge of the same group only now.
+ * If a rename is refused the complete .TMP stays on the card (E16). */
+__attribute__((noinline)) static uint32_t z7_pmg_finish(uint32_t e)
+{
+    static char tmp[24],fin[24];
+    uint32_t r=e;
+    for (uint32_t k=0;k<PMG_OUTPUTS;++k) {
+        z7_pmg_output_path(tmp,z7_pmg_keys[0],k,1);
+        if (e) { PMG_F(0x1027c129u,uint32_t,const char *)(tmp);continue; }
+        z7_pmg_output_path(fin,z7_pmg_keys[0],k,0);
+        if (PMG_F(0x1027c103u,uint32_t,const char *,const char *)(tmp,fin)) {
+            /* Refused: most likely an earlier output with the same name. Replace it only
+             * if the new file is really there, so a missing one never costs the old. */
+            uint32_t fd=PMG_F(0x1027bfa3u,uint32_t,const char *,uint32_t,uint32_t)(tmp,0,0);
+            if ((int32_t)fd<0) { r=PMG_E_RENAME;continue; }
+            z7_pmg_close(&fd);
+            PMG_F(0x1027c129u,uint32_t,const char *)(fin);
+            if (PMG_F(0x1027c103u,uint32_t,const char *,const char *)(tmp,fin)) r=PMG_E_RENAME;
+        }
+    }
+    return r;
+}
+#endif
 __attribute__((noinline)) static void z7_pmg_run_request(void)
 {
     uint32_t started=z7_pn_now(),out_fd=UINT32_MAX;
@@ -398,8 +451,14 @@ __attribute__((noinline)) static void z7_pmg_run_request(void)
 #ifdef Z7_PIXEL_FOP
     uint32_t measured_at=z7_pn_now();
 #endif
+#ifdef Z7_PIXEL_TMP_OUT
+    z7_pmg_created=0;
+#endif
     if (!e) e=z7_pmg_merge(frame,plan,&out_fd);
     z7_pmg_close(&out_fd);
+#ifdef Z7_PIXEL_TMP_OUT
+    if (z7_pmg_created) e=z7_pmg_finish(e);
+#endif
     z7_pmg_ms=z7_pn_now()-started;
 #ifdef Z7_PIXEL_FOP
     z7_fop_times(measured_at-started,z7_pn_now()-measured_at,e,z7_pmg_bytes_written);

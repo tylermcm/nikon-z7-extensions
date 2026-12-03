@@ -183,7 +183,7 @@ def owned_checks(raw,module,check):
     finish(f);check('owned-releases-are-not-replayed',f.input_calls==[12])
     from decode_z7_precap_run import decode
     log=decode(f.files['A:\\Z7PCAP.DAT'])
-    check('owned-v7-records-real-admission-and-balanced-input',log['header']['version']==8 and log['header']['input']==dict(half_downs=1,half_ups=1,release_pending=0,early_fulls=0) and list(log['generations'][0]['admission'].values())==[0,0,0,0,1])
+    check('owned-v7-records-real-admission-and-balanced-input',log['header']['version']==9 and log['header']['input']==dict(half_downs=1,half_ups=1,release_pending=0,early_fulls=0) and list(log['generations'][0]['admission'].values())==[0,0,0,0,1])
     hv=log['header']['halves']
     check('owned-v7-logs-each-half-callback-with-raw-words',log['header']['hook']['half_seen']==2 and log['header']['hook']['dispatches']>=4 and
           [(e['kind'],e['why']) for e in hv]==[('half-down',0),('half-up',0)] and hv[0]['sw0']==0x80000000 and hv[0]['window']>0)
@@ -215,23 +215,24 @@ def owned_checks(raw,module,check):
     check('owned-half-up-ends-the-burst-though-the-switch-word-still-reads-pressed',word(f,'z7_pcp_state')==1 and
           word(f,'z7_pcp_half_owned')==0 and f.input_calls==[8] and word(f,'z7_pcp_release_pending')==0)
     f.write(0xa1f90aa4,0x200);finish(f);edge(f,1,0x200);tick(f)
-    # Version 8: the ring is leased at the owned press and returned after each burst.
-    f=fresh();f.setup_pool();f.put('z7_pcp_slots',0);edge(f,1,0x200);tick(f)
-    check('owned-ring-is-leased-at-the-press',word(f,'z7_pcp_state')==2 and word(f,'z7_pcp_slots')==8 and len(f.pool['live'])==8 and len(f.requests)==1)
+    # Version 9: Nikon's free is deferred on the camera, so the ring is leased once
+    # when pre-capture is enabled (5 x 16 MB) and kept across bursts.
+    f=fresh();f.setup_pool();f.put('z7_pcp_slots',0);f.put('z7_pcp_state',0);tick(f)
+    check('owned-enabling-leases-a-five-slot-ring',word(f,'z7_pcp_state')==1 and word(f,'z7_pcp_slots')==5 and len(f.pool['live'])==5)
+    edge(f,1,0x200);tick(f)
+    check('owned-burst-uses-the-ring-without-new-leases',word(f,'z7_pcp_state')==2 and len(f.requests)==1 and f.pool['leases']==5)
     f.write(0xa1f90aa4,0x80000200);edge(f,8,0x80000200);finish(f)
-    check('owned-ring-goes-back-to-Nikons-pool-after-the-burst',word(f,'z7_pcp_state')==1 and word(f,'z7_pcp_slots')==0 and
-          not f.pool['live'] and f.pool['frees']==8 and f.input_calls==[8])
+    check('owned-ring-is-kept-after-the-burst',word(f,'z7_pcp_state')==1 and word(f,'z7_pcp_slots')==5 and len(f.pool['live'])==5 and
+          f.pool['frees']==0 and f.input_calls==[8])
     f.write(0xa1f90aa4,0x200);finish(f);edge(f,1,0x200);tick(f)
-    check('owned-next-press-rearms-leases-and-starts-again',len(f.requests)==2 and len(f.pool['live'])==8)
+    check('owned-next-press-reuses-the-ring',len(f.requests)==2 and f.pool['leases']==5)
     f.write(0xa1f90aa4,0x80000200);edge(f,8,0x80000200);finish(f);finish(f)
+    f.write(0xa1f1d98c+0x10*0x68+0x20,0x1234);finish(f)
     log=decode(f.files['A:\\Z7PCAP.DAT']);b=log['header']['burst']
-    check('owned-v8-logs-pool-before-leased-and-after-each-burst',
-          [(b[k]['big_start'],b[k]['big_leased'],b[k]['big_end']) for k in (1,2)]==[(3,1,3),(3,1,3)])
-    f=fresh();f.setup_pool(mb=20,big=0);f.put('z7_pcp_slots',0);edge(f,1,0x200);tick(f)
-    check('owned-too-little-pool-at-the-press-shows-Mem!-and-starts-nothing',not f.requests and word(f,'z7_pcp_error')==1 and
-          not f.pool['live'] and word(f,'z7_pcp_half_owned')==1)
-    edge(f,8,0x80000200);finish(f)
-    check('owned-Mem!-press-still-forwards-its-half-up',f.input_calls==[8] and word(f,'z7_pcp_half_owned')==0)
+    check('owned-v9-logs-pool-and-table-words-per-burst',[(b[k]['big_start'],b[k]['big_end']) for k in (1,2)]==[(2,2),(2,2)] and
+          b[1]['pool_start'][0]==0)
+    f.put('z7_pcp_window_index',0);tick(f)
+    check('owned-Off-returns-the-ring',word(f,'z7_pcp_state')==0 and not f.pool['live'] and f.pool['frees']==5)
     for name,change in (
         ('Off',lambda f:f.put('z7_pcp_window_index',0)),
         ('unallocated',lambda f:f.put('z7_pcp_state',0)),

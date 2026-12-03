@@ -118,6 +118,19 @@ class PrecapRunLog(unittest.TestCase):
         with self.assertRaises(ValueError):
             decode(head + gen + bytes(15 * 96) + bytes(64 * 32) + tail)
 
+    def test_version_9_burst_record(self):
+        head = struct.pack('<15I', 0x5043375A, 9, 32, 96, 5, 16 << 20, 1, 1, 0, 3, 0, 0, 0, 0, 0)
+        gen = struct.pack('<24I', 1, 100, 0, *([0] * 21))
+        tail = bytes(48) + struct.pack('<4I', 28, 5, 3, 0xB5F00000) + bytes(16) + struct.pack('<4I', 1, 9, 0, 1)
+        tail += bytes(16 * 32)
+        burst = [bytes(64)] * 16
+        burst[1] = struct.pack('<16I', 3, 3, 0, 4, 0, 0, 0, 0, 1, 0xa1f1e000, 0, 0, 0, 0xa1f1e000, 2, 0)
+        d = decode(head + gen + bytes(15 * 96) + bytes(64 * 32) + tail + b''.join(burst))
+        b = d['header']['burst'][1]
+        self.assertEqual((b['big_start'], b['big_end'], b['attempts'], b['pool_start'][0], b['pool_end'][2]), (3, 3, 4, 1, 2))
+        with self.assertRaises(ValueError):
+            decode(head + gen + bytes(15 * 96) + bytes(64 * 32) + tail + b''.join(burst)[:-64])
+
     def test_rejects_other_files(self):
         with self.assertRaises(ValueError):
             decode(b'\0' * 60)

@@ -562,7 +562,7 @@ Leading suspect for the stuck buffer: the ring kept 8 x 16 MB of image pool
 0x10, Nikon's buffer memory, for as long as pre-capture was on. Leasing it
 took Nikon's free 87 MB blocks from 5 to 3.
 
-## Step 9: ring leased per burst, hold reasons logged (`--precap-owned`, log v8, prepared)
+## Step 9: ring leased per burst, hold reasons logged (`--precap-owned`, log v8, `97880129`, camera Dec 3)
 
 - Enabling pre-capture only probes the pool, so Mem! still shows at once,
   and then returns it.
@@ -575,6 +575,37 @@ took Nikon's free 87 MB blocks from 5 to 3.
   not holding, hold attempts, a bit per hold-refusal reason (request,
   multi-file, owner, context, destination, kind, no ring, and each copy
   failure), and the first refusal's n, destination, kind and size.
+- Non-owned builds are byte for byte unchanged.
+
+**Camera run (Dec 3).** The owner reported that pre-capture worked once,
+after several 2 s holds, and then stopped working.
+- Two bursts were accepted. Nothing was held: every hold attempt was refused
+  at the size check.
+- In the card record (`request+0x90*n+0x20`), the JPEG size is at `+0x10`.
+  It matched the written files byte for byte (`DSC_8852`-`DSC_8855`), and
+  `+0x14` was always 0. The code read `+0x18`/`+0x1C`/`+0x34`, which hold
+  other values on the camera.
+- Nikon's free 87 MB blocks were 5, 3, 3 across the first burst (before,
+  leased, after) and 3, 2, 1 across the second. After that, the pool had no
+  free 16 MB block and every press showed Mem!.
+- In the ROM, `0x100D85F2` frees a record at once only when the byte at pool
+  table `+0x20` is nonzero. Otherwise it queues the record on the list at
+  `+0x24`, and the count function adds that queue. So per-burst returns stay
+  pending.
+
+## Step 10: camera record layout, one 5-slot ring (`--precap-owned`, log v9, prepared)
+
+- The copy reads the JPEG size at record `+0x10` and requires `+0x14` to be 0.
+  Nikon's part getter still supplies the parts, and their sum must equal the
+  size and start with FFD8.
+- The ring is leased once, when pre-capture is enabled, and returned when it
+  is turned off. It is 5 x 16 MB, which covers the 1 s window at about 4.5
+  frames/s and is 48 MB less than before.
+- Log v9 records per burst Nikon's free 87 MB blocks at start and end, pool
+  table words `+0x20..+0x2C` at start and end, hold reasons, and the first
+  refused JPEG's size.
+- The capture audit's card fixture now uses the camera record layout, and
+  its hold-and-save checks pass on it.
 - Non-owned builds are byte for byte unchanged.
 
 ## Next steps

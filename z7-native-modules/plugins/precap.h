@@ -127,7 +127,13 @@ struct pcp_file {
      * returning; card jobs seen while the ring was not holding; hold attempts;
      * a bit per hold refusal reason; the first refusal's reason, its
      * n | destination<<8 | kind<<16, and its JPEG size. */
-    struct pcp_gdiag { uint32_t big_start,big_leased,big_end,not_holding,attempts,why_mask,first_why,first_detail; } gd[PCP_GENS];
+    struct pcp_gdiag { uint32_t big_start,big_end,not_holding,attempts,why_mask,first_why,first_detail,first_total,
+        pool_start[4],pool_end[4]; } gd[PCP_GENS];
+    /* Version 9 (camera run Dec 3, 97880129): Nikon's free 0x100D85F2 queues
+     * a record on the pool's list at +0x24 instead of freeing it while the
+     * byte at +0x20 is 0, so per-burst leases drained the pool (87 MB blocks
+     * 5 -> 3 -> 1 -> Mem!). The ring is leased once again, 5 x 16 MB. Each
+     * burst records the pool table words +0x20..+0x2C at start and end. */
 #endif
 };
 static _Alignas(64) struct pcp_file z7_pcp_log;
@@ -140,7 +146,11 @@ volatile uint32_t z7_pcp_window_index,z7_pcp_state,z7_pcp_slots,z7_pcp_error,z7_
     z7_pcp_events,z7_pcp_last_event,z7_pcp_held,z7_pcp_passed,z7_pcp_restop_ms,z7_pcp_slot_bytes;
 #ifdef Z7_PCP_OWNED
 volatile uint32_t z7_pcp_half_owned,z7_pcp_half_downs,z7_pcp_half_ups,z7_pcp_release_pending,z7_pcp_early_fulls,
-    z7_pcp_dispatches,z7_pcp_hold_why,z7_pcp_hold_detail;
+    z7_pcp_dispatches,z7_pcp_hold_why,z7_pcp_hold_detail,z7_pcp_hold_total;
+#define PCP_REC_TOTAL 0x10u
+/* Ring size: 5 x 16 MB covers the 1 s window at about 4.5 frames/s and leaves
+ * Nikon more of pool 0x10 than the 8 slots did. */
+#define PCP_RING_SLOTS 5u
 #ifndef Z7_PCP_POOL
 #error the owned build leases its ring from the image pool per burst
 #endif
@@ -184,6 +194,11 @@ static uint32_t pcp_pool_mem(uint32_t p,uint32_t n)
 static uint32_t pcp_pool_count(uint32_t bytes) { return VM_F(0x100d8655u,uint32_t,uint32_t,uint32_t)(PCP_POOL,bytes); }
 static void pcp_pool_free(uint32_t lease) { VM_F(0x100d85f3u,uint32_t,uint32_t,uint32_t)(lease,PCP_POOL); }
 #define PCP_SRC_OK(p,n) (pcp_ram(p,n) || pcp_pool_mem(p,n))
+/* Pool 0x10's table words +0x20..+0x2C: the byte at +0x20 decides whether
+ * 0x100D85F2 frees at once or queues on the list at +0x24 (log v9). */
+#ifdef Z7_PCP_OWNED
+static void pcp_pool_words(uint32_t *w) { for (uint32_t i=0;i<4u;++i) w[i]=VM_W(PCP_POOL_TABLE+PCP_POOL*0x68u+0x20u+4u*i); }
+#endif
 #else
 #define PCP_SRC_OK(p,n) pcp_ram(p,n)
 #endif
@@ -215,9 +230,21 @@ __attribute__((noinline)) static void z7_pcp_move(uint8_t *dst,const uint8_t *sr
 /* Copy the JPEG of a single-file job (record, DCF kind) into dst. */
 __attribute__((noinline)) static uint32_t z7_pcp_copy(uint32_t record,uint32_t kind,uint8_t *dst,uint32_t *bytes)
 {
+#ifdef Z7_PCP_OWNED
+    /* Camera run Dec 3 (97880129, Z7PRE.DAT): in the card record (request
+     * +0x90*n+0x20) the JPEG size is +0x10, equal byte for byte to the file
+     * written (DSC_8852-8855), and +0x14 is always 0. +0x18/+0x1C/+0x34 hold
+     * other values (0x81FE.., 0x3D9FA.., 0 or 0xFFFFFFFF), so the earlier
+     * offsets refused every JPEG. Nikon's part getter still supplies the
+     * parts; their sum must equal this size and start with FFD8. */
+    uint32_t total=PRE_W(record+PCP_REC_TOTAL);
+    if (total>z7_pcp_slot_bytes) { ++z7_pcp_log.too_big;return 5; }
+    if (PRE_W(record+PCP_REC_TOTAL+4u) || total<8u) return 10;
+#else
     uint32_t total=PRE_W(record+0x18u);
     if (total>z7_pcp_slot_bytes) { ++z7_pcp_log.too_big;return 5; }
     if (PRE_W(record+0x1cu) || total<8u || PRE_W(record+0x34u)>1u) return 5;
+#endif
     uint32_t sum=0;
     for (uint32_t i=0;i<PCP_PARTS;++i) {
         uint32_t comp=VM_F(0x1026f701u,uint32_t,uint32_t,uint32_t)(kind,i),part[3]={0,0,0};
@@ -240,6 +267,9 @@ __attribute__((noinline)) static uint32_t z7_pcp_copy(uint32_t record,uint32_t k
 __attribute__((noinline)) static uint32_t z7_pcp_hold(uint32_t request)
 {
     PCP_WHY(0u,0u);
+#ifdef Z7_PCP_OWNED
+    z7_pcp_hold_total=0;
+#endif
     if (!pre_ram(request,0x4740u) || PRE_W(request+4u)) { PCP_WHY(1u,0u);return 0; }
     uint32_t owner=PRE_W(request+0xcu),n=PRE_W(request+0x7cu);
     if (n>1u) { PCP_WHY(2u,n);z7_pcp_multi=request;__atomic_store_n(&z7_pcp_mixed,1u,__ATOMIC_RELEASE);return 0; }
@@ -263,7 +293,8 @@ __attribute__((noinline)) static uint32_t z7_pcp_hold(uint32_t request)
 #ifdef Z7_PCP_OWNED
     if (!z7_pcp_slots || !z7_pcp_buf[slot]) { PCP_WHY(8u,n|(uint32_t)destination<<8|kind<<16);return 0; }
     { uint32_t c=z7_pcp_copy(record,kind,z7_pcp_buf[slot],&bytes);
-      if (c) { PCP_WHY(16u+c,n|(uint32_t)destination<<8|kind<<16|(PRE_W(record+0x18u)>>20)<<24);return 0; } }
+      if (c) { PCP_WHY(16u+c,n|(uint32_t)destination<<8|kind<<16|(PRE_W(record+PCP_REC_TOTAL)>>20)<<24);
+               z7_pcp_hold_total=PRE_W(record+PCP_REC_TOTAL);return 0; } }
 #else
     if (z7_pcp_copy(record,kind,z7_pcp_buf[slot],&bytes)) return 0;
 #endif
@@ -313,7 +344,7 @@ __attribute__((used,noinline)) uint32_t z7_pcp_card_take(uint32_t flags)
         ++z7_pcp_cur()->passed;++z7_pcp_passed;
 #ifdef Z7_PCP_OWNED
         gd->why_mask|=1u<<(z7_pcp_hold_why&31u);
-        if (!gd->first_why) { gd->first_why=z7_pcp_hold_why;gd->first_detail=z7_pcp_hold_detail; }
+        if (!gd->first_why) { gd->first_why=z7_pcp_hold_why;gd->first_detail=z7_pcp_hold_detail;gd->first_total=z7_pcp_hold_total; }
 #endif
         VM_F(0x100aafe1u,uint32_t,uint32_t)(request);
     }
@@ -382,7 +413,11 @@ static void z7_pcp_free(void)
 static uint32_t z7_pcp_alloc_size(uint32_t bytes,uint32_t *raw_blocks)
 {
     uint32_t n=0,big=z7_pcp_log.pool_big_before;
+#ifdef Z7_PCP_OWNED
+    while (n<PCP_RING_SLOTS && pcp_pool_count(bytes)>PCP_POOL_KEEP) {
+#else
     while (n<PCP_SLOTS && pcp_pool_count(bytes)>PCP_POOL_KEEP) {
+#endif
         uint32_t lease=VM_F(0x100d85a9u,uint32_t,uint32_t,uint32_t,uint32_t)((uint32_t)(uintptr_t)&z7_pcp_log,PCP_POOL,bytes);
         if (!lease) break;
         uint32_t node=pcp_ram(lease,8u) && VM_W(lease)==(uint32_t)(uintptr_t)&z7_pcp_log ? VM_W(lease+4u) : 0u;
@@ -646,7 +681,7 @@ static void z7_pcp_save_log(void)
 #elif defined(Z7_PCP_OWNED)
     l->version=6;l->half_downs=z7_pcp_half_downs;l->half_ups=z7_pcp_half_ups;
     l->release_pending=z7_pcp_release_pending;l->early_fulls=z7_pcp_early_fulls;
-    l->version=8;l->input_ready=z7_pn_input_ready;l->dispatches=z7_pcp_dispatches;
+    l->version=9;l->input_ready=z7_pn_input_ready;l->dispatches=z7_pcp_dispatches;
     z7_pcp_cur()->half_downs=z7_pcp_half_downs;z7_pcp_cur()->half_ups=z7_pcp_half_ups;
 #endif
     l->frame_bytes=sizeof(struct pcp_frame);l->gen_bytes=sizeof(struct pcp_gen);
@@ -702,10 +737,6 @@ __attribute__((noinline)) static void z7_pcp_worker(void)
     if (state==PCP_OFF) {
         if (want && !z7_pcp_error && (z7_pre_installed&2u)) {
             if (z7_pcp_alloc()) {
-#ifdef Z7_PCP_OWNED
-                /* A probe only (Mem! shows at once); each burst leases its own. */
-                z7_pcp_free();
-#endif
                 __atomic_store_n(&z7_pcp_state,PCP_IDLE,__ATOMIC_RELEASE);
 #ifdef Z7_PCP_OWNED
                 ++z7_pcp_log.idle_entries;z7_pcp_log_pending=1;
@@ -733,17 +764,11 @@ __attribute__((noinline)) static void z7_pcp_worker(void)
 #ifdef Z7_PCP_OWNED
         if (z7_pcp_ready()) {
             uint32_t big=pcp_pool_count(PCP_POOL_BIG);
-            if (!z7_pcp_slots && !z7_pcp_alloc()) {
-                /* Not enough of Nikon's pool for a burst now: leave this press
-                 * (its up edges are still forwarded) and show Mem!. */
-                z7_pcp_error=PCP_E_MEMORY;z7_pcp_rearm_block=1;z7_pcp_log_pending=1;return;
-            }
-            uint32_t leased=pcp_pool_count(PCP_POOL_BIG);
             z7_pcp_start(now);
             struct pcp_gdiag *gd=&z7_pcp_log.gd[z7_pcp_gen%PCP_GENS];
             for (uint32_t i=0;i<sizeof(*gd)/4u;++i) ((volatile uint32_t *)gd)[i]=0;
-            gd->big_start=big;gd->big_leased=leased;
-            if (z7_pcp_state==PCP_IDLE) { z7_pcp_free();gd->big_end=pcp_pool_count(PCP_POOL_BIG); }   /* refused */
+            gd->big_start=big;pcp_pool_words(gd->pool_start);
+            if (z7_pcp_state==PCP_IDLE) { gd->big_end=pcp_pool_count(PCP_POOL_BIG);pcp_pool_words(gd->pool_end); }   /* refused */
             return;
         }
 #else
@@ -794,8 +819,8 @@ __attribute__((noinline)) static void z7_pcp_worker(void)
     if (frozen) z7_pcp_save();
     z7_pcp_drop_all();
 #ifdef Z7_PCP_OWNED
-    z7_pcp_free();   /* the ring goes back to Nikon's pool after every burst */
     z7_pcp_log.gd[z7_pcp_gen%PCP_GENS].big_end=pcp_pool_count(PCP_POOL_BIG);
+    pcp_pool_words(z7_pcp_log.gd[z7_pcp_gen%PCP_GENS].pool_end);
 #endif
     z7_pcp_cur()->end_ms=z7_pn_now();
     z7_pcp_frozen=0;z7_pcp_rearm_block=1;z7_pcp_log_pending=1;

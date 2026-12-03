@@ -768,6 +768,7 @@ def pcp_setup(f,heap_mb=160,silent=1,pool_mb=300,big87=None):
     return req_card
 
 
+PCP_CAMERA_RECORD=False   # set for the owned build (camera-verified record layout)
 def pcp_job(f,n,kind=0,count=1,outside=False,seed=1,odd=False):
     """Load one card job (request count, record n=count) with a JPEG of two parts.
     odd: first part 0x17FF bytes from an address 1 past a word, so neither part
@@ -781,7 +782,12 @@ def pcp_job(f,n,kind=0,count=1,outside=False,seed=1,odd=False):
     f.u.mem_write(req+0x7c,struct.pack('<I',count))
     record=req+0x90*count+0x20
     f.u.mem_write(record,struct.pack('<I',pcp_id(n,kind)))
-    f.u.mem_write(record+0x18,struct.pack('<2I',total,0));f.u.mem_write(record+0x34,struct.pack('<I',0))
+    if PCP_CAMERA_RECORD:
+        # Card record as logged on the camera (Dec 3, Z7PRE.DAT): size +0x10, +0x14 zero,
+        # other words at +0x18/+0x1C/+0x34 that are not the size.
+        f.u.mem_write(record+0x10,struct.pack('<4I',total,0,0x81fe,0x3d9fa));f.u.mem_write(record+0x34,struct.pack('<I',0xffffffff))
+    else:
+        f.u.mem_write(record+0x18,struct.pack('<2I',total,0));f.u.mem_write(record+0x34,struct.pack('<I',0))
     f.u.mem_write(record-0x30+0x8c,b'\x55')
     f.u.mem_write(f.pcp_owner+0x330+4*count,struct.pack('<I',0x7777))
     f.prc_parts=[(1,(0,0,0)),(0,(0x10000000 if outside else a_at,len(part_a),0)),(1,(0,0,0)),(0,(f.pcp_src+0x40000,len(part_b)+0x40,0x40)),(1,(0,0,0)),(1,(0,0,0))]
@@ -799,7 +805,9 @@ def precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put):
         for _ in range(index):press(f,3)
     POOL='z7_pcp_pool_base' in symbols   # ring memory from Nikon's image pool 0x10
     OWNED='z7_pcp_half_owned' in symbols
-    VERSION=8 if OWNED else 5 if 'z7_pcp_af_code' in symbols else 4 if POOL else 3
+    global PCP_CAMERA_RECORD;PCP_CAMERA_RECORD=OWNED
+    RING=5 if OWNED else 8   # owned build: 5 x 16 MB ring
+    VERSION=9 if OWNED else 5 if 'z7_pcp_af_code' in symbols else 4 if POOL else 3
     PCP_GEN=96 if VERSION>=5 else 64
     request=bytes([0,0,2,0])+PCP_REQUEST[4:] if OWNED else PCP_REQUEST
     def lease(f):
@@ -812,7 +820,7 @@ def precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put):
     def run(f,heap_mb=160,silent=1,index=1,pool_mb=300,big=None):
         f=restore();pcp_setup(f,heap_mb,silent,pool_mb,big);tick(f);enable(f,index);tick(f);return lease(f)
     def ring(f):return f.pool['live'] if POOL else f.heap_live
-    LOG_SIZE=(PCP_POOL_SIZE if POOL else PCP_SIZE)+16*(PCP_GEN-64)+(16+16+16*32+16*32 if OWNED else 0)   # v8: input counters, hook counters, 16 half-callback records, 16 burst records
+    LOG_SIZE=(PCP_POOL_SIZE if POOL else PCP_SIZE)+16*(PCP_GEN-64)+(16+16+16*32+16*64 if OWNED else 0)   # v9: input counters, hook counters, 16 half-callback records, 16 burst records
     def half(f,on=True):
         f.u.mem_write(SW0,struct.pack('<I',0x80000000 if on else 0))
         if OWNED:f.call(dispatch,1 if on else 8)
@@ -841,14 +849,14 @@ def precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put):
     if POOL:
         f=run(f)
         leases=[c for c in f.pool['calls'] if c[0]==0x100d85a8]
-        check('enabling-leases-eight-16MB-blocks-from-image-pool-0x10',word(f,'z7_pcp_slots')==8 and len(f.pool['live'])==8 and
+        check('enabling-leases-eight-16MB-blocks-from-image-pool-0x10',word(f,'z7_pcp_slots')==RING and len(f.pool['live'])==RING and
               all(n==16<<20 for a,n in f.pool['live'].values()) and word(f,'z7_pcp_state')==1 and
               all(c[2]==0x10 and c[3]==16<<20 for c in leases) and
-              sorted(struct.unpack('<8I',bytes(f.u.mem_read(f.base+symbols['z7_pcp_buf'],32))))==sorted(a for a,n in f.pool['live'].values()))
+              sorted(x for x in struct.unpack('<8I',bytes(f.u.mem_read(f.base+symbols['z7_pcp_buf'],32))) if x)==sorted(a for a,n in f.pool['live'].values()))
         f=run(f,pool_mb=96,big=0)
         check('the-ring-leaves-three-blocks-of-its-slot-size-free',word(f,'z7_pcp_slots')==3 and f.pool['free']//(16<<20)==3)
         f=run(f,pool_mb=200)
-        check('the-ring-never-takes-Nikons-last-free-87MB-block',word(f,'z7_pcp_slots')==7 and f.pool['free']>=PCP_POOL_BIG and len(f.pool['live'])==7)
+        check('the-ring-never-takes-Nikons-last-free-87MB-block',word(f,'z7_pcp_slots')==min(7,RING) and f.pool['free']>=PCP_POOL_BIG and len(f.pool['live'])==min(7,RING))
         f=run(f,pool_mb=40,big=0)
         check('a-pool-too-small-for-16MB-slots-falls-back-to-smaller-slots',word(f,'z7_pcp_slots')==3 and word(f,'z7_pcp_slot_bytes')==6<<20 and
               len(f.pool['live'])==3)
@@ -862,7 +870,7 @@ def precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put):
               probe==[16,0,12,0,8,0,6,0,4,2] and tail==[1,0,0,PCP_POOL_BASE] and data[4:8]==struct.pack('<I',VERSION))
         f.pool.update(total=300<<20,free=300<<20,big=None);f.u.mem_write(0xa1f1d98c+0x10*0x68+8,struct.pack('<I',300<<20));press(f,3);tick(f);lease(f)
         check('choosing-the-next-value-after-Mem!-tries-again',word(f,'z7_pcp_window_index')==2 and word(f,'z7_pcp_error')==0 and
-              word(f,'z7_pcp_slots')==8 and labels(f).get(241)=='0.5')
+              word(f,'z7_pcp_slots')==RING and labels(f).get(241)=='0.5')
         f=restore();pcp_setup(f);f.u.mem_write(0x100d85a8,b'\0\0\0\0');tick(f);enable(f);tick(f)
         check('no-lease-unless-Nikons-pool-code-words-match',not [c for c in f.pool['calls'] if c[0]==0x100d85a8] and word(f,'z7_pcp_error')==1)
         f=restore();pcp_setup(f);f.u.mem_write(0xa1f1d98c+0x10*0x68+8,bytes(4));tick(f);enable(f);tick(f)
@@ -957,7 +965,7 @@ def precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put):
     if ok:
         h=struct.unpack_from('<15I',data);g1=struct.unpack_from('<16I',data,PCP_HEAD+PCP_GEN*1)
         fr=[struct.unpack_from('<8I',data,PCP_HEAD+16*PCP_GEN+PCP_FRAME*k) for k in range(4)]
-        ok=h[:2]==(0x5043375a,VERSION) and h[4]==(0 if OWNED else 8) and h[5]==16<<20 and h[7]==1 and h[8]==4 and g1[0]==1 and g1[6:10]==(4,1,2,0) and g1[14:16]==(2,1) and \
+        ok=h[:2]==(0x5043375a,VERSION) and h[4]==RING and h[5]==16<<20 and h[7]==1 and h[8]==4 and g1[0]==1 and g1[6:10]==(4,1,2,0) and g1[14:16]==(2,1) and \
            [x[2] for x in fr]==[pcp_id(n) for n in (201,202,203,204)] and [x[6] for x in fr]==[4,4,2,2] and \
            [x[7] for x in fr]==[0x1000,0x1000,0x101,2]
     check('log-records-the-generation-and-each-frame',ok)
@@ -985,7 +993,7 @@ def precap_v1_checks(f,restore,check,tick,word,symbols,labels,press,put):
     for n in range(401,406):pcp_job(f,n,seed=n);card(f);f.clock_offset+=50
     f.call(dispatch,2);tick(f);f.call(dispatch,4);half(f,False);tick(f);f.clock_offset+=1000;tick(f)
     files=sorted(k for k in f.sound_files if k.endswith('.JPG'))
-    check('a-three-slot-ring-saves-the-newest-three-in-the-window',(not ring(f) if OWNED else word(f,'z7_pcp_slots')==3) and
+    check('a-three-slot-ring-saves-the-newest-three-in-the-window',word(f,'z7_pcp_slots')==3 and
           files==['A:'+chr(92)+'PC_%04d.JPG'%n for n in (403,404,405)])
 
     # Nikon never ends the burst: bounded wait, re-stop, give up after 10 s.

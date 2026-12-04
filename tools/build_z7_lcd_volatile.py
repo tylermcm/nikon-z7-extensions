@@ -27,6 +27,7 @@ def module_id(packet,meta,functions):
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,required=True)
     profiles=p.add_mutually_exclusive_group()
+    p.add_argument('--comp-ref',action='store_true',help='NEFX line plus the display-only composition reference: Z7REF1.RFG at a fixed 50%% stipple over rear-LCD photo live view')
     p.add_argument('--playback-log',action='store_true',help='Read-only playback slot, RAM handler and mode logger on the NEFX line')
     p.add_argument('--video-rotation',action='store_true',help='API44 NEFX line with per-file movie orientation and idle-only Z7VROT.DAT log')
     p.add_argument('--trap-log',action='store_true',help='Read-only AF logger; may be combined with --pixel-merge-nefx')
@@ -82,6 +83,9 @@ def main():
     profiles.add_argument('--sound-lab',action='store_true',help='EXPERIMENTAL: shutter-sound build whose volume row also offers levels 8/9 and driver tone values')
     profiles.add_argument('--movie-orientation',action='store_true',help='Offline cumulative API72 build with guarded movie orientation publication; task quiescence and hardware unverified')
     a=p.parse_args();out=require_private_output(a.output)
+    if a.comp_ref:
+        assert not any(v for k,v in vars(a).items() if k not in ('comp_ref','pixel_merge_nefx','output')), 'comp-ref builds on the NEFX line only'
+        a.pixel_merge_nefx=True
     if a.playback_log:
         assert not any(v for k,v in vars(a).items() if k not in ('playback_log','pixel_merge_nefx','output')), 'playback-log builds on the NEFX line only'
         a.pixel_merge_nefx=True
@@ -187,6 +191,8 @@ def main():
         source=ROOT/'z7-native-modules/plugins/lcd_video_rotation_checkpoint.c'
     if a.playback_log:
         source=ROOT/'z7-native-modules/plugins/lcd_playback_log_checkpoint.c'
+    if a.comp_ref:
+        source=ROOT/'z7-native-modules/plugins/lcd_comp_ref_checkpoint.c'
     packet,meta=build(source,zig=ZIG.resolve(),function_details=functions)
     again,other=build(source,zig=ZIG.resolve(),function_details=other_functions)
     assert packet==again and meta==other and functions==other_functions
@@ -214,6 +220,8 @@ def main():
     meta['configuration']['pixel_menu']=a.pixel_menu
     if a.playback_log:
         meta['configuration']['playback_log']=True
+    if a.comp_ref:
+        meta['configuration']['comp_ref']=True
     if a.video_rotation:
         meta['configuration']['video_rotation']=True
     if a.trap_log:

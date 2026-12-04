@@ -54,3 +54,23 @@ detail that biases the measurement and also the texture it needs.
 Calibration waits on a better measurement: test both methods on simulated
 frames with known shifts, and shoot a printed target with smooth, high-contrast
 detail several pixels wide, in sharp focus.
+
+## Calibration run on a monitor, December 3 (PSC_9053.CSV, merge3 build)
+
+The full-screen noise image (`make_z7_calibration_target.py --screen 1366 768
+--sigma-px 1.5`) shot from a tripod at 1/10 s, f/6.3, ISO 500. All 32 frames
+measured with no errors. Each screen pixel covers about 5.1 sensor pixels, and
+at f/6.3 the screen's pixel grid is sharp on the sensor in both directions.
+The Z7 has no low-pass filter, so the grid's edges alias on the color planes,
+and blurring the frames afterward can't undo that. With the grid blurred out
+on the PC, the green planes still read 10 counts as 0.14-0.20 px, 20 counts as
+0.51-0.66 px and 30 counts as 1.45-1.66 px: pulled toward whole plane samples,
+the pattern the simulation gives for sharp detail. y reads close to zero for
+every command (0.00-0.32 px for 18 and 27 counts). Camera and PC differ by up
+to 0.55 px in x (rms 0.33) and 1.31 px in y (rms 0.56). Not usable as
+calibration data.
+
+Next try on the monitor: the lens at f/22 (or its smallest aperture). At f/22
+diffraction removes detail finer than about 2.8 sensor pixels before it reaches
+the sensor, which takes out the grid's aliasing harmonics and keeps the noise
+pattern. Exposure about 1 s at ISO 500.

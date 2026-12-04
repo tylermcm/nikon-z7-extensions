@@ -118,3 +118,43 @@ detail the camera's alignment can lock onto a match several pixels away.
 - Measurement memory: holding probes for up to 33 frames, or measuring each
   frame as it is written.
 - Whether 32-shot positions need their own corrections or reuse the 16-shot ones.
+
+## Joint measurement (December 4)
+
+`tools/joint_z7_pixel_cal.py` measures all frames of a series at once instead
+of pair by pair. It fits one gray scene on a 0.5 px grid, seen by every frame
+through the RGGB pattern at that frame's own offset, with a gain per color
+channel and per frame (optionally per row band, for flicker), and alternates
+between rebuilding the scene and re-fitting each frame's offset. Start: the
+commanded positions. Each 240 px crop is measured separately; the spread
+between crops is the error bar.
+
+Simulated sharp UI text (no low-pass filter, RGGB, noise), known shifts:
+
+| Test | Worst error |
+| --- | --- |
+| 32-shot positions, each off by up to ±0.3 px | 0.007 px |
+| Same, very sharp lens | 0.010 px |
+| x and y swept in 1/16 px steps | 0.002 px, no pull toward whole or half pixels |
+| Gray text, softer | 0.003 px |
+| 16-shot positions, started from the commands | 0.014 px |
+
+The old pairwise methods miss the same kind of scene by 0.5-5 px.
+
+On the two calibration runs on the PC it did **not** give usable positions:
+
+| Run | Result |
+| --- | --- |
+| Run 2 (laptop screen, sharp) | Crops agree to about 0.03 px, but the fit is 4-15x worse than noise and the answer depends on the start (20 counts = 0.96 px from the commands, 1.76 px from phase correlation). Half counts land at 0.28 px (x) and 0.99 px (y): not physical. |
+| Run 1 (soft label, ISO 3200, flicker) | Crops disagree by 0.2-0.7 px. |
+
+The screen's RGB subpixels are color detail at the scale of the Bayer
+pattern, which a one-pixel move also changes, so a gray-scene model cannot
+tell them apart. What run 2 does show: **the moves repeat**. The same command
+in the second 16-frame pass lands within 0.013 px (x) and 0.022 px (y) sd of
+the first (worst 0.04 / 0.07 px), with a drift of about 0.01 px per minute.
+
+So the half-pixel counts cannot be set from these photos; 20/18 and 10/9
+stay. Next: one 32-shot run on the gray noise sheets (or a sharp
+black-and-white print, not a screen), base ISO, steady light, then this tool
+on 3-4 crops. Accept the result only if the crops agree within 1/32 px.

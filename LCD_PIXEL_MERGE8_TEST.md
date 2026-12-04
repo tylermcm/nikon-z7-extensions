@@ -58,3 +58,18 @@ sets do not form a group (E21).
    on the card root, and no `.TMP` files.
 5. Merge the same group a second time. It should end the same way and replace
    both files (the temporary-file check from merge3).
+
+## Camera run, December 3 (DSC_9085-9092)
+
+One 8-shot group from a tripod at 1/6 s, f/4, ISO 500, then In-camera merge:
+OK in 240 s. The card root held `PS_9085.TIF` and `PS_9085.DNG` and no `.TMP`
+files, and `Z7PSM.DAT` was a version 3 record with all eight files.
+
+- Both files are byte-for-byte equal to the PC harness merge of the same eight
+  NEFs. The second set measured within about 1/4 px of the first (plans in
+  `.private/research/20261203-merge8/camera-9085/meta.json`).
+- Noise, measured on the DNG with a Laplacian estimator in three 600-row bands
+  against a 4-shot merge of the first four frames: 0.70-0.72 (R, G) and
+  0.73-0.77 (B) of the 4-shot level. Averaging two sets should give 0.71.
+
+8-shot capture and merge are camera-verified.

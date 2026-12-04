@@ -56,6 +56,8 @@ shooting menu entry, one-press capture of uncompressed 14-bit NEFs, and an
 in-camera merge to TIF with alignment and brightness matching (November 28,
 byte-for-byte equal to the [computer merge](PIXEL_SHIFT_MERGE.md)). DNG output
 from the same merge is camera-verified too (December 3, byte-for-byte equal to
-the computer). Next, in order: an 8-shot camera trial, JPEG and NEFX merge output, 16- and 32-shot
+the computer). 8-shot groups are camera-verified too (December 3): the merge
+averages the two sets of four, byte-for-byte equal to the computer, with
+about 0.71 of the 4-shot noise. Next, in order: JPEG and NEFX merge output, 16- and 32-shot
 half-pixel series with Z7 sensor-move steps, then automatic calibration for each
 shot count. No model-specific native setters are copied from the Z7 II.

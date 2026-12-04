@@ -2,7 +2,7 @@
 
 **Hardware defect reported:** the owner sees only **h** after a cold restart;
 the name appears after opening the item and pressing Back. This candidate does
-not pass hardware acceptance. See the [owner report](evidence/20261123-lcd-settings-category-hardware-label-defect.json).
+not pass hardware acceptance. See the [owner report](../evidence/20261123-lcd-settings-category-hardware-label-defect.json).
 The [GUI label/cache repair](LCD_SETTINGS_LABEL_REVIEW.md) has a separate exact
 candidate and controlled old-versus-new validation.
 
@@ -41,7 +41,7 @@ module changes bytes when rebuilt with this optional styling disabled.
 
 ## Checks and scope
 
-See [sanitized evidence](evidence/20261123-lcd-settings-category.json).
+See [sanitized evidence](../evidence/20261123-lcd-settings-category.json).
 
 - Reproducible private build.
 - 69 compiled menu/style contracts, including preservation of the native rows,
@@ -83,4 +83,4 @@ sometimes battery removal; that is not guaranteed recovery for a new failure.
 With the camera off, return the card to the reader, preserve the failed candidate
 and restore the hash-verified f848 module after inspecting any unexpected file
 changes. No reinstall or firmware update is part of this rollback. Emergency
-recovery remains unverified; see [RISK_NOTICE.md](RISK_NOTICE.md).
+recovery remains unverified; see [RISK_NOTICE.md](../RISK_NOTICE.md).

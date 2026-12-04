@@ -1,7 +1,7 @@
 # Starlight view on the original Nikon Z7
 
 **December 4, 2026. Source update; no firmware or module binary is
-distributed.** Read the [risk notice](RISK_NOTICE.md) before trying anything.
+distributed.** Read the [risk notice](../RISK_NOTICE.md) before trying anything.
 
 Newer Nikon bodies have a Custom Setting called **Starlight view (photo Lv)**
 that brightens live view in the dark. The original Z7 never got it. It now
@@ -108,10 +108,10 @@ working. It is set aside for now.
 - **No binaries.** No stock or modified Nikon firmware and no module files
   are distributed. Running a module needs the module host on the camera. A
   failed or incorrect flash can brick a camera. Read the
-  [risk notice](RISK_NOTICE.md).
+  [risk notice](../RISK_NOTICE.md).
 
 The module framework and pixel shift idea come from
 [JKWTCN's Z7 II extensions](https://github.com/JKWTCN/z7ii-extensions)
 (MIT). Starlight view is Nikon's name for the feature on its newer bodies;
 this is an independent version for the original Z7. See
-[CREDITS.md](CREDITS.md).
+[CREDITS.md](../CREDITS.md).

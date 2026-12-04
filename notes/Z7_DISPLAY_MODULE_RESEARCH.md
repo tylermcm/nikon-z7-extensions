@@ -223,7 +223,7 @@ one owned Thumb callback and releases it on initializer failure. Publication
 uses the existing acquire/release readiness barrier. Existing module binaries
 remain compatible. The native1036B10C computation prefix invokes the callback
 before original103690C0, preserving native register inputs/stack/flags. See the
-[readout filtering evidence](z7-native-modules/DISPLAY_SETTINGS.md#readout-filtering-through-the-native-update-pipeline)
+[readout filtering evidence](../z7-native-modules/DISPLAY_SETTINGS.md#readout-filtering-through-the-native-update-pipeline)
 for exact candidates, scoped checks and the paint-phase failures that motivated
 this hook. This is emulator research, with no installation/recovery clearance.
 
@@ -242,7 +242,7 @@ at A1829B14 and leaves its native body/key/event callbacks intact. The optional
 callback runs after the original returns, including early transitions; it must
 revalidate context and render-busy state. Nested native updates are preserved
 while nested module callbacks are suppressed.122 instruction cases and11
-assisted-QEMU checks pass. See the [current record](z7-native-modules/DISPLAY_SETTINGS.md#after-native-gui-callback-for-the-histogram-pass)
+assisted-QEMU checks pass. See the [current record](../z7-native-modules/DISPLAY_SETTINGS.md#after-native-gui-callback-for-the-histogram-pass)
 for exact hashes and limitations. This is no statistics producer or paint fence.
 
 The optional histogram component now uses that callback with original-Z7 sample,
@@ -250,5 +250,5 @@ layout, updater, submit and present-request interfaces. It retains native page2
 sampling and original masks outside temporary placement.146 compiled checks
 include a positive original-painter/scale-getter chain and native unavailable-
 event rejection;28 original-painter geometry checks pass. Successful native
-statistics and actual histogram pixels remain open. See the [component record](z7-native-modules/DISPLAY_SETTINGS.md#native-histogram-component-prototype)
+statistics and actual histogram pixels remain open. See the [component record](../z7-native-modules/DISPLAY_SETTINGS.md#native-histogram-component-prototype)
 for ownership, failure cleanup, exact candidates and retained failed live runs.

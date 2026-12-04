@@ -3,7 +3,7 @@
 Status: **works on the camera, November 25, 2026.** Staged with the owner's
 approval; the owner reports the row, previews, photo clicks at the chosen level
 and the saved level after restart all work as intended
-([evidence](evidence/20261125-lcd-shutter-sound-hardware-result.json)). It stays
+([evidence](../evidence/20261125-lcd-shutter-sound-hardware-result.json)). It stays
 installed; the previous module is kept as `Z7APP.LCD-LABEL-5E62.disabled`.
 
 ## Update: volume OFF/1–9 (works on the camera, November 25, 2026; installed)

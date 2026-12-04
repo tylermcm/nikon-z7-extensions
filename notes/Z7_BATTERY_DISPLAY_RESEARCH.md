@@ -12,7 +12,7 @@ staged or flashed.
 
 The later optional combined `display-settings` profile adds a native d9 entry
 and binds its battery switch to this actual renderer. See
-[the current settings record](z7-native-modules/DISPLAY_SETTINGS.md) for paint/
+[the current settings record](../z7-native-modules/DISPLAY_SETTINGS.md) for paint/
 focus checks and stricter baseline qualification. Its latest shooting fixture
 has not established restoration: native adapter/battery changes and an unstable
 startup pipeline are recorded separately. The standalone results below retain

@@ -3,7 +3,7 @@
 The Z7II feature extends ordinary movie recording beyond 29:59 using its native
 task callbacks. The original-Z7 C 3.80 capacity and configuration layouts differ;
 no Z7II callback or RAM address is installed here. The pinned upstream target is
-recorded in [the feature inventory](ROADMAP.json).
+recorded in [the feature inventory](../ROADMAP.json).
 
 ## Native binding and experiment
 
@@ -56,7 +56,7 @@ alternative calculation for the admitted formats, and retains the unsupported
 format and tested capacity rejection paths. Original format lookups, integer
 arithmetic and bytes-to-time functions execute; incoming configuration and card
 state are supplied. Source-only evidence is in
-[the capacity record](evidence/20261124-movie-duration.json).
+[the capacity record](../evidence/20261124-movie-duration.json).
 
 Read-only stock QEMU inspection separately distinguished the native event
 dispatcher from a cyclic wake callback. That avoids treating a timer notification

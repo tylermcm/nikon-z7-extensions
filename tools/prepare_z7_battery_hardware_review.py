@@ -54,7 +54,7 @@ def main():
     assert checks['ownership_hardening_withdrawn_and_reverted']
     files={'Z7APP.BIN':packet,'module.json':(a.module/'module.json').read_bytes(),
            'battery-policy.json':a.policy.read_bytes(),'startup-boundary.json':a.boundary.read_bytes(),
-           'ASSESSMENT.md':(ROOT/'BATTERY_HARDWARE_TEST_ASSESSMENT.md').read_bytes(),
+           'ASSESSMENT.md':(ROOT/'notes'/'BATTERY_HARDWARE_TEST_ASSESSMENT.md').read_bytes(),
            'CHECKS.json':checkpoint_evidence.read_bytes(),
            'SOURCE_MANIFEST.json':(ROOT/'SOURCE_MANIFEST.json').read_bytes()}
     review=dict(schema=1,scope='One battery-only SD startup/GUI test on existing host',

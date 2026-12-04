@@ -24,7 +24,7 @@ unloading, task exclusion or complete input lifetime is established.
 The host audit passes3880 checks, loaded portrait touch1740 (576 packet cases),
 native registration/dispatch160, navigation regression441 and graphics/text109.
 The opt-out API88 MAIN remains byte-identical and its contract152 passes. The
-[portrait touch record](z7-native-modules/PORTRAIT_RESEARCH.md#resident-touch-api92)
+[portrait touch record](../z7-native-modules/PORTRAIT_RESEARCH.md#resident-touch-api92)
 separates native instruction execution from supplied OS/UI/render state. This
 is an emulator-only diagnostic, without an integrated installation candidate
 or recovery clearance.
@@ -41,7 +41,7 @@ reserves448 bytes, with a288-byte cold stub. This is emulator-only research.
 Private builds are reproducible with zero EG CRC. The resident contract passed152
 checks; loaded portrait controls passed441, graphics/text regression109 and API84
 compatibility29. The opt-out API84 firmware remains byte-identical. See the
-[portrait navigation record](z7-native-modules/PORTRAIT_RESEARCH.md#resident-navigation-api88)
+[portrait navigation record](../z7-native-modules/PORTRAIT_RESEARCH.md#resident-navigation-api88)
 for native boundaries and supplied selector/task/rendering inputs. Touch, full
 input lifetime, physical camera acceptance and recovery remain unproved.
 
@@ -49,7 +49,7 @@ input lifetime, physical camera acceptance and recovery remain unproved.
 
 The explicit API52 `--parameter-hooks` build extends the opt-in API48 highlight
 host with narrowly filtered native parameter payload callbacks and read-only
-update notices. Its [scoped validation](z7-native-modules/PHOTO_HIGHLIGHTS.md#native-parameter-payload-path-api52)
+update notices. Its [scoped validation](../z7-native-modules/PHOTO_HIGHLIGHTS.md#native-parameter-payload-path-api52)
 covers native caller/completion lifetime and registration. Default API44/API48
 host bytes remain unchanged. API52 state is272 bytes, with the original256-byte
 prefix preserved, and reserves320 workspace bytes. Original allocator101E3DAC

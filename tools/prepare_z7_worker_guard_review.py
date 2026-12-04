@@ -41,7 +41,7 @@ def main():
     files={'host-only/EG161080.BIN':candidate,'previous-host/EG161080.BIN':old,
            'stock-module/EG161080.BIN':stock,'stock-container/Z_7_0380.bin':raw,
            'host-only/host.json':(a.host/'module-host.emulator.json').read_bytes(),
-           'assessment.md':(ROOT/'WORKER_GUARD_HOST_ASSESSMENT.md').read_bytes()}
+           'assessment.md':(ROOT/'notes'/'WORKER_GUARD_HOST_ASSESSMENT.md').read_bytes()}
     for name in ('disabled','enabled'):
         for file in ('Z7APP.BIN','module.json'):
             files[f'controls/{name}/{file}']=(a.pair/name/file).read_bytes()

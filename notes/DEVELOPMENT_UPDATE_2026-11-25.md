@@ -5,7 +5,7 @@ emulator** on November 24–25, and the first camera field test of them (end of
 this page). The
 hardware-verified scope is unchanged from the
 [November 23 update](DEVELOPMENT_UPDATE_2026-11-23.md). Read
-[RISK_NOTICE.md](RISK_NOTICE.md) before trying any build.
+[RISK_NOTICE.md](../RISK_NOTICE.md) before trying any build.
 
 ## New work, all on the SD module (no firmware patch)
 
@@ -42,7 +42,7 @@ runs, including screenshot hashes.
 
 Feature designs follow JKWTCN's MIT
 [z7ii-extensions](https://github.com/JKWTCN/z7ii-extensions); original-Z7
-bindings are independent work. See [CREDITS.md](CREDITS.md).
+bindings are independent work. See [CREDITS.md](../CREDITS.md).
 
 ## Camera field test result (November 25, evening)
 

@@ -57,7 +57,7 @@ after battery removal.
 
 ## Validation and limits
 
-The [sanitized evidence](evidence/20261123-lcd-settings-root.json) records the
+The [sanitized evidence](../evidence/20261123-lcd-settings-root.json) records the
 exact candidate and scoped results. Native-key assisted QEMU covers the new
 entry, Standard preset navigation, Back to the overview, the six-choice grid
 page and re-entry. Seven private frames were captured; the overview, entry,
@@ -92,4 +92,4 @@ and restore the hash-verified working module. Do not activate older failed
 diagnostic modules or run another firmware update. The earlier working module
 uses the same journals; any other unexpected file change should be inspected
 before restoring it. Emergency firmware recovery remains unverified; see
-[RISK_NOTICE.md](RISK_NOTICE.md).
+[RISK_NOTICE.md](../RISK_NOTICE.md).

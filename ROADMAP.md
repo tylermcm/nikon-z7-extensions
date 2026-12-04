@@ -30,13 +30,13 @@ Information display. Their camera gates remain recorded in the exact reviews.
 Center cross already supplies one internal horizontal and vertical line, the
 2x2 layout.
 
-The combined LCD integration includes [photo highlight stripes](LCD_HIGHLIGHTS_INTEGRATION.md).
+The combined LCD integration includes [photo highlight stripes](notes/LCD_HIGHLIGHTS_INTEGRATION.md).
 Its native warning renderer requires the experimental API72 host, so it cannot
 be loaded on the installed API44 host. The combined version-4 settings keep grid,
 page and highlight choices together in separate `Z7EXT` journals; existing
 `Z7DSP` and `Z7CFG` files remain read-only migration inputs.
 
-The [cumulative movie orientation checkpoint](LCD_MOVIE_ORIENTATION_INTEGRATION.md)
+The [cumulative movie orientation checkpoint](notes/LCD_MOVIE_ORIENTATION_INTEGRATION.md)
 adds guarded offline callback publication after display initialization. It passes
 startup integration checks but still lacks task-quiescence and playable-video
 verification. It is not cleared for camera use.
@@ -55,12 +55,12 @@ Starlight view (photo Lv) is camera-verified on the original Z7 (December 4):
 Custom Setting d9, after d8, with Nikon's d9-d11 shown as d10-d12. ON
 brightens photo live view by about 2 EV; photos and movie mode are
 unchanged. Remaining: the EVF, My Menu and Recent settings codes, and Reset
-custom settings. See [STARLIGHT_VIEW_TEST.md](STARLIGHT_VIEW_TEST.md).
+custom settings. See [STARLIGHT_VIEW_TEST.md](notes/STARLIGHT_VIEW_TEST.md).
 
 Pixel shift is camera-verified on the original Z7 for four shots: the Photo
 shooting menu entry, one-press capture of uncompressed 14-bit NEFs, and an
 in-camera merge to TIF with alignment and brightness matching (November 28,
-byte-for-byte equal to the [computer merge](PIXEL_SHIFT_MERGE.md)). DNG output
+byte-for-byte equal to the [computer merge](notes/PIXEL_SHIFT_MERGE.md)). DNG output
 from the same merge is camera-verified too (December 3, byte-for-byte equal to
 the computer). 8-shot groups are camera-verified too (December 3): the merge
 averages the two sets of four, byte-for-byte equal to the computer, with

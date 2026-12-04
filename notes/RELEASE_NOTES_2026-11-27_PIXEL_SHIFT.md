@@ -1,7 +1,7 @@
 # Pixel shift on the original Nikon Z7 — it works*
 
 **November 27, 2026. Source update; no firmware or module binary is
-distributed.** Read the [risk notice](RISK_NOTICE.md) before trying anything.
+distributed.** Read the [risk notice](../RISK_NOTICE.md) before trying anything.
 
 Nikon brought pixel shift to newer bodies such as the Z8, Z9 and Zf, but never
 to the original Z7. (The Z7 II only has it through JKWTCN's community
@@ -34,7 +34,7 @@ conditions. See [What "works" means](#what-works-means) below.*
   both.
 - **Stabilisation is restored afterwards** with Nikon's own VR parameters,
   confirmed on five camera runs.
-- **Computer merge.** [`tools/merge_z7_pixel_shift.py`](tools/merge_z7_pixel_shift.py)
+- **Computer merge.** [`tools/merge_z7_pixel_shift.py`](../tools/merge_z7_pixel_shift.py)
   combines the four raw frames, so each pixel gets one red, two green and one
   blue sample. Compared with a single shot of the same scene, fine printed
   halftone is resolved with far less false-colour speckle, and smooth areas
@@ -61,7 +61,7 @@ in an emulator. Every camera-run build still rebuilds byte for byte.
 
 The full measurement history, including what didn't work, is in
 [PIXEL_SHIFT_RESEARCH.md](PIXEL_SHIFT_RESEARCH.md). Per-run evidence is in
-[`evidence/`](evidence) (files named `20261126-*` and `20261127-*`).
+[`evidence/`](../evidence) (files named `20261126-*` and `20261127-*`).
 
 ## What "works" means
 
@@ -99,4 +99,4 @@ the movie button a one-press AF-area mode.
 The design follows [JKWTCN's MIT Z7 II extensions](https://github.com/JKWTCN/z7ii-extensions),
 including its pixel-shift approach. All original-Z7 bindings, the
 calibration and the merge tool are independent work. See
-[CREDITS.md](CREDITS.md).
+[CREDITS.md](../CREDITS.md).

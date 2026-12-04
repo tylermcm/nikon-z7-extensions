@@ -25,10 +25,10 @@ from prepare_flash_review import require_private_output
 
 HOST_MAIN='24b2074559ca6089432011d98a72193f81e112c2621aee2aa0ed1359febfa7ce'
 CANDIDATES={
-    'precap-af':dict(title='AF-area buttons on the current module',doc='LCD_PRECAP_AF_BUTTONS_TEST.md',
-                     extra_steps_doc='LCD_AF_BUTTONS_TEST.md',files='Z7AFB.DAT',
+    'precap-af':dict(title='AF-area buttons on the current module',doc='notes/LCD_PRECAP_AF_BUTTONS_TEST.md',
+                     extra_steps_doc='notes/LCD_AF_BUTTONS_TEST.md',files='Z7AFB.DAT',
                      note='Adds AF-area buttons to the pre-capture module line. Run this first.'),
-    'precap-af-wide':dict(title='Wide-L size (custom wide-area AF)',doc='LCD_WIDE_AREA_TEST.md',files='Z7AFB.DAT, Z7WAF.DAT',
+    'precap-af-wide':dict(title='Wide-L size (custom wide-area AF)',doc='notes/LCD_WIDE_AREA_TEST.md',files='Z7AFB.DAT, Z7WAF.DAT',
                           note='Everything in precap-af plus Wide-L size. Run after precap-af passes.'),
 }
 

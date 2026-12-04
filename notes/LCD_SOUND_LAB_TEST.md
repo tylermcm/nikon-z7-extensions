@@ -8,7 +8,7 @@ further.**
 - Levels `1`–`9` work well; louder than `9` would likely degrade the sound.
 - `5 T0` → `5 T28` get progressively louder; `5 T34` is noticeably quieter;
   at `5 T37` the sound cut out completely and the camera needed a battery pull
-  ([evidence](evidence/20261125-shutter-sound-lab-hardware-result.json)).
+  ([evidence](../evidence/20261125-shutter-sound-lab-hardware-result.json)).
 - Reading: the driver tone value acts like an output gain index for sample
   playback, topping out around 28–31; 31, which the normal module always uses,
   is at or near the usable top. **Values above 31 are unsafe.** The normal

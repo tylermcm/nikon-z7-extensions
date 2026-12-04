@@ -3,7 +3,7 @@
 The owner reports that the rose-pink category module shows only **h** after
 about ten seconds powered off. Opening the item and pressing Back restores
 **Display settings**. The [old candidate](LCD_SETTINGS_CATEGORY_REVIEW.md) therefore
-does not pass hardware acceptance; see the [owner report](evidence/20261123-lcd-settings-category-hardware-label-defect.json).
+does not pass hardware acceptance; see the [owner report](../evidence/20261123-lcd-settings-category-hardware-label-defect.json).
 
 This optional repair registers missing or stale labels on the GUI task and
 refreshes a newly created row's font cache. It has not been staged or tested on
@@ -40,7 +40,7 @@ The repair runs in GUI callbacks. It makes no label calls during module loading
 and performs no file I/O during the refresh. The host, settings format, journal
 worker, grid behavior and category colors are unchanged.
 
-[Scoped evidence](evidence/20261124-lcd-settings-label.json) includes:
+[Scoped evidence](../evidence/20261124-lcd-settings-label.json) includes:
 
 - A reproducible private build and 76 compiled menu/lifecycle checks, including
   erased-label recovery, one-time cache refresh on re-entry, no cache churn,
@@ -81,4 +81,4 @@ battery removal, but this does not guarantee recovery. With the camera off,
 return the card to the reader, preserve the failed candidate and restore the
 hash-verified f848 module after inspecting any unexpected file changes. Do not
 run another firmware update. Emergency recovery remains unverified; see
-[RISK_NOTICE.md](RISK_NOTICE.md).
+[RISK_NOTICE.md](../RISK_NOTICE.md).

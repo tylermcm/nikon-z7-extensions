@@ -39,7 +39,7 @@ clearance or camera flash is provided.** The installed host remains unchanged.
 
 ## Evidence and the current name-label bug
 
-The [scoped report](evidence/20261124-upstream-host-read-retry.json) records 41
+The [scoped report](../evidence/20261124-upstream-host-read-retry.json) records 41
 compiled checks over eight worker scenarios: transient errors, transient short
 reads, permanent errors, read plus close failure, missing file, invalid size,
 invalid module and initializer failure. Counts, bounded delays, closes, allocation

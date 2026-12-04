@@ -2,12 +2,12 @@
 
 Status: **ran on the camera twice, November 25, 2026** (session 2 result first below; session 1 v4 `b76d6c4b`, staged with the
 owner's approval, LCD module restored afterwards). Results are under
-[Camera result](#camera-result-november-25-2026) and in [the evidence file](evidence/20261125-field-test-hardware-result.json).
+[Camera result](#camera-result-november-25-2026) and in [the evidence file](../evidence/20261125-field-test-hardware-result.json).
 
 ## Session 2 result (v5, November 25, 2026)
 
 Staged with the owner's approval, LCD module restored afterwards
-([evidence](evidence/20261125-field-test-session-2-hardware-result.json)).
+([evidence](../evidence/20261125-field-test-session-2-hardware-result.json)).
 8 photos (3 single, a burst of 4, 1 vertical); the log v2 kept everything.
 
 - **Per-photo trigger found.** Controller callback `0xA18D1BD8` event

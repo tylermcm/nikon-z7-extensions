@@ -3,7 +3,7 @@
 November 27, 2026. **Prepared privately; not installed or camera-tested.**
 This is an independent original-Z7 C 3.80 SD-module candidate, retaining the
 everyday module's display, shutter-sound folder, EXIF and inverted playback.
-It does not require a firmware/host update. Read [RISK_NOTICE.md](RISK_NOTICE.md).
+It does not require a firmware/host update. Read [RISK_NOTICE.md](../RISK_NOTICE.md).
 
 | Item | Exact candidate |
 | --- | --- |

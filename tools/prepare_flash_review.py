@@ -309,12 +309,12 @@ def main():
                   features=list(build_report['features']),
                   internal_settings_format_changed='settings' in build_report['features'],
                   internal_setting_value_encoding_changed='grid_native' in build_report['features'],
-                  installation_assessment=('LCD_FIRST_RELEASE_ASSESSMENT.md' if lcd_module else 'GRID_SPIRAL_DISPLAY_FLASH_ASSESSMENT.md'
-                      if args.preset == 'grid-spiral-display' else 'GRID_SPIRAL_FLASH_ASSESSMENT.md'
-                      if args.preset == 'grid-spiral' else 'GRID_LAYOUTS_FLASH_ASSESSMENT.md'
-                      if args.preset == 'grid-layouts' else 'GRID_NATIVE_FLASH_ASSESSMENT.md'
+                  installation_assessment=('notes/LCD_FIRST_RELEASE_ASSESSMENT.md' if lcd_module else 'notes/GRID_SPIRAL_DISPLAY_FLASH_ASSESSMENT.md'
+                      if args.preset == 'grid-spiral-display' else 'notes/GRID_SPIRAL_FLASH_ASSESSMENT.md'
+                      if args.preset == 'grid-spiral' else 'notes/GRID_LAYOUTS_FLASH_ASSESSMENT.md'
+                      if args.preset == 'grid-layouts' else 'notes/GRID_NATIVE_FLASH_ASSESSMENT.md'
                       if 'grid_native' in build_report['features'] else
-                      'GRID_FLASH_ASSESSMENT.md' if args.preset.startswith('grid') else 'FLASH_ASSESSMENT.md'),
+                      'notes/GRID_FLASH_ASSESSMENT.md' if args.preset.startswith('grid') else 'notes/FLASH_ASSESSMENT.md'),
                   installation_cleared=False,
                   stock_container_sha256=sha256(raw), container=container,
                   candidate=dict(filename='EG161080.BIN', size=len(candidate), sha256=sha256(candidate),
@@ -350,7 +350,7 @@ def main():
     (output / 'review.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
     (output / 'READ-ME-FIRST.txt').write_text(
         'OFFLINE REVIEW ONLY. CAMERA INSTALLATION IS NOT YET VALIDATED.\n'
-        'Read the project FLASH_ASSESSMENT.md before any card/camera write.\n'
+        'Read the project notes/FLASH_ASSESSMENT.md before any card/camera write.\n'
         f"Read the exact-candidate assessment: {report['installation_assessment']}\n"
         'candidate/ contains the full independent modified EG module with its CRC.\n'
         'stock-module/ and stock-container/ are untouched inputs, kept separately.\n'

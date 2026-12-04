@@ -21,7 +21,7 @@ specific adapted drawing/geometry approaches are credited in the component's
 
 The optional original-Z7 startup read-retry policy also adapts
 [`e9879e0`](https://github.com/JKWTCN/z7ii-extensions/commit/e9879e077028b20fc799b9bc13f7e585b71e9f32),
-JKWTCN's later MIT first-boot host fix. The [comparison](Z7II_FIRST_BOOT_COMPARISON.md)
+JKWTCN's later MIT first-boot host fix. The [comparison](notes/Z7II_FIRST_BOOT_COMPARISON.md)
 records the independent memory-layout assessment and offline validation.
 
 The original-Z7 host bindings, camera addresses, ownership/scheduling changes,

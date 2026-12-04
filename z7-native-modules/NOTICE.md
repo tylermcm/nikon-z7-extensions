@@ -17,7 +17,7 @@ This is an independent, modified adaptation for **original Nikon Z7 C 3.80**.
 It is not a Nikon, Wonder Lantern, or JKWTCN release. It contains a
 firmware-independent loading core and independently bound
 original-Z7 host/display adapters. Selected owner camera trials are recorded in
-[the November 23 hardware status](../DEVELOPMENT_UPDATE_2026-11-23.md); this does
+[the November 23 hardware status](../notes/DEVELOPMENT_UPDATE_2026-11-23.md); this does
 not establish every feature, safe installation or recovery.
 
 The module format, CRC algorithm, relocation approach, linker layout and LLVM

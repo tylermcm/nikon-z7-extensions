@@ -26,8 +26,8 @@ The frozen grid checkpoint and its installation/recovery scope remain in
   enables, master/battery flags and the saved Center cross shape. A later
   Custom pages OFF save/reload also retains that shape.
 
-Runner: [tools/audit_z7_lcd_preset_persistence.py](tools/audit_z7_lcd_preset_persistence.py).
-Results: [evidence/20261123-lcd-preset-persistence-01.json](evidence/20261123-lcd-preset-persistence-01.json).
+Runner: [tools/audit_z7_lcd_preset_persistence.py](../tools/audit_z7_lcd_preset_persistence.py).
+Results: [evidence/20261123-lcd-preset-persistence-01.json](../evidence/20261123-lcd-preset-persistence-01.json).
 
 The fixture supplies filesystem, native GUI and property boundaries. It does
 not establish physical menu pixels, focal telemetry, all output/capture/sleep
@@ -45,13 +45,13 @@ The owner has now confirmed 6x6 retention after at least 20 seconds off with
 normal controls. Read-only second-slot and prior-slot/legacy preservation checks
 now pass: valid
 6x6 generation1 in slot1, with the original Center cross generation0 and both
-legacy files unchanged. See the [physical second-slot report](evidence/20261123-lcd-grid-second-journal-readback.json).
+legacy files unchanged. See the [physical second-slot report](../evidence/20261123-lcd-grid-second-journal-readback.json).
 The representative combined LCD/basic shooting/playback/restart smoke test now
-has an [overall owner pass](evidence/20261123-lcd-combined-smoke-hardware-result.json).
+has an [overall owner pass](../evidence/20261123-lcd-combined-smoke-hardware-result.json).
 This closes the core LCD smoke gate; broader lifecycle coverage remains separate.
 
 The Standard Virtual horizon ON/restart gate also has an overall owner pass.
-[Physical journal inspection](evidence/20261123-lcd-standard-horizon-journal-readback.json)
+[Physical journal inspection](../evidence/20261123-lcd-standard-horizon-journal-readback.json)
 verified generation2 with Standard grid+horizon and retained6x6; the prior record
 and older settings files remained unchanged. The combined owner pass includes the
 conditional focal-display step; the lens

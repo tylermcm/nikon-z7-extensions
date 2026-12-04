@@ -2,7 +2,7 @@
 
 Status: **works on the camera, November 25, 2026; installed.** The upside-down
 photo taken with this module (DSC_8481, JPEG) carries Orientation 3
-([evidence](evidence/20261125-lcd-sound-exif-hardware-result.json)).
+([evidence](../evidence/20261125-lcd-sound-exif-hardware-result.json)).
 
 Original status: prepared, not staged. This is your installed module (`fc9b315e`,
 shutter sound with volume OFF/1–9, which works on the camera) with the

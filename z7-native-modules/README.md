@@ -6,9 +6,9 @@ supported focal display and settings persistence on the existing API44 host.
 Custom Info/histogram, zebras, portrait and unsupported-output extensions are
 deferred. Unsupported v1 preferences are filtered on load/edit; compact menus
 omit their controls. The candidate still needs native visual/lifecycle checks
-and an exact installation/recovery review. See the [public development update](../DEVELOPMENT_UPDATE_2026-11-23.md).
+and an exact installation/recovery review. See the [public development update](../notes/DEVELOPMENT_UPDATE_2026-11-23.md).
 
-This component implements [the SD-module port](../SD_MODULE_PORT.md).
+This component implements [the SD-module port](../notes/SD_MODULE_PORT.md).
 The intended installation has two parts: an installed original-Z7 firmware
 host, followed by `Z7APP.BIN` on the SD card. The host reads and initializes the
 module during startup; later compatible module updates replace the card file
@@ -23,7 +23,7 @@ not read a card, allocate camera memory, modify firmware, register callbacks,
 publish executable caches, or call an initializer. A future Z7 host must supply
 those operations using independently verified original-Z7 contracts. The new
 experimental `host/z7_380.c` supplies those bindings for an isolated stock-based
-probe; its [research and validation record](../Z7_MODULE_HOST_RESEARCH.md)
+probe; its [research and validation record](../notes/Z7_MODULE_HOST_RESEARCH.md)
 separates successful instruction-fixture loading from actual QEMU no-card boot.
 
 The opt-in API84 `sdk/graphics.h` adds staged resident graphics dispatch. Its
@@ -45,19 +45,19 @@ cover committed callback publication, foreign/stock fallback and the loaded menu
 layout latch. Touch, rotation preferences and full input task lifetime remain open.
 
 The SDK now exports ABI, API size, target identity and staged display/menu
-registration. See [the display module record](../Z7_DISPLAY_MODULE_RESEARCH.md)
+registration. See [the display module record](../notes/Z7_DISPLAY_MODULE_RESEARCH.md)
 for ownership, publication, the additive API size and reproducible audit commands.
 The experimental host includes `sdk/gui.h`: one owned init-only callback
 after the original shooting GUI update returns. Earlier API prefixes remain
 compatible. Consumers must revalidate context; this is not a frame/ISP fence.
 The additive API40 `sdk/information.h` provides owned init-only admitted Info-DISP
-and before-Info-update callbacks. Its [validation record](../Z7_INFORMATION_APP_RESEARCH.md#implemented-additive-host-interface) separates instruction sinks from native live compatibility.
+and before-Info-update callbacks. Its [validation record](../notes/Z7_INFORMATION_APP_RESEARCH.md#implemented-additive-host-interface) separates instruction sinks from native live compatibility.
 The additive API44 `sdk/worker.h` supplies one initialization-only resident-task
 callback after native delay argument1000. It enables background work without
 performing file I/O from paint/menu callbacks. Registration, failed-init cleanup,
 code bounds and recursive-dispatch protection are checked independently. This
 does not implement settings persistence or establish card/shutdown timing;
-see [the worker record](../Z7_MODULE_HOST_RESEARCH.md#resident-worker-callback).
+see [the worker record](../notes/Z7_MODULE_HOST_RESEARCH.md#resident-worker-callback).
 An explicit `--display-hooks --highlight-hooks` host build adds API48
 `sdk/highlight.h` for resident source/consumer callbacks and owned request
 cancellation. The [highlight record](PHOTO_HIGHLIGHTS.md#optional-api48-source-and-consumer-host-bridges)
@@ -228,7 +228,7 @@ builder produces private emulator-only EG/MAIN artifacts. See
 The separate `plugins/battery_percent.c` profile is now available through
 `tools/build_z7_display_module.py --variant battery-percent --battery-percent on`
 (or `off`). It uses the bounded native sample policy and a GUI-owned native text
-object. Read [the exact scope and checks](../Z7_BATTERY_DISPLAY_RESEARCH.md).
+object. Read [the exact scope and checks](../notes/Z7_BATTERY_DISPLAY_RESEARCH.md).
 It follows known LCD-photo battery glyphs and preserves their warning palette;
 adapter glyphs, foreign objects/labels/fonts and unsupported layouts are excluded.
 `--variant combined` now joins this with the grid/histogram profile through a

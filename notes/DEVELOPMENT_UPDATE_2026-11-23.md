@@ -13,7 +13,7 @@ that another camera can be updated or recovered safely.**
 **Experimental firmware can brick a camera or damage settings/data. Earlier
 checkpoints froze camera inputs. Those particular trials were isolated and
 retested after changes, but further faults remain possible. There is no verified
-emergency recovery procedure. Read [RISK_NOTICE.md](RISK_NOTICE.md).**
+emergency recovery procedure. Read [RISK_NOTICE.md](../RISK_NOTICE.md).**
 
 ## What has been tried on the camera
 
@@ -33,12 +33,12 @@ in this source update. Hardware observations do not transfer automatically to
 other profiles, older hosts, later builds or different cameras.
 
 Source-safe records include the
-[grid hardware report](evidence/20261122-lcd-grid-persistence-hardware-result.json),
-[physical first grid journal readback](evidence/20261122-lcd-grid-journal-readback.json),
-[physical second grid journal readback](evidence/20261123-lcd-grid-second-journal-readback.json),
-[combined owner smoke test](evidence/20261123-lcd-combined-smoke-hardware-result.json),
-[battery journal readback](evidence/20261122-lcd-battery-journal-readback.json) and
-[second battery journal inspection](evidence/20261122-lcd-battery-second-journal-readback.json).
+[grid hardware report](../evidence/20261122-lcd-grid-persistence-hardware-result.json),
+[physical first grid journal readback](../evidence/20261122-lcd-grid-journal-readback.json),
+[physical second grid journal readback](../evidence/20261123-lcd-grid-second-journal-readback.json),
+[combined owner smoke test](../evidence/20261123-lcd-combined-smoke-hardware-result.json),
+[battery journal readback](../evidence/20261122-lcd-battery-journal-readback.json) and
+[second battery journal inspection](../evidence/20261122-lcd-battery-second-journal-readback.json).
 These are text records of observations and checks, not photographic proof.
 
 ## What remains open
@@ -102,5 +102,5 @@ Original-Z7 addresses, native bindings, ownership/scheduling adaptations,
 validation and these incremental camera checkpoints are independent local
 work. Z7II hardware reports are not counted as original-Z7 verification, and
 this port is not an official or endorsed upstream release. See
-[CREDITS.md](CREDITS.md) for the other upstream projects and their separate
-licenses, and [UPSTREAMS.json](UPSTREAMS.json) for pinned provenance.
+[CREDITS.md](../CREDITS.md) for the other upstream projects and their separate
+licenses, and [UPSTREAMS.json](../UPSTREAMS.json) for pinned provenance.

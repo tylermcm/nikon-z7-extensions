@@ -56,7 +56,7 @@ remain supplied. Completed checks:
   frame was visually inspected; all seven rows and both switches are visible.
 - 103 root unit tests pass.
 
-See [the source-only checkpoint record](evidence/20261124-lcd-information.json).
+See [the source-only checkpoint record](../evidence/20261124-lcd-information.json).
 
 QEMU menu evidence is separate from live Information display appearance. A
 previous native-control experiment already reproduced mirrored information text

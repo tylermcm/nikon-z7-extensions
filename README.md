@@ -38,7 +38,7 @@ about 2 EV brighter and stays bright on a dark subject. Photos and movie
 mode are unchanged. The new row sits after d8 and looks like Nikon's own
 rows; Nikon's d9–d11 move down to d10–d12. It is **verified on the
 camera**. Read the
-**[Starlight view release note](RELEASE_NOTES_2026-12-04_STARLIGHT_VIEW.md)**,
+**[Starlight view release note](notes/RELEASE_NOTES_2026-12-04_STARLIGHT_VIEW.md)**,
 which also covers the in-camera pixel-shift merge (TIF, DNG and 8 shots).
 
 ## Earlier: pixel shift is hardware verified on the original Nikon Z7 (November 28, 2026)
@@ -50,7 +50,7 @@ and OK-to-cancel are included. The module sets NEF, single frame, Silent
 photography and AF-S for the group, then puts your settings back. All of
 this has been **verified on the camera**, and the raw files show the planned
 shift patterns. Read the
-**[hardware-verified release note](RELEASE_NOTES_2026-11-28_PIXEL_SHIFT_HARDWARE_VERIFIED.md)**.
+**[hardware-verified release note](notes/RELEASE_NOTES_2026-11-28_PIXEL_SHIFT_HARDWARE_VERIFIED.md)**.
 
 Still experimental and source-only. It was verified on one original Z7
 (C 3.80) on a tripod. The menu row's label is blank on the camera for now,
@@ -67,16 +67,16 @@ full-colour image with no demosaicing.
 
 \* Experimental: owner-tested on one camera under tripod conditions. There is
 no menu option or in-camera merge yet. Read the
-**[pixel-shift release note](RELEASE_NOTES_2026-11-27_PIXEL_SHIFT.md)** for
+**[pixel-shift release note](notes/RELEASE_NOTES_2026-11-27_PIXEL_SHIFT.md)** for
 what works, how it was measured and the limits.
 
-The [computer merge](PIXEL_SHIFT_MERGE.md) now corrects fractional alignment
+The [computer merge](notes/PIXEL_SHIFT_MERGE.md) now corrects fractional alignment
 and changing illumination to reduce the stripes in the first test set. A
-separate [camera-menu candidate](LCD_PIXEL_MENU_TEST.md) adds 4/16/32-shot
+separate [camera-menu candidate](notes/LCD_PIXEL_MENU_TEST.md) adds 4/16/32-shot
 choices and explicit arming. Its menu and capture simulations are checked
 offline; the new workflow and 16/32-shot geometry still need camera tests.
 
-The newer [Nikon-style settings candidate](LCD_PIXEL_NIKON_MENU_TEST.md) adds
+The newer [Nikon-style settings candidate](notes/LCD_PIXEL_NIKON_MENU_TEST.md) adds
 Off/single/series modes, 4/8/16/32 shots, selectable delay and interval, and
 saved count/timing preferences. It became the hardware-verified Photo shooting
 menu feature above.
@@ -88,13 +88,13 @@ Hardware observations below are limited to the project owner's original Z7.
 
 | Feature | Current status |
 | --- | --- |
-| Starlight view (photo Lv), Custom Setting d9 | **Hardware verified** on the owner's camera: brighter photo live view that stays bright on dark subjects, no blink after a shot, photos and movie mode unchanged, setting saved across power off. Nikon's d9–d11 show as d10–d12. EVF not checked. See the [release note](RELEASE_NOTES_2026-12-04_STARLIGHT_VIEW.md). |
+| Starlight view (photo Lv), Custom Setting d9 | **Hardware verified** on the owner's camera: brighter photo live view that stays bright on dark subjects, no blink after a shot, photos and movie mode unchanged, setting saved across power off. Nikon's d9–d11 show as d10–d12. EVF not checked. See the [release note](notes/RELEASE_NOTES_2026-12-04_STARLIGHT_VIEW.md). |
 | Custom framing grids: 4x4, 3x3, Golden ratio, Center cross, 6x6 and Off | Selected layouts owner-tested; all five shapes have offline geometry checks. |
 | Rear-LCD battery percentage | Owner-tested ON/OFF and preference retention, with saved-record checks. |
 | Four configurable LCD DISP presets | Custom pages retention, menu navigation and DISP cycling owner-tested; a combined owner smoke test also covered the conditional focal-display step. Individual lens/telemetry coverage remains limited. |
 | Saved grid shape and display settings | Center cross and 6x6 restored after shutdown; Center cross also after battery removal. Both v3 slots verified, with prior record and older files preserved. Representative combined LCD smoke test passed; exhaustive hardware combinations remain unverified. |
 | Basic shooting and playback | Combined owner smoke pass for autofocus, single photos, playback/photo zoom, return to shooting and normal restart; not a full capture/lifecycle validation. |
-| Pixel shift (Photo shooting menu, computer merge) | **Hardware verified** on the owner's camera: 4/8/16 shots, AE bracketing, new folder, OK cancel, and temporary setup with restore. Raw files show the planned shift patterns; merge with [`merge_z7_pixel_shift.py`](tools/merge_z7_pixel_shift.py). In-camera merge to TIF and DNG (4 and 8 shots) is hardware verified, byte-for-byte equal to the computer merge. Menu row label blank. See the [release note](RELEASE_NOTES_2026-11-28_PIXEL_SHIFT_HARDWARE_VERIFIED.md) and [LCD_PIXEL_MERGE8_TEST.md](LCD_PIXEL_MERGE8_TEST.md). |
+| Pixel shift (Photo shooting menu, computer merge) | **Hardware verified** on the owner's camera: 4/8/16 shots, AE bracketing, new folder, OK cancel, and temporary setup with restore. Raw files show the planned shift patterns; merge with [`merge_z7_pixel_shift.py`](tools/merge_z7_pixel_shift.py). In-camera merge to TIF and DNG (4 and 8 shots) is hardware verified, byte-for-byte equal to the computer merge. Menu row label blank. See the [release note](notes/RELEASE_NOTES_2026-11-28_PIXEL_SHIFT_HARDWARE_VERIFIED.md) and [LCD_PIXEL_MERGE8_TEST.md](notes/LCD_PIXEL_MERGE8_TEST.md). |
 | Shutter sound in Silent photography | Owner-tested: a click on every photo and burst frame, volume OFF/1–9, up to ten selectable sounds in a `SHUTTER` folder. |
 | Upside-down photos | Owner-tested: saved with EXIF Orientation 3 and shown the right way up in in-camera playback. |
 | AF-area buttons (Fn1, Fn2, AF-ON, sub-selector, movie) | Built; offline and emulator checks pass. Camera test pending. |
@@ -103,7 +103,7 @@ Hardware observations below are limited to the project owner's original Z7.
 Z7 II, other firmware versions and other body/service configurations are not
 validated by this port. EVF, movie and external-output behavior are outside the
 current LCD hardware-verification scope. See the
-[full hardware status and known issues](DEVELOPMENT_UPDATE_2026-11-23.md).
+[full hardware status and known issues](notes/DEVELOPMENT_UPDATE_2026-11-23.md).
 
 ## Latest development update — November 23, 2026
 
@@ -121,7 +121,7 @@ movie/external output, full capture/sleep/wake behavior and interrupted-save
 recovery are not cleared by this LCD trial. Earlier checkpoints froze inputs;
 read the [risk notice](RISK_NOTICE.md) before considering any build or update.
 
-Read the [development update and hardware verification scope](DEVELOPMENT_UPDATE_2026-11-23.md)
+Read the [development update and hardware verification scope](notes/DEVELOPMENT_UPDATE_2026-11-23.md)
 for working milestones, remaining issues and the evidence. This is a **source
 update**, with no firmware or generated module BIN download. The older preview
 below does not contain these LCD checkpoints.
@@ -149,7 +149,7 @@ module adds it to Nikon's Photo shooting menu on a Z7 running C 3.80. One
 full press takes 4, 8 or 16 shots moved by the camera's own in-body
 stabilisation, and a computer merges them. It is hardware verified on the
 owner's camera; see the
-[hardware-verified release note](RELEASE_NOTES_2026-11-28_PIXEL_SHIFT_HARDWARE_VERIFIED.md).
+[hardware-verified release note](notes/RELEASE_NOTES_2026-11-28_PIXEL_SHIFT_HARDWARE_VERIFIED.md).
 
 ### Does the original Nikon Z7 have Starlight view?
 
@@ -158,20 +158,20 @@ Z8, Z9, Zf and Z6III. This project's experimental module adds it as Custom
 Setting d9 on a Z7 running C 3.80. It brightens photo live view by about
 2 EV without changing photos or the display's frame rate, so very dark
 scenes look noisy. It is hardware verified on the owner's camera; see the
-[Starlight view release note](RELEASE_NOTES_2026-12-04_STARLIGHT_VIEW.md).
+[Starlight view release note](notes/RELEASE_NOTES_2026-12-04_STARLIGHT_VIEW.md).
 
 ### Can the Nikon Z7 play a shutter sound in Silent photography?
 
 Yes, with the experimental LCD module: it plays a WAV from the card on each
 photo, at volume 1–9. You can choose from up to ten sounds. See
-[LCD_SOUND_FOLDER_TEST.md](LCD_SOUND_FOLDER_TEST.md).
+[LCD_SOUND_FOLDER_TEST.md](notes/LCD_SOUND_FOLDER_TEST.md).
 
 ### Why does my Nikon Z7 show upside-down photos the wrong way up?
 
 The stock Z7 firmware saves upside-down shots as Orientation 1 (normal), and
 playback has no half-turn. The module writes EXIF Orientation 3 and rotates
 those photos in playback. See
-[EXIF_ORIENTATION_RESEARCH.md](EXIF_ORIENTATION_RESEARCH.md).
+[EXIF_ORIENTATION_RESEARCH.md](notes/EXIF_ORIENTATION_RESEARCH.md).
 
 ### Does it work on a Nikon Z7 II?
 
@@ -184,7 +184,7 @@ addresses, hosts and module packages are model-specific and are not interchangea
 
 The owner has tested selected LCD checkpoints on one original Z7. Some saved
 settings have also been decoded from the card and checked for
-integrity. [The hardware report](DEVELOPMENT_UPDATE_2026-11-23.md) distinguishes
+integrity. [The hardware report](notes/DEVELOPMENT_UPDATE_2026-11-23.md) distinguishes
 those observations from offline tests. Photo/video proof is pending; a brief
 wrong-grid display after battery removal remains open.
 
@@ -193,8 +193,8 @@ wrong-grid display after battery removal remains open.
 No stock or modified Nikon firmware or generated module binaries are distributed
 with the current source update. The older source/patcher prerelease below is a
 separate preview. Read the [risk notice](RISK_NOTICE.md),
-[Windows build guide](WINDOWS_BUILD.md) and the
-[exact LCD checkpoint assessment](LCD_GRID_PERSISTENCE_REVIEW.md) before
+[Windows build guide](notes/WINDOWS_BUILD.md) and the
+[exact LCD checkpoint assessment](notes/LCD_GRID_PERSISTENCE_REVIEW.md) before
 considering a local build with your own matching official firmware.
 
 ## Earlier published 3x3 grid preview
@@ -209,30 +209,30 @@ result is not certification or proof of compatibility with every Z7.
 
 **Source/patcher release only:** no stock or modified Nikon firmware BIN is
 redistributed. Build the exact reviewed image locally using your own official
-`Z_7_0380.bin`. Start with [the release/build guide](RELEASE_GRID_PREVIEW.md),
-then read [the exact-candidate assessment](GRID_NATIVE_FLASH_ASSESSMENT.md).
+`Z_7_0380.bin`. Start with [the release/build guide](notes/RELEASE_GRID_PREVIEW.md),
+then read [the exact-candidate assessment](notes/GRID_NATIVE_FLASH_ASSESSMENT.md).
 Target scope is original Z7 C 3.80 without Nikon's paid RAW-video upgrade;
 other bodies/versions, including Z7 II, are not supported by this preview.
 
 The exact image passed 107 instruction checks, 16 assisted QEMU checks and 12
 selected updater probes. Test boundaries and remaining gaps are documented in
-[NATIVE_GRID_SETTINGS.md](NATIVE_GRID_SETTINGS.md). Owner hardware results are
+[NATIVE_GRID_SETTINGS.md](notes/NATIVE_GRID_SETTINGS.md). Owner hardware results are
 recorded separately in `evidence/20261026-grid-saved-owner-hardware.json`.
 Off intentionally clears the selected type; presets/import/export, indirect
 consumers, wake behavior, extended use and failure recovery need further review.
 
 ## Other lab experiments
 
-The [Z7II-to-Z7 SD module port](SD_MODULE_PORT.md) adapts JKWTCN's extension
+The [Z7II-to-Z7 SD module port](notes/SD_MODULE_PORT.md) adapts JKWTCN's extension
 framework for the original Z7. The host and incremental LCD modules now have
 selected owner camera trials in addition to instruction fixtures and assisted
-QEMU work. The [current hardware status](DEVELOPMENT_UPDATE_2026-11-23.md)
+QEMU work. The [current hardware status](notes/DEVELOPMENT_UPDATE_2026-11-23.md)
 supersedes older emulator-only milestones in the research notes; it does not
 clear every profile or establish full cache correctness and recovery.
 
-The [display module research](Z7_DISPLAY_MODULE_RESEARCH.md) covers the native
+The [display module research](notes/Z7_DISPLAY_MODULE_RESEARCH.md) covers the native
 six-choice grid menu and display hooks. The latest
-[grid-persistence checkpoint](LCD_GRID_PERSISTENCE_REVIEW.md) saves grid shape
+[grid-persistence checkpoint](notes/LCD_GRID_PERSISTENCE_REVIEW.md) saves grid shape
 in separate versioned journals while preserving the older settings files.
 Center cross and 6x6 have owner restart observations and physical journal
 readbacks; Center cross also returns after battery removal. The combined LCD/basic
@@ -242,28 +242,28 @@ output/capture lifecycle validation remains outside that result.
 The next LCD feature checkpoint adds a saved Histogram switch to each DISP
 preset, allowing histogram, horizon and grid together. Its build, menu and
 storage checks pass; camera statistics and live histogram rendering still need
-hardware verification. See the [histogram preset trial review](LCD_HISTOGRAM_PRESETS_REVIEW.md).
+hardware verification. See the [histogram preset trial review](notes/LCD_HISTOGRAM_PRESETS_REVIEW.md).
 The brief cold-start grid transition is deferred while feature integration proceeds.
 
-An additional optional [movie LCD battery checkpoint](LCD_MOVIE_BATTERY_REVIEW.md)
+An additional optional [movie LCD battery checkpoint](notes/LCD_MOVIE_BATTERY_REVIEW.md)
 extends the global percentage switch to matching movie LCD icons. Instruction
 checks pass; real movie HUD layout and recording behavior remain unverified.
 
-The optional [Information DISP page checkpoint](LCD_INFORMATION_PAGE_REVIEW.md)
+The optional [Information DISP page checkpoint](notes/LCD_INFORMATION_PAGE_REVIEW.md)
 adds Nikon's full information screen as a saved fifth LCD page, default OFF.
 It retains the native screen; camera appearance and lifecycle remain unverified.
 
-The [consolidated camera-test candidate](LCD_CAMERA_TEST_CANDIDATE.md) packs the
+The [consolidated camera-test candidate](notes/LCD_CAMERA_TEST_CANDIDATE.md) packs the
 label repair, histogram presets, movie LCD battery and Information page into one
 SD module for a single camera session on the installed host. It is not yet staged
 or camera-tested.
 
 [The original-Z7 roadmap](ROADMAP.md) tracks this project's own feature set.
 Parity with the Z7II project is no longer a goal. The next combined
-[photo highlights lab profile](LCD_HIGHLIGHTS_INTEGRATION.md) uses a newer offline
+[photo highlights lab profile](notes/LCD_HIGHLIGHTS_INTEGRATION.md) uses a newer offline
 host and separate settings journals; it is incompatible with the installed host.
 
-An optional [separate Display settings entry](LCD_SETTINGS_ROOT_REVIEW.md) now
+An optional [separate Display settings entry](notes/LCD_SETTINGS_ROOT_REVIEW.md) now
 opens from the Custom Setting Menu overview instead of the grid submenu.
 That relocation has offline menu/navigation and persistence checks; its camera
 test is pending, and it does not replace the hardware-tested baseline above.
@@ -274,48 +274,48 @@ an Other-information group covering18 independently identified original-Z7
 widgets. Scoped policy and captured-pixel checks preserve shared warnings and
 native restoration on the standard page. A no-focal control isolates native ADL
 edge settling; combined focal/horizon restoration now passes with exact qualified
-native frames. The [native information-page contracts](Z7_INFORMATION_APP_RESEARCH.md)
+native frames. The [native information-page contracts](notes/Z7_INFORMATION_APP_RESEARCH.md)
 are independently bound. The custom information-page integration, highlights,
 portrait and broader lifecycle remain under development. Selected LCD
 preference persistence now has the limited hardware results linked above.
 
-An initial [focal-length overlay](FOCAL_LENGTH_RESEARCH.md) now displays whole
+An initial [focal-length overlay](notes/FOCAL_LENGTH_RESEARCH.md) now displays whole
 and fractional millimeters on custom LCD landscape pages, independently of Other
 information. Standard/horizon rendering and restoration pass with supplied lens values;
 EVF, rotation, broader lifecycle and physical lens telemetry remain unverified.
 
-An [automatic LCD-photo battery module](Z7_BATTERY_DISPLAY_RESEARCH.md) now
+An [automatic LCD-photo battery module](notes/Z7_BATTERY_DISPLAY_RESEARCH.md) now
 adds bounded native sampling, compact percentage text, warning-color preservation
 and stock-icon restoration. It is a separate SD-module profile with an initial
 on/off build setting. Assisted-emulator checks include a labeled GUI icon fixture;
 rear-LCD on/off and preference retention have owner camera reports. Physical
 calibration accuracy and the remaining lifecycle/output paths are unverified.
 
-The optional [additional-grid lab candidate](GRID_LAYOUTS_RESEARCH.md) adds
+The optional [additional-grid lab candidate](notes/GRID_LAYOUTS_RESEARCH.md) adds
 Golden ratio, Center cross and 6x6 alongside 4x4, 3x3 and Off. Menu, drawing
 and simulated saved-choice tests passed, and the owner has tried the separately
 reviewed candidate on one camera. These layouts are not part of the published
-preview. Read its [trial assessment](GRID_LAYOUTS_FLASH_ASSESSMENT.md).
+preview. Read its [trial assessment](notes/GRID_LAYOUTS_FLASH_ASSESSMENT.md).
 
-A separate [Fibonacci-curve experiment](GRID_SPIRAL_RESEARCH.md) automatically
+A separate [Fibonacci-curve experiment](notes/GRID_SPIRAL_RESEARCH.md) automatically
 draws a gray spiral with Golden ratio on the monitor and EVF. The owner reports
 the separately reviewed trial works, with **visible electronic-level lag in
 EVF** and slight lag on the monitor, only with Golden ratio. The lag is not fixed.
-The [exact trial assessment](GRID_SPIRAL_DISPLAY_FLASH_ASSESSMENT.md) records
+The [exact trial assessment](notes/GRID_SPIRAL_DISPLAY_FLASH_ASSESSMENT.md) records
 validation and recovery limits. No firmware BIN is redistributed or new release
 declared by this source update.
 
-[Clean-display research](CLEAN_DISPLAY_RESEARCH.md) hides most shooting widgets
+[Clean-display research](notes/CLEAN_DISPLAY_RESEARCH.md) hides most shooting widgets
 in an emulator experiment but still leaves card-count brackets. It is not
 included in the camera trial.
 
 The source also retains earlier sound, splash and added-journal-record work.
 Those are **not included in the grid preview's generated image**. Automatic
 shutter sound still has the reported live-view repetition defect; its
-[port audit hold](PORT_AUDIT.md) remains. Do not substitute older presets or the
+[port audit hold](notes/PORT_AUDIT.md) remains. Do not substitute older presets or the
 held 90-record journal prototype for the preview's `--native-choice` build.
 For current hardware status and remaining work, read the
-[development update](DEVELOPMENT_UPDATE_2026-11-23.md).
+[development update](notes/DEVELOPMENT_UPDATE_2026-11-23.md).
 
 Earlier assisted-emulator runs passed 21 general UI checks and 17 sound-submenu
 checks for each sound-capable preset. Those results establish selected emulator
@@ -327,29 +327,29 @@ capture timing, recording, recovery or compatibility with other camera models.
 - `z7-qemu/`: complete source overlay and tools, with local changes included.
 - `z7-firmware-extensions/`: complete patcher source, including all sound fixes.
 - `tools/`: local build, validation, setup and launch helpers.
-- [DEVELOPMENT_UPDATE_2026-11-23.md](DEVELOPMENT_UPDATE_2026-11-23.md): current hardware scope, results and remaining work.
-- [DEVELOPMENT_UPDATE_2026-11-25.md](DEVELOPMENT_UPDATE_2026-11-25.md): new SD-module work (shutter sound, upside-down EXIF, AF-area shortcut), emulator-verified only, and the one-session camera field test.
-- [SOUND_MENU_FIX.md](SOUND_MENU_FIX.md): fault analysis and corrected addresses.
-- [AUDIO_PLAYBACK_FIX.md](AUDIO_PLAYBACK_FIX.md): WAV specification check and corrected Z7 playback admission.
-- [FLASH_ASSESSMENT.md](FLASH_ASSESSMENT.md): private EG preparation, updater evidence and hardware recovery limits.
-- [SHUTTER_TRIGGER_FIX.md](SHUTTER_TRIGGER_FIX.md): capture-hook correction and diagnostics after working Preview but silent capture.
-- [SHUTTER_SOUND_SD_PORT.md](SHUTTER_SOUND_SD_PORT.md): SD-module shutter sound (no firmware patch): sound-service bindings, playback module, trigger probe; camera field tests in [SHUTTER_SOUND_FIELD_TEST.md](SHUTTER_SOUND_FIELD_TEST.md); sound-on-photo test in [SHUTTER_SOUND_ON_PHOTO_TEST.md](SHUTTER_SOUND_ON_PHOTO_TEST.md); LCD module with a volume setting in [LCD_SHUTTER_SOUND_TEST.md](LCD_SHUTTER_SOUND_TEST.md); with the upside-down EXIF fix in [LCD_EXIF_ORIENTATION_TEST.md](LCD_EXIF_ORIENTATION_TEST.md); sound folder in [LCD_SOUND_FOLDER_TEST.md](LCD_SOUND_FOLDER_TEST.md); upside-down playback in [LCD_INVERTED_PLAYBACK_TEST.md](LCD_INVERTED_PLAYBACK_TEST.md).
-- [RELEASE_NOTES_2026-12-04_STARLIGHT_VIEW.md](RELEASE_NOTES_2026-12-04_STARLIGHT_VIEW.md): Starlight view (photo Lv) as Custom Setting d9, hardware verified, plus the in-camera merge and other work since the pixel-shift release.
-- [STARLIGHT_VIEW_TEST.md](STARLIGHT_VIEW_TEST.md): the Starlight view build, checks, camera steps and camera runs; the live-view probe before it in [LV_BOOST_PROBE_TEST.md](LV_BOOST_PROBE_TEST.md).
-- [RELEASE_NOTES_2026-11-28_PIXEL_SHIFT_HARDWARE_VERIFIED.md](RELEASE_NOTES_2026-11-28_PIXEL_SHIFT_HARDWARE_VERIFIED.md): pixel shift is hardware verified as a Photo shooting menu feature (what was tested, fixes, limits).
-- [RELEASE_NOTES_2026-11-27_PIXEL_SHIFT.md](RELEASE_NOTES_2026-11-27_PIXEL_SHIFT.md): pixel shift works* on the original Z7 (the first test series, measurements, limits).
-- [PIXEL_SHIFT_RESEARCH.md](PIXEL_SHIFT_RESEARCH.md): the full pixel-shift build and measurement history, from the first telemetry read to the calibrated series and merge; tools [`merge_z7_pixel_shift.py`](tools/merge_z7_pixel_shift.py) and [`measure_z7_raw_shift.py`](tools/measure_z7_raw_shift.py).
-- [LCD_PIXEL_SHIFT_CAMERA_TEST.md](LCD_PIXEL_SHIFT_CAMERA_TEST.md): the pixel-shift camera-test candidate: Photo shooting → Pixel shift shooting with 4/8/16/32 shots, delay and interval, AE bracketing by whole groups, new-folder option, full-press trigger, J to cancel, and automatic RAW/release/Silent/AF/exposure setup with restore. Hardware verified on the owner's camera (see the release note).
-- [LCD_PIXEL_NATIVE_TEST.md](LCD_PIXEL_NATIVE_TEST.md): the earlier frozen native-menu candidate, before AE bracketing and the automatic setup.
-- [EXIF_ORIENTATION_RESEARCH.md](EXIF_ORIENTATION_RESEARCH.md): upside-down photos saved with EXIF Orientation 3 (original-Z7 IFD0 bindings; measured in the field test).
-- [CAPTURE_START_FIX.md](CAPTURE_START_FIX.md): normal-callback correction after the silent/mechanical diagnostic comparison.
-- [SILENT_PROPERTY_FIX.md](SILENT_PROPERTY_FIX.md): verified native Z7 silent-mode property and tests through the original getter.
-- [PORT_AUDIT.md](PORT_AUDIT.md): current flash hold and independent Z7 evidence gaps after the owner's port-safety concern.
-- [LIVEVIEW_SOUND_REGRESSION.md](LIVEVIEW_SOUND_REGRESSION.md): reproduced unwanted admission and owner-confirmed OFF containment.
-- [CAPTURE_EVENT_TRACE.md](CAPTURE_EVENT_TRACE.md): original callback execution and stock live-view counterexamples.
-- [STILL_FILE_TRACE.md](STILL_FILE_TRACE.md): record-bearing file notification as a backward-tracing anchor; no replacement hook selected.
-- [SPLASH_SCREEN_FEASIBILITY.md](SPLASH_SCREEN_FEASIBILITY.md): private stock resource findings and the proposed startup image approach.
-- [LAB_REPORT.md](LAB_REPORT.md): complete lab history.
+- [DEVELOPMENT_UPDATE_2026-11-23.md](notes/DEVELOPMENT_UPDATE_2026-11-23.md): current hardware scope, results and remaining work.
+- [DEVELOPMENT_UPDATE_2026-11-25.md](notes/DEVELOPMENT_UPDATE_2026-11-25.md): new SD-module work (shutter sound, upside-down EXIF, AF-area shortcut), emulator-verified only, and the one-session camera field test.
+- [SOUND_MENU_FIX.md](notes/SOUND_MENU_FIX.md): fault analysis and corrected addresses.
+- [AUDIO_PLAYBACK_FIX.md](notes/AUDIO_PLAYBACK_FIX.md): WAV specification check and corrected Z7 playback admission.
+- [FLASH_ASSESSMENT.md](notes/FLASH_ASSESSMENT.md): private EG preparation, updater evidence and hardware recovery limits.
+- [SHUTTER_TRIGGER_FIX.md](notes/SHUTTER_TRIGGER_FIX.md): capture-hook correction and diagnostics after working Preview but silent capture.
+- [SHUTTER_SOUND_SD_PORT.md](notes/SHUTTER_SOUND_SD_PORT.md): SD-module shutter sound (no firmware patch): sound-service bindings, playback module, trigger probe; camera field tests in [SHUTTER_SOUND_FIELD_TEST.md](notes/SHUTTER_SOUND_FIELD_TEST.md); sound-on-photo test in [SHUTTER_SOUND_ON_PHOTO_TEST.md](notes/SHUTTER_SOUND_ON_PHOTO_TEST.md); LCD module with a volume setting in [LCD_SHUTTER_SOUND_TEST.md](notes/LCD_SHUTTER_SOUND_TEST.md); with the upside-down EXIF fix in [LCD_EXIF_ORIENTATION_TEST.md](notes/LCD_EXIF_ORIENTATION_TEST.md); sound folder in [LCD_SOUND_FOLDER_TEST.md](notes/LCD_SOUND_FOLDER_TEST.md); upside-down playback in [LCD_INVERTED_PLAYBACK_TEST.md](notes/LCD_INVERTED_PLAYBACK_TEST.md).
+- [RELEASE_NOTES_2026-12-04_STARLIGHT_VIEW.md](notes/RELEASE_NOTES_2026-12-04_STARLIGHT_VIEW.md): Starlight view (photo Lv) as Custom Setting d9, hardware verified, plus the in-camera merge and other work since the pixel-shift release.
+- [STARLIGHT_VIEW_TEST.md](notes/STARLIGHT_VIEW_TEST.md): the Starlight view build, checks, camera steps and camera runs; the live-view probe before it in [LV_BOOST_PROBE_TEST.md](notes/LV_BOOST_PROBE_TEST.md).
+- [RELEASE_NOTES_2026-11-28_PIXEL_SHIFT_HARDWARE_VERIFIED.md](notes/RELEASE_NOTES_2026-11-28_PIXEL_SHIFT_HARDWARE_VERIFIED.md): pixel shift is hardware verified as a Photo shooting menu feature (what was tested, fixes, limits).
+- [RELEASE_NOTES_2026-11-27_PIXEL_SHIFT.md](notes/RELEASE_NOTES_2026-11-27_PIXEL_SHIFT.md): pixel shift works* on the original Z7 (the first test series, measurements, limits).
+- [PIXEL_SHIFT_RESEARCH.md](notes/PIXEL_SHIFT_RESEARCH.md): the full pixel-shift build and measurement history, from the first telemetry read to the calibrated series and merge; tools [`merge_z7_pixel_shift.py`](tools/merge_z7_pixel_shift.py) and [`measure_z7_raw_shift.py`](tools/measure_z7_raw_shift.py).
+- [LCD_PIXEL_SHIFT_CAMERA_TEST.md](notes/LCD_PIXEL_SHIFT_CAMERA_TEST.md): the pixel-shift camera-test candidate: Photo shooting → Pixel shift shooting with 4/8/16/32 shots, delay and interval, AE bracketing by whole groups, new-folder option, full-press trigger, J to cancel, and automatic RAW/release/Silent/AF/exposure setup with restore. Hardware verified on the owner's camera (see the release note).
+- [LCD_PIXEL_NATIVE_TEST.md](notes/LCD_PIXEL_NATIVE_TEST.md): the earlier frozen native-menu candidate, before AE bracketing and the automatic setup.
+- [EXIF_ORIENTATION_RESEARCH.md](notes/EXIF_ORIENTATION_RESEARCH.md): upside-down photos saved with EXIF Orientation 3 (original-Z7 IFD0 bindings; measured in the field test).
+- [CAPTURE_START_FIX.md](notes/CAPTURE_START_FIX.md): normal-callback correction after the silent/mechanical diagnostic comparison.
+- [SILENT_PROPERTY_FIX.md](notes/SILENT_PROPERTY_FIX.md): verified native Z7 silent-mode property and tests through the original getter.
+- [PORT_AUDIT.md](notes/PORT_AUDIT.md): current flash hold and independent Z7 evidence gaps after the owner's port-safety concern.
+- [LIVEVIEW_SOUND_REGRESSION.md](notes/LIVEVIEW_SOUND_REGRESSION.md): reproduced unwanted admission and owner-confirmed OFF containment.
+- [CAPTURE_EVENT_TRACE.md](notes/CAPTURE_EVENT_TRACE.md): original callback execution and stock live-view counterexamples.
+- [STILL_FILE_TRACE.md](notes/STILL_FILE_TRACE.md): record-bearing file notification as a backward-tracing anchor; no replacement hook selected.
+- [SPLASH_SCREEN_FEASIBILITY.md](notes/SPLASH_SCREEN_FEASIBILITY.md): private stock resource findings and the proposed startup image approach.
+- [LAB_REPORT.md](notes/LAB_REPORT.md): complete lab history.
 - [UPSTREAMS.json](UPSTREAMS.json): original repository and commit provenance.
 - `evidence/`: source-only validation summary; no firmware or camera screenshots.
 
@@ -376,7 +376,7 @@ The helper checks the firmware hash, creates a private Python environment,
 downloads a digest-checked MSYS2 environment under `.private/toolchain/`,
 builds the hash-checked QEMU source and all four firmware presets, and checks
 the native host contracts and candidate admission. It preserves existing firmware and build directories.
-See [WINDOWS_BUILD.md](WINDOWS_BUILD.md) for rebuilding and validation commands.
+See [WINDOWS_BUILD.md](notes/WINDOWS_BUILD.md) for rebuilding and validation commands.
 
 ## Linux / WSL setup
 

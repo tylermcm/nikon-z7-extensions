@@ -1,7 +1,7 @@
 # Pixel shift on the original Nikon Z7 is hardware verified
 
 **November 28, 2026. Source update; no firmware or module binary is
-distributed.** Read the [risk notice](RISK_NOTICE.md) before trying anything.
+distributed.** Read the [risk notice](../RISK_NOTICE.md) before trying anything.
 
 Pixel shift on the original Z7 is now a menu feature in Nikon's own Photo
 shooting menu, and it has been verified on the camera. The
@@ -30,7 +30,7 @@ source-only research firmware. See [Limits](#limits).*
 | Stabilisation | Sensor recentred and Nikon's normal stabilisation restored after every group |
 
 The four 4-shot frames merge with
-[`tools/merge_z7_pixel_shift.py`](tools/merge_z7_pixel_shift.py). Fine
+[`tools/merge_z7_pixel_shift.py`](../tools/merge_z7_pixel_shift.py). Fine
 printed halftone resolves with less colour speckle than a single frame.
 
 ## How to use it
@@ -80,7 +80,7 @@ come back unnoticed, and confirmed on the camera:
 
 Full test details and per-session evidence:
 [LCD_PIXEL_SHIFT_CAMERA_TEST.md](LCD_PIXEL_SHIFT_CAMERA_TEST.md) and
-[`evidence/`](evidence) (files named `20261127-pixel-shift-*` and
+[`evidence/`](../evidence) (files named `20261127-pixel-shift-*` and
 `20261128-pixel-shift-*`).
 
 ## Credit
@@ -88,4 +88,4 @@ Full test details and per-session evidence:
 Menu labels follow Nikon's public Z8/Z6III pixel-shift manuals. The design
 follows [JKWTCN's MIT Z7 II extensions](https://github.com/JKWTCN/z7ii-extensions).
 All original-Z7 bindings, the calibration and the merge tool are independent
-work. See [CREDITS.md](CREDITS.md).
+work. See [CREDITS.md](../CREDITS.md).

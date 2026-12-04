@@ -5,7 +5,7 @@ Status: **works on the camera, November 25, 2026, but too quiet.**
 ## Camera result (November 25, 2026)
 
 Staged with the owner's approval; LCD module restored afterwards
-([evidence](evidence/20261125-shutter-sound-on-photo-hardware-result.json)).
+([evidence](../evidence/20261125-shutter-sound-on-photo-hardware-result.json)).
 
 - **Timing: right on time.** The click came at the press.
 - **Burst: a click on every frame** (many frames, not counted).
@@ -21,7 +21,7 @@ Staged with the owner's approval; LCD module restored afterwards
   Silent photography, 22 sounds queued, started and finished, none busy. Still
   a little quiet at level 5, so the volume moved into a menu setting with two
   louder levels ([LCD_SHUTTER_SOUND_TEST.md](LCD_SHUTTER_SOUND_TEST.md);
-  [evidence](evidence/20261125-shutter-sound-louder-click-hardware-result.json)).
+  [evidence](../evidence/20261125-shutter-sound-louder-click-hardware-result.json)).
 - The log is recreated at every power-on, so it only kept the last power cycle
   (Silent photography off). A later build should keep one log per boot.
 

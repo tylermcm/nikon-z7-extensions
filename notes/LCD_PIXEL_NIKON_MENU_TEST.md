@@ -103,7 +103,7 @@ With the camera fully off and card activity finished, preserve and verify the
 everyday module as `Z7APP.LCD-EVERYDAY-8DCE.disabled`, back up the root files,
 copy the reviewed candidate as `Z7APP.BIN`, and verify its full readback.
 Preserve all photos, sounds and existing settings. This preparation did not
-perform the swap. Read [RISK_NOTICE.md](RISK_NOTICE.md).
+perform the swap. Read [RISK_NOTICE.md](../RISK_NOTICE.md).
 
 Rollback is to power off, wait for card activity, remove the card, copy the
 trial log and preferences privately, park the candidate and restore the exact

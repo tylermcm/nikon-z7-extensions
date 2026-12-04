@@ -50,7 +50,7 @@ records the staged callback/menu API, native six-choice grid module, compiled
 instruction audits and assisted-QEMU menu/pixel checks. The SDK exports display
 registration now; the initial offline-stage limits below are historical. Latest
 custom-DISP/base/grid/information and guarded histogram work is recorded in
-[DISPLAY_SETTINGS.md](z7-native-modules/DISPLAY_SETTINGS.md). Native histogram
+[DISPLAY_SETTINGS.md](../z7-native-modules/DISPLAY_SETTINGS.md). Native histogram
 pixels pass with explicitly supplied bins; real statistics production is unverified.
 
 **Continuation:** the [original-Z7 host probe](Z7_MODULE_HOST_RESEARCH.md) now adds
@@ -60,7 +60,7 @@ Successful module loading uses the instruction fixture's modeled filesystem,
 not a physical card. The initial offline-stage description below records the
 starting point, not the latest limit.
 
-The new [native module component](z7-native-modules/README.md) adapts the format,
+The new [native module component](../z7-native-modules/README.md) adapts the format,
 CRC, relocation algorithm, linker layout and module packer under upstream's MIT
 license. It uses its own `Z7M1` magic, `0x03800007` target and minimal `z7_main` ABI,
 so Z7II modules cannot be admitted accidentally. The C core validates every

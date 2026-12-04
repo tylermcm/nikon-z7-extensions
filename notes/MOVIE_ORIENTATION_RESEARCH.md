@@ -50,14 +50,14 @@ QEMU inspection confirms root `0xA1F532F8` and callback slot `0xA1F53324` contai
 `0x1027E797`. This corrects an earlier nearby-root hypothesis; no callback has
 been replaced. Actual file-count initialization and context lifetime still need
 qualification. See
-[the mux binding record](evidence/20261124-movie-mux.json).
+[the mux binding record](../evidence/20261124-movie-mux.json).
 
 The 177-check audit covers per-file latch/current-context/close behavior, failed
 open and unknown-pose invalidation, ambiguous contexts, independently encoded
 signed ISO matrices, invalid/short-buffer preservation, and the two original
 native matrix spans. It does not execute complete track construction, movie file
 I/O, a mux task lifecycle or a recording. No completed MOV/MP4 or player result
-is claimed. See [the source-only evidence](evidence/20261124-movie-orientation.json).
+is claimed. See [the source-only evidence](../evidence/20261124-movie-orientation.json).
 
 ## Prepared native shadows and file wrappers
 
@@ -121,7 +121,7 @@ These are metadata-only streams with an empty supplied sample description and
 no media samples. They are not playable MOV/MP4 recordings, and do not prove
 encoder output, track timing under recording, file splitting or player behavior.
 See
-[the shadow record](evidence/20261124-movie-shadows.json).
+[the shadow record](../evidence/20261124-movie-shadows.json).
 
 ## Native event dispatcher boundary
 
@@ -149,7 +149,7 @@ physical hardware, task quiescence or a complete recording lifecycle. The
 cumulative case starts at supplied state 3 to reject its initializer's automatic
 attempt, then supplies idle state 0 for explicit publication. It does not prove
 automatic publication timing during a camera boot. The separate
-[dispatcher evidence](evidence/20261124-movie-dispatch.json) records both hashes.
+[dispatcher evidence](../evidence/20261124-movie-dispatch.json) records both hashes.
 
 ## Dispatcher-to-metadata lifecycle checkpoint
 
@@ -167,7 +167,7 @@ metadata streams per binary have bounded atom trees, the exact expected matrix
 and a successful native header return. Later supplied pose changes do not alter
 the latched pose. Published code stays immutable, and every event reaches the
 owned callback through the real dispatcher. The generated streams remain private;
-their hashes are in [the lifecycle evidence](evidence/20261124-movie-lifecycle.json).
+their hashes are in [the lifecycle evidence](../evidence/20261124-movie-lifecycle.json).
 
 Open/split file operations and their results, command data, context allocations,
 empty sample descriptions, external file operations, mutex/event services, pose

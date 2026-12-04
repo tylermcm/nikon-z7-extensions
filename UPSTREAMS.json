@@ -18,7 +18,7 @@
           "url": "https://github.com/JKWTCN/z7ii-extensions/commit/e9879e077028b20fc799b9bc13f7e585b71e9f32",
           "license": "MIT; JKWTCN copyright and component license retained",
           "scope": "Optional original-Z7 closed-read retry policy; startup-copy padding change assessed but not transplanted",
-          "assessment": "Z7II_FIRST_BOOT_COMPARISON.md"
+          "assessment": "notes/Z7II_FIRST_BOOT_COMPARISON.md"
         }
       ]
     },

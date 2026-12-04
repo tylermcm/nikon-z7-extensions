@@ -39,19 +39,19 @@ BASE = 0x10020000
 TEXT_END = 0x10f00000
 Z7_IMAGE = ROOT / '.private/builds/20261020-laptop-01/stock-main.bin'
 Z72_IMAGE = ROOT / '.private/stock-z7ii/z72-main.bin'
-UPSTREAM_H = ROOT / '.private/research/20261130-filtered-playback/upstream/playback_shadow_native.h'
+UPSTREAM_H = ROOT / '.private/upstream-z7ii-full/sdk/playback_shadow_native.h'
 OUT = ROOT / '.private/research/20261204-filtered-playback/generated'
 COND = ('eq', 'ne', 'cs', 'hs', 'cc', 'lo', 'mi', 'pl', 'vs', 'vc', 'hi', 'ls', 'ge', 'lt', 'gt', 'le')
+IMM = r'#(-?0x[0-9a-f]+|-?\d+)'
 
 # Playback task (Z7II slot 0xB29D2EC0 / entry 0x1063DC05).
 TASK_ENTRY = 0x102b5461
-TASK_OBJECT = 0xa288f2f4          # returned by 0x103601C0; create() stores entry at +0x2C
+TASK_OBJECT = 0xa288f2c4          # getter literal 0xA288F2F4 minus 0x30; callback at +0x2C
 TASK_SLOT = TASK_OBJECT + 0x2c
 # Tables the copied code reads (Z7II: all inside 0x119E04BC + 0xCC4).
-TABLES = [(0x11f80438, 83 * 12),  # message dispatch {id, handler, 0} (Z7II 0x119E04BC, 89 entries)
-          (0x11f80894, 0x19c),    # state table {flag, a, b, flags} (Z7II 0x119E0A74)
-          (0x11545dc8, 0x20),     # ordinal function table (Z7II 0x119E0F78)
-          (0x11545e6c, 0x0c)]     # query API table (Z7II 0x119E10F0)
+TABLES = [(0x11545dc4, 0xb4)]  # one ROM block; A/B stay in initialized RAM
+RAM_TABLES = ((0xa18e4224, 0x11f80438, 83, 12, (4,)),
+              (0xa18e4680, 0x11f80894, 26, 16, (0,4)))
 # Z7 pages where twins of the upstream region's functions concentrate.
 PAGES = [(0x102b5000, 0x102b6000), (0x102c7000, 0x102c9000), (0x102cf000, 0x102d8000),
          (0x102e3000, 0x102e6000), (0x10303000, 0x10309000), (0x1030e000, 0x10310000),
@@ -71,6 +71,7 @@ SITES = [
     ('plain_ordinal', 'ordinal_calls 0x106672DC/0x1066D32C (Z7 calls the plain index directly)',
      [0x102d1e5c, 0x102d1f36, 0x102d4036, 0x102d403e, 0x10304cca, 0x10304cdc, 0x1030856e], 0x1033ac05),
     ('directory_ordinal', 'ordinal_calls 0x1067019C/0x106702BA', [0x102d4a26, 0x102d4b22], 0x1030681b),
+    ('workspace', 'ordinal workspace 0x1066719A', [0x10306746], 0x103d44c5),
     ('view_state', 'ordinal_calls 0x10669F7A', [0x10306842], 0x103602a7),
 ]
 NATIVE = {  # upstream native helpers -> Z7
@@ -96,6 +97,7 @@ class Image:
     def __init__(self, path):
         self.data = Path(path).read_bytes()
         self.md = Cs(CS_ARCH_ARM, CS_MODE_THUMB)
+        self.cache = {}
 
     def W(self, a):
         return struct.unpack_from('<I', self.data, a - BASE)[0]
@@ -107,9 +109,9 @@ class Image:
         return self.data[a - BASE:a - BASE + n]
 
     def insn(self, a):
-        for i in self.md.disasm(self.data[a - BASE:a - BASE + 4], a):
-            return i
-        return None
+        if a not in self.cache:
+            self.cache[a]=next(self.md.disasm(self.data[a-BASE:a-BASE+4],a),None)
+        return self.cache[a]
 
 
 def fnv1a(b):
@@ -149,109 +151,179 @@ def target_of(i):
     return int(m.group(1), 16) if m else None
 
 
-def walk(img, spans, roots, tables):
-    """Recursive descent from roots inside spans. Returns reached instruction
-    addresses and sizes, records and problems."""
-    def span_of(t):
-        for k, (x, y) in enumerate(spans):
+def tb_entries(hist, idx):
+    """Entries of a TBB/TBH from the bounds check on its index register."""
+    bound = None
+    for k in range(len(hist) - 2, max(-1, len(hist) - 10), -1):
+        h = hist[k]
+        m = re.match(r'(\w+), ' + IMM + '$', h.op_str)
+        if h.mnemonic.startswith('cmp') and m and m.group(1) == idx:
+            n = int(m.group(2), 0)
+            # the conditional branch to the default case follows the cmp
+            for g in hist[k + 1:]:
+                if g.mnemonic.startswith(('bhs', 'bcs')):
+                    return n
+                if g.mnemonic.startswith('bhi'):
+                    return n + 1
+            return n + 1
+        if h.mnemonic.startswith(('sub', 'add', 'mov', 'ldr', 'uxt', 'and')) and h.op_str.split(',')[0] == idx and bound is None:
+            bound = h  # index rewritten before its check: keep looking (subs r0,#k ; cmp r0,#n)
+    return 0
+
+
+def corrected_walk(img, ranges, roots, data_ranges=()):
+    def rng(t):
+        for k, (x, y) in enumerate(ranges):
             if x <= t < y:
                 return k
         return None
 
-    def in_table(t):
-        return any(x <= t < x + n for x, n in tables)
+    def ind(t):
+        return any(x <= t < y for x, y in data_ranges)
 
-    seen, work = {}, [r & ~1 for r in roots if span_of(r & ~1) is not None]
-    native, cross, pools, crossing, reads = set(), set(), set(), set(), set()
-    branches = []  # (site, kind, effective target) for every branch met
-    while work:
-        a = work.pop()
+    seen, prov = set(), {}
+    work = []
+    for r in roots:
+        if rng(r & ~1) is not None:
+            work.append((r & ~1, 'root'))
+    recs, xrecs, pools, crossing, lits, tbytes, tb_unknown, indirect = set(), set(), set(), set(), set(), set(), [], []
+    reads = set()
+    pending = []   # TBB/TBH met before their bounds check was walked
+
+    def back_hist(a):
+        """Instructions before a, by address, through already walked code."""
+        out, x = [img.insn(a)], a
+        for _ in range(9):
+            c = [p for p in (x - 2, x - 4) if p in seen and img.insn(p).size == x - p]
+            if not c:
+                break
+            x = c[0]
+            out.insert(0, one(img, x))
+        return out
+
+    def cases(a, m, n):
+        tb = a + 4
+        reads.add((a,tb,n*(1 if m=="tbb" else 2)))
+        for k in range(n):
+            off = img.data[tb + k - BASE] if m == 'tbb' else img.H(tb + 2 * k)
+            work.append((tb + 2 * off, 'case %08x' % a))
+        for b in range(tb, tb + ((n * (1 if m == 'tbb' else 2) + 1) & ~1), 2):
+            tbytes.add(b)
+
+    while work or pending:
+        if not work:
+            # second chance: size pending tables from the code walked since
+            for a, m, idx in pending:
+                n = tb_entries(back_hist(a), idx)
+                if n:
+                    cases(a, m, n)
+                else:
+                    tb_unknown.append(a)
+            pending = []
+            continue
+        a, why = work.pop()
         hist = []
-        while a not in seen and span_of(a) is not None:
+        while a not in seen and rng(a) is not None:
             i = img.insn(a)
             if i is None:
-                crossing.add((a, 'undecodable', 0))
                 break
-            seen[a] = i.size
+            seen.add(a); prov.setdefault(a, why)
             m, ops = i.mnemonic, i.op_str
-            base = m.split('.')[0]
             nxt = a + i.size
             hist.append(i)
-            t = target_of(i)
-            if '[pc, #' in ops and m.startswith('ldr'):
-                la = ((a + 4) & ~3) + int(ops.split('#')[-1].rstrip(']'), 0)
-                reads.add((a, la, 8 if m.startswith('ldrd') else 4))
-                v = img.W(la)
-                if span_of(v & ~1) is not None or in_table(v):
-                    pools.add(la)
-                    if v & 1 and span_of(v & ~1) is not None:
-                        work.append(v & ~1)
-            if m == 'adr' and t is not None:
-                reads.add((a, t, 4))
-                if span_of(t) is not None:
-                    pools.add(('adr', a))
-            if base in ('bl', 'blx') and t is not None:
-                eff = t & ~3 if base == 'blx' else t | 1
-                branches.append((a, base, eff))
-                if span_of(t) is not None:
-                    work.append(t)
-                    if span_of(t) != span_of(a):
-                        cross.add((a, eff, 1))
+            base = m.split('.')[0]
+            mm = re.search(r'#(0x[0-9a-f]+)$', ops)
+            tgt = int(mm.group(1), 16) if mm else None
+            mp = re.search(r'\[pc, ' + IMM + r'\]', ops)
+            if mp:
+                la = ((a + 4) & ~3) + int(mp.group(1), 0)
+                n = 8 if (m.startswith(('ldrd', 'vldr')) and ops.startswith('d')) or m.startswith('ldrd') else 4
+                reads.add((a,la,n))
+                for b in range(la, la + n, 2):
+                    lits.add(b)
+                if m.startswith('ldr') and n == 4:
+                    v = img.W(la)
+                    if rng(v & ~1) is not None or ind(v):
+                        pools.add((la, v))
+                        if v & 1 and rng(v & ~1) is not None:
+                            work.append((v & ~1, 'pool %08x' % la))
+            if base in ('bl', 'blx') and tgt is not None:
+                if rng(tgt) is not None:
+                    work.append((tgt, 'call %08x' % a))
+                    if rng(tgt) != rng(a):
+                        xrecs.add((a, tgt | (0 if base == 'blx' else 1), 1))
                 else:
-                    native.add((a, eff, 1))
+                    recs.add((a, tgt | (0 if base == 'blx' else 1), 1))
                 a = nxt
                 continue
             if m in ('tbb', 'tbh'):
-                n = 0
-                for h in reversed(hist[-4:-1]):
-                    mc = re.match(r'r\d+, #(0x[0-9a-f]+|\d+)$', h.op_str)
-                    if h.mnemonic.startswith('cmp') and mc:
-                        n = int(mc.group(1), 0) + 1
-                        break
-                tb = a + 4
-                reads.add((a, tb, n * (1 if m == 'tbb' else 2)))
-                for k in range(n):
-                    off = img.data[tb + k - BASE] if m == 'tbb' else img.H(tb + 2 * k)
-                    work.append(tb + 2 * off)
-                break
-            if (base == 'b' or (base.startswith('b') and base[1:] in COND)) and t is not None:
-                cond = base != 'b'
-                wide = i.size == 4
-                branches.append((a, 'b.w' if (wide and not cond) else m, t | 1))
-                if span_of(t) is not None:
-                    work.append(t)
-                    if span_of(t) != span_of(a):
-                        if wide and not cond:
-                            cross.add((a, t | 1, 0))
-                        else:
-                            crossing.add((a, m, t))
-                elif wide and not cond:
-                    native.add((a, t | 1, 0))
+                idx = re.search(r', (\w+)(, lsl #1)?\]', ops).group(1)
+                n = tb_entries(hist, idx)
+                if n:
+                    cases(a, m, n)
                 else:
-                    crossing.add((a, m, t))
+                    pending.append((a, m, idx))
+                break
+            if (base == 'b' or (base.startswith('b') and base[1:] in COND)) and tgt is not None:
+                cond = base != 'b'
+                if rng(tgt) is not None:
+                    work.append((tgt, 'branch %08x' % a))
+                    if rng(tgt) != rng(a):
+                        if i.size == 4 and not cond:
+                            xrecs.add((a, tgt | 1, 0))
+                        else:
+                            crossing.add((a, m, tgt))
+                elif i.size == 4 and not cond:
+                    recs.add((a, tgt | 1, 0))
+                else:
+                    crossing.add((a, m, tgt))
                 if not cond:
                     break
                 a = nxt
                 continue
-            if base in ('cbz', 'cbnz') and t is not None:
-                branches.append((a, m, t | 1))
-                if span_of(t) is not None:
-                    work.append(t)
-                    if span_of(t) != span_of(a):
-                        crossing.add((a, m, t))
+            if base in ('cbz', 'cbnz') and tgt is not None:
+                if rng(tgt) is not None:
+                    work.append((tgt, 'branch %08x' % a))
+                    if rng(tgt) != rng(a):
+                        crossing.add((a, m, tgt))
                 else:
-                    crossing.add((a, m, t))
+                    crossing.add((a, m, tgt))
                 a = nxt
                 continue
-            if m == 'bx' or ('pc' in ops and (m.startswith('pop') or m.startswith('ldm'))):
+            if (m.startswith(('bx', 'blx')) and not ops.startswith('#') and ops != 'lr') or \
+               (m.startswith(('ldr', 'mov', 'add')) and ops.startswith('pc')):
+                indirect.append((a, m, ops))
+            if m in ('bx', 'pop', 'pop.w', 'ldm', 'ldm.w', 'ldmia.w') and 'pc' in ops or m == 'bx':
                 break
             if m.startswith('ldr') and ops.startswith('pc,'):
                 break
-            if m == 'udf':
+            if m in ('udf', 'b.w'):
                 break
             a = nxt
-    return dict(seen=seen, native=native, cross=cross, pools=pools, crossing=crossing,
-                reads=reads, branches=branches)
+    return dict(reads=reads,seen=seen, prov=prov, recs=recs, xrecs=xrecs, pools=pools, crossing=crossing,
+                lits=lits, tbytes=tbytes, tb_unknown=tb_unknown, indirect=indirect)
+
+
+
+def walk(img,spans,roots,tables):
+    raw=corrected_walk(img,spans,roots,[(a,a+n) for a,n in tables])
+    branches=[]
+    for a in sorted(raw['seen']):
+        i=img.insn(a);base=i.mnemonic.split('.')[0];t=target_of(i)
+        if t is not None and (base in ('bl','blx','b','cbz','cbnz') or (base.startswith('b') and base[1:] in COND)):
+            branches.append((a,base if base in ('bl','blx') else i.mnemonic,t&~3 if base=='blx' else t|1))
+    return dict(seen={a:img.insn(a).size for a in raw['seen']},native=raw['recs'],cross=raw['xrecs'],
+                pools={a for a,v in raw['pools']},crossing=raw['crossing'],reads=raw['reads'],branches=branches,
+                tb_unknown=raw['tb_unknown'],literal_bytes=raw['lits'],switch_bytes=raw['tbytes'])
+
+def ram_redirects(img,spans):
+    out=[]
+    for ram,rom,count,stride,offsets in RAM_TABLES:
+        for i in range(count):
+            for offset in offsets:
+                value=img.W(rom+stride*i+offset)
+                if value&1 and any(a<=value&~1<b for a,b in spans):out.append((ram+stride*i+offset,value))
+    return out
 
 
 def merge(iv):
@@ -268,6 +340,7 @@ def roots_of(img):
     r = [TASK_ENTRY]
     for a, n in TABLES:
         r += [img.W(a + i) for i in range(0, n, 4) if img.W(a + i) & 1 and BASE <= img.W(a + i) < TEXT_END]
+    r += [v for a,v in ram_redirects(img,PAGES)]
     return r
 
 
@@ -437,6 +510,10 @@ def emit_header(img, spans, w, path):
 
     def sp(x):
         return next(k for k, (a, b) in enumerate(spans) if a <= x < b)
+    L.append('/* RAM A/B handler words: redirect in place, never copy ROM A/B. */')
+    L.append('static const struct { z7_u32 address,native; } z7_filter_ram_handlers[]={')
+    for address,value in ram_redirects(img,spans):L.append('    {0x%08xu,0x%08xu},' % (address,value))
+    L.append('};')
     L.append('/* {span, offset, native target, link}: branches to native code (stubbed). */')
     L.append('static const struct { z7_u32 span,offset,target,link; } z7_filter_branches[]={')
     for s, t, l in sorted(w['native']):
@@ -476,7 +553,36 @@ def validate_z72(path):
               fnv1a(img.B(T, TN)) == int(re.search(r'FILTER_TABLE_HASH 0x([0-9a-f]+)', txt).group(1), 16))
     return {'upstream_records': len(up), 'regenerated': len(mine), 'common': len(up & mine),
             'only_upstream': ['%05x->%08x/%d' % x for x in sorted(up - mine)],
-            'pools_upstream': len(upp), 'pools_common': len(upp & mp), 'fnv1a_region_table_match': hashes}
+            'only_regenerated': len(mine-up), 'pools_regenerated': len(mp), 'pools_upstream': len(upp), 'pools_common': len(upp & mp), 'fnv1a_region_table_match': hashes}
+
+
+def export_copy(img,spans,w,out):
+    """Offline artifact only. No module installs this copy or RAM redirects."""
+    place,stubs=layout(spans,0xa4000000)
+    table=stubs+8*(len(w['native'])+64);end=table+TABLES[0][1]
+    base=place[0][2];data=bytearray(end-base)
+    def translate(x):
+        for a,b,v in place+[(TABLES[0][0],sum(TABLES[0]),table)]:
+            if a<=x&~1<b:return v+x-a
+        return x
+    for a,b,v in place:data[v-base:v-base+b-a]=img.B(a,b-a)
+    a,n=TABLES[0];data[table-base:table-base+n]=img.B(a,n)
+    for k,(site,target,link) in enumerate(sorted(w['native'])):
+        stub=stubs+8*k
+        struct.pack_into('<II',data,stub-base,0xf000f8df,target)
+        off=translate(site)-base;data[off:off+4]=encode_branch(translate(site),stub,link)
+    for site,target,link in sorted(w['cross']):
+        off=translate(site)-base;data[off:off+4]=encode_branch(translate(site),translate(target)&~1,link)
+    for p in w['pools']:struct.pack_into('<I',data,translate(p)-base,translate(img.W(p)))
+    for p in range(a,a+n,4):struct.pack_into('<I',data,table-base+p-a,translate(img.W(p)))
+    (out/'copy.bin').write_bytes(data)
+    import hashlib
+    metadata=dict(base=base,bytes=len(data),sha256=hashlib.sha256(data).hexdigest(),
+        image_sha256=hashlib.sha256(img.data).hexdigest(),task_slot=TASK_SLOT,task_entry=TASK_ENTRY,
+        spans=place,table_C=[a,n,table],stubs=stubs,
+        ram_redirects=[(address,value,translate(value)) for address,value in ram_redirects(img,spans)],
+        records=sorted(w['native']),cross=sorted(w['cross']),pools=sorted(w['pools']))
+    (out/'copy.json').write_text(json.dumps(metadata,indent=2)+'\n',encoding='utf-8')
 
 
 def main(argv=None):
@@ -488,7 +594,8 @@ def main(argv=None):
     out = Path(a.out).resolve()
     if '.private' not in out.parts:
         sys.exit('output must stay under .private/')
-    out.mkdir(parents=True, exist_ok=True)
+    if out.exists():sys.exit("Choose a new private output directory")
+    out.mkdir(parents=True)
     summary = {}
     if a.validate_z72:
         summary['z72_validation'] = validate_z72(a.validate_z72)
@@ -496,6 +603,13 @@ def main(argv=None):
     img = Image(a.z7)
     spans, roots, w = find_spans(img)
     problems = check_sites(img, w)
+    if w['tb_unknown']:problems.append('Unknown switch tables')
+    if len(ram_redirects(img,spans))!=133:problems.append('Expected 133 RAM handler redirects')
+    switches=(0x102d4a7c,0x103061a8,0x103062de,0x1030641a,0x10308194)
+    if not all(s in w['seen'] for s in switches):problems.append('Missing one of the five corrected switches')
+    data_words=w['literal_bytes']|w['switch_bytes']
+    if any(site in data_words or site+2 in data_words for site,_,_ in w['native']|w['cross']):
+        problems.append('A branch record overlaps literal/switch data')
     if w['crossing']:
         problems += ['unrelocatable branch %08x %s -> %08x' % x for x in sorted(w['crossing'])]
     counts, bad = offline_check(img, spans, TABLES, w)
@@ -504,6 +618,9 @@ def main(argv=None):
         'span_bytes': sum(y - x for x, y in spans), 'roots': len(roots),
         'reached_instructions': len(w['seen']), 'native_records': len(w['native']),
         'cross_records': len(w['cross']), 'pool_words': sum(1 for p in w['pools'] if not isinstance(p, tuple)),
+        'ram_redirect_words': len(ram_redirects(img,spans)), 'unknown_switch_tables': w['tb_unknown'],
+        'corrected_switches_reached': sum(s in w['seen'] for s in switches),
+        'hook_sites_reached': sum(s in w['seen'] for _,_,sites,_ in SITES for s in sites),
         'offline_check': counts, 'offline_failures': ['%08x %s want %s got %s' % (s, k, hex(x), hex(g) if g else None)
                                                       for s, k, x, g in bad[:50]],
         'problems': problems,
@@ -516,7 +633,10 @@ def main(argv=None):
     print('problems:', len(problems))
     for p in problems[:20]:
         print('  ', p)
-    return 1 if bad or problems else 0
+    validation=summary.get('z72_validation')
+    invalid=validation and (validation['common']!=1344 or validation['regenerated']!=1344 or validation['pools_common']!=26 or validation['pools_regenerated']!=26 or not all(validation['fnv1a_region_table_match']))
+    export_copy(img,spans,w,out)
+    return 1 if bad or problems or invalid else 0
 
 
 if __name__ == '__main__':

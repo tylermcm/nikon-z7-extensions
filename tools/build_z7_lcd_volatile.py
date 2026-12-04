@@ -32,6 +32,7 @@ def main():
     p.add_argument('--playback-log',action='store_true',help='Read-only playback slot, RAM handler and mode logger on the NEFX line')
     p.add_argument('--video-rotation',action='store_true',help='API44 NEFX line with per-file movie orientation and idle-only Z7VROT.DAT log')
     p.add_argument('--trap-log',action='store_true',help='Read-only AF logger; may be combined with --pixel-merge-nefx')
+    p.add_argument('--starlight',action='store_true',help='--lv-boost plus Custom Setting d9 Starlight view (photo Lv): ON boosts photo live view, saved in Z7SLV.DAT')
     p.add_argument('--lv-boost',action='store_true',help='EXPERIMENTAL: --pixel-merge-nefx plus the live-view boost probe (lv_boost.h: every other live color upload gets +2 EV, log Z7LVB.DAT on the card)')
     profiles.add_argument('--persistent',action='store_true',help='Build the v1 display-preference journal trial; grid layout stays in RAM')
     profiles.add_argument('--startup-grid',action='store_true',help='Build the persistence comparison with initial grid invalidation limited to actual deltas')
@@ -99,6 +100,9 @@ def main():
     if a.trap_log:
         assert not any(v for k,v in vars(a).items() if k not in ('trap_log','pixel_merge_nefx','output')), 'trap-log supports only the NEFX overlay'
         a.pixel_nikon_menu=True
+    if a.starlight:
+        assert not any(v for k,v in vars(a).items() if k not in ('starlight','pixel_merge_nefx','output')),'starlight builds on the NEFX line only'
+        a.pixel_merge_nefx=True
     if a.lv_boost:
         assert not any(v for k,v in vars(a).items() if k not in ('lv_boost','pixel_merge_nefx','output')),'lv-boost builds on the NEFX line only'
         a.pixel_merge_nefx=True
@@ -191,6 +195,8 @@ def main():
         source=ROOT/'z7-native-modules/plugins'/('lcd_trap_log_nefx_checkpoint.c' if a.pixel_merge_nefx else 'lcd_trap_log_checkpoint.c')
     if a.lv_boost:
         source=ROOT/'z7-native-modules/plugins/lcd_lv_boost_checkpoint.c'
+    if a.starlight:
+        source=ROOT/'z7-native-modules/plugins/lcd_starlight_checkpoint.c'
     if a.video_rotation:
         source=ROOT/'z7-native-modules/plugins/lcd_video_rotation_checkpoint.c'
     if a.playback_log:
@@ -236,6 +242,8 @@ def main():
         meta['configuration']['trap_log']=True
     if a.lv_boost:
         meta['configuration']['lv_boost']=True
+    if a.starlight:
+        meta['configuration']['lv_boost']=meta['configuration']['starlight']=True
     if 'z7_about_mark' in meta['symbols']:
         meta['module_id']='%08X'%module_id(packet,meta,functions)
     meta['configuration']['pixel_nikon_menu']=a.pixel_nikon_menu

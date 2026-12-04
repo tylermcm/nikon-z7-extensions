@@ -51,7 +51,57 @@ def decode(data):
         result['entries'].append(record(struct.unpack_from('<197I',data,4*HEADER_WORDS+RECORD_BYTES*i)))
     result['entries'].sort(key=lambda e:e['seq']);return result
 
+# Predicted slowest movie Tv (range row values[0]) from the C 3.80 range filter
+# (private map, section 5). Keys are rate codes; values are (third-stop, half-stop)
+# lists. Units are 24 per stop, 1 s = 0, list top 312 (1/8000).
+RATE_NAMES={0:'120p',1:'100p',2:'60p',3:'50p',4:'30p',5:'25p',6:'24p'}
+SLOWEST={0:(168,168),1:(160,156),2:(144,144),3:(136,132),4:(120,120),5:(112,108),6:(112,108)}
+LIST_TOP=312
+# 72 MHz ticks per frame (0x2aea5400 / fps*1000 * 100) for the sensor rate codes.
+FRAME_TICKS={4:2402400,5:2880000,6:3003000}
+
+def expect(result,rates=None):
+    """Check the log against the predictions. Returns (ok, lines). rates: optional set of rate codes that must be seen."""
+    lines=[];ok=True;seen={}
+    for e in result['entries']:
+        n=e['named']
+        if n['range_id']!='0x20b' or not n['range_count']:continue
+        code=n['sensor_rate'];vals=e['values'][:min(16,n['range_count'])]
+        step=vals[1]-vals[0] if len(vals)>1 else 0
+        if code not in SLOWEST or step not in (8,12):
+            seen.setdefault(code,[]).append('seq %d: rate code %d or step %d not in the prediction table'%(e['seq'],code,step));continue
+        first=SLOWEST[code][0 if step==8 else 1]
+        want=[first+step*i for i in range(len(vals))]
+        count=(LIST_TOP-first)//step+1
+        problems=[]
+        if vals!=want:problems.append('values[0:%d] %s, expected %s'%(len(vals),vals,want))
+        if n['range_count']!=count:problems.append('count %d, expected %d'%(n['range_count'],count))
+        if n['movie_tv_value']<first or n['movie_tv_value']>LIST_TOP:problems.append('movie Tv %d outside the list'%n['movie_tv_value'])
+        if n['request_rate']!=code and n['recording']:problems.append('request rate %d differs from sensor rate %d'%(n['request_rate'],code))
+        seen.setdefault(code,[]).append(problems and 'seq %d: '%e['seq']+'; '.join(problems) or None)
+    for code,items in sorted(seen.items()):
+        bad=[i for i in items if i];good=len(items)-len(bad)
+        lines.append('%s (code %d): %d entries match, %d differ'%(RATE_NAMES.get(code,'?'),code,good,len(bad)))
+        lines.extend('  '+b for b in bad[:3]);ok=ok and not bad
+    for code in sorted(rates or ()):
+        if code not in seen:lines.append('%s (code %d): never seen'%(RATE_NAMES.get(code,'?'),code));ok=False
+    for e in result['entries']:
+        s=e['sensor'];code=e['named']['sensor_rate']
+        if e['named']['recording'] and code in FRAME_TICKS:
+            a0=(s[0xa0//4]>>(8*((0xa0)%4)))&0xffff
+            lines.append('info seq %d rate %d: sensor+0xa0=%d sensor+0xa4=%d, frame ticks %d (a0 = ticks mod 2*L)'%(e['seq'],code,a0,s[0xa4//4],FRAME_TICKS[code]));break
+    if not seen:lines.append('no 0x20b range rows in the log');ok=False
+    return ok,lines
+
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('input',type=Path);p.add_argument('--output',type=Path,required=True)
-    a=p.parse_args();out=require_private_output(a.output);out.write_text(json.dumps(decode(a.input.read_bytes()),indent=2)+'\n',encoding='utf-8')
+    p.add_argument('--expect',nargs='?',const='',metavar='RATES',help='check the range predictions; optional comma list of rates that must appear, e.g. 24p,30p')
+    a=p.parse_args();result=decode(a.input.read_bytes())
+    out=require_private_output(a.output);out.write_text(json.dumps(result,indent=2)+'\n',encoding='utf-8')
+    if a.expect is not None:
+        names={v:k for k,v in RATE_NAMES.items()}
+        try:want={names[x] for x in a.expect.split(',') if x}
+        except KeyError as error:p.error('unknown rate %s'%error)
+        ok,lines=expect(result,want);print('\n'.join(lines));print('EXPECT '+('PASS' if ok else 'FAIL'))
+        raise SystemExit(0 if ok else 1)
 if __name__=='__main__':main()

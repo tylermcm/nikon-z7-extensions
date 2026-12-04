@@ -1,0 +1,206 @@
+/* SPDX-License-Identifier: MIT. Independent original-Z7 C 3.80 menu binding.
+ * Starlight view (photo Lv) as Custom Setting d9, right after d8 "Apply
+ * settings to live view", the spot Nikon's newer bodies use. Nikon's d9..d11
+ * (Framing grid, Peaking highlights, View all in continuous mode) show as
+ * d10..d12 in the list and on their own pages. OK toggles OFF/ON with Nikon's
+ * value images; the value is z7_slv_on (lv_boost.h), saved by the worker.
+ * Built from copies of Nikon's list (page 0x127): 51 rows become 52. If any
+ * table differs from stock C 3.80, nothing is published and the list stays
+ * Nikon's. Known limits: My Menu and Recent settings keep Nikon's old codes,
+ * and Reset custom settings leaves this value alone.
+ */
+#define SLV_OBJECT 0xa18367fcu
+#define SLV_NATIVE 51u
+#define SLV_ROWS 52u
+#define SLV_INDEX 28u
+#define SLV_SLOT 48u
+#define SLV_GROUP_ID 0x1a67u   /* d8's control id: group lookups resolve to d */
+#define SLV_EVENTS 40u
+#define SLV_LABELS 0xa2019e78u
+#define SLV_H(a) (*(volatile uint16_t *)(uintptr_t)(a))
+
+static uint32_t slv_meta[7], slv_callbacks[10], slv_controls[SLV_ROWS][7], slv_maps[SLV_ROWS];
+static uint32_t slv_events[SLV_EVENTS][4];
+static uint32_t slv_label_widget, slv_dirty;
+volatile uint32_t z7_slv_paints, z7_slv_toggles;   /* z7_slv_menu: lv_boost.h */
+static const char slv_label[] = "Starlight view (photo Lv)";
+/* Nikon's paint picks each dN prefix image by control id. Shift the later d
+ * rows by one code: {id, plain, starred, new plain, new starred}. */
+static const uint16_t slv_remap[3][5] = {
+    {0x1900, 0x75d, 0x79f, 0x75e, 0x7a0},   /* Framing grid: d9 -> d10 */
+    {0x1b08, 0x75e, 0x7a0, 0xecc, 0xed0},   /* Peaking highlights: d10 -> d11 */
+    {0x19cd, 0xecc, 0xed0, 0xecd, 0xed1},   /* View all in continuous mode: d11 -> d12 */
+};
+/* Page headers show their code image from layout word 8 (meta[2]). Peaking
+ * and View all get renumbered copies; Framing grid's page is the module's
+ * grid page, so its own metadata[2] gets the copy. */
+static const uint32_t slv_sub[2][4] = {
+    {0x154u, 0xa1871e20u, 0x75eu, 0xeccu},
+    {0x157u, 0xa1871e68u, 0xeccu, 0xecdu},
+};
+static uint32_t slv_sub_meta[2][7], slv_sub_layout[3][32];
+
+static uint32_t slv_seed(void)
+{
+    uint32_t record = SLV_LABELS + SLV_SLOT * 12u, buffer = W(record + 4), length = sizeof(slv_label) - 1u;
+    if (!ram(buffer & ~3u, 56)) return 0;
+    uint32_t same = W(record) == length && !W(record + 8);
+    if (same) for (uint32_t j = 0; j <= length; ++j)
+        if (B(buffer + j) != (uint8_t)slv_label[j]) { same = 0; break; }
+    if (!same) { F(0x103fbb5du, void, const char *, uint32_t, uint32_t)(slv_label, SLV_SLOT, 0); slv_dirty = 1; }
+    return 1;
+}
+static void slv_bind_text(uint32_t object, uint32_t label)
+{
+    if (!object) return;
+    if (W(object + 12) != 2) F(0x103fb341u, uint32_t, uint32_t, uint32_t, uint32_t)(object, 0, 0);
+    F(0x103fb341u, uint32_t, uint32_t, uint32_t, uint32_t)(object, label, 2);
+    F(0x104e983bu, void, uint32_t)(object); W(object + 0x44) = 1;
+}
+/* An existing widget only; never allocate one from a paint callback. */
+static uint32_t slv_widget(uint32_t pool, uint32_t row, uint32_t column)
+{
+    if (!F(0x103fcf3bu, uint32_t, uint32_t, uint32_t, uint32_t)(pool, row, column)) return 0;
+    return F(0x103fcf5du, uint32_t, uint32_t, uint32_t, uint32_t)(pool, row, column);
+}
+static void slv_image(uint32_t widget, uint32_t id)
+{
+    if (widget && W(widget + 12) != 2 && W(widget + 8) != id) F(0x103fb345u, void, uint32_t, uint32_t)(widget, id);
+}
+static uint32_t slv_paint(uint32_t object)
+{
+    uint32_t pool = object == SLV_OBJECT ? W(object + 36) : 0;
+    uint32_t seeded = object == SLV_OBJECT && slv_seed();
+    uint32_t result = F(0x104ecf15u, uint32_t, uint32_t)(object);
+    if (object != SLV_OBJECT || !pool || W(object + 36) != pool || !ram(pool, 16)) return result;
+    ++z7_slv_paints;
+    uint32_t count = SLV_H(pool), reserved = SLV_H(pool + 4), pointers = W(pool + 8);
+    if (seeded && pointers && reserved + SLV_INDEX < count && ram(pointers, count * 4u)) {
+        uint32_t row = W(pointers + (reserved + SLV_INDEX) * 4u);
+        if (row && ram(row, 0x48) && W(row + 8) == SLV_SLOT && (row != slv_label_widget || slv_dirty)) {
+            slv_bind_text(row, SLV_SLOT); slv_label_widget = row; slv_dirty = 0;
+        }
+    }
+    /* Same color rule as Nikon's paint: group d is 0x20. */
+    uint32_t theme = F(0x103fb315u, uint32_t, uint32_t)(W(object + 12)) ? 0 : 1;
+    uint32_t color = F(0x104f9531u, uint32_t, uint32_t, uint32_t)(0x20, theme);
+    uint32_t on = z7_slv_on & 1u;
+    slv_image(slv_widget(pool, SLV_INDEX, 0), on ? 0xd2u : 0xd1u);
+    uint32_t prefix = slv_widget(pool, SLV_INDEX, 3);
+    if (prefix) { slv_image(prefix, on ? 0x79fu : 0x75du); W(prefix + 0x38) = color; }
+    for (uint32_t k = 0; k < 3; ++k) {
+        int32_t index = F(0x10402b97u, int32_t, uint32_t, uint32_t)(object, slv_remap[k][0]);
+        if (index < 0) continue;
+        uint32_t widget = slv_widget(pool, (uint32_t)index, 3);
+        if (!widget || W(widget + 12) == 2) continue;
+        uint32_t now = W(widget + 8);
+        if (now == slv_remap[k][1]) slv_image(widget, slv_remap[k][3]);
+        else if (now == slv_remap[k][2]) slv_image(widget, slv_remap[k][4]);
+    }
+    return result;
+}
+static uint32_t slv_enter(uint32_t object)
+{
+    if (object == SLV_OBJECT) { slv_seed(); slv_label_widget = 0; slv_dirty = 1; }
+    return F(0x104eca65u, uint32_t, uint32_t)(object);
+}
+static void slv_dirty_chain(uint32_t widget)
+{
+    for (uint32_t i = 0; i < 6 && widget && ram(widget, 0x4c); ++i) { W(widget + 0x44) = 1; widget = W(widget + 0x48); }
+}
+static uint32_t slv_toggle(void)
+{
+    z7_slv_on ^= 1u; ++z7_slv_toggles;
+    if (W(SLV_OBJECT + 40) == (uint32_t)(uintptr_t)slv_meta && W(SLV_OBJECT + 36)) {
+        slv_paint(SLV_OBJECT);
+        uint32_t pool = W(SLV_OBJECT + 36);
+        slv_dirty_chain(slv_widget(pool, SLV_INDEX, 0));
+        slv_dirty_chain(slv_widget(pool, SLV_INDEX, 3));
+        if (SLV_H(pool + 4) + SLV_INDEX < SLV_H(pool) && ram(W(pool + 8), SLV_H(pool) * 4u))
+            slv_dirty_chain(W(W(pool + 8) + (SLV_H(pool + 4) + SLV_INDEX) * 4u));
+        /* Paint the changed component, then Nikon's refresh request. */
+        uint32_t component = W(SLV_OBJECT + 12);
+        if (ram(component, 256)) F(0x103faec7u, uint32_t, uint32_t, uint32_t)(component, 0);
+        F(0x103fac5bu, void, uint32_t, uint32_t, uint32_t)(0x103fa771u, 3, 7);
+    }
+    return 0;
+}
+static uint32_t slv_layout(uint32_t *layout, uint32_t source, uint32_t from, uint32_t to)
+{
+    if (!readable(source, 128)) return 0;
+    for (uint32_t i = 0; i < 32; ++i) layout[i] = W(source + i * 4u);
+    if (layout[8] != from || !layout[0]) return 0;
+    layout[8] = to;
+    return 1;
+}
+static uint32_t slv_prepare(void)
+{
+    const uint32_t *o = (const uint32_t *)(uintptr_t)SLV_OBJECT;
+    if (o[0] != 0x01270002u || o[1] != 0xa1833574u || o[3] || o[9] ||
+        o[4] != 0x1066cb0cu || o[10] != 0xa18719e8u) return 1;
+    const uint32_t *m = (const uint32_t *)(uintptr_t)o[10];
+    if (m[0] != 0x1200u || m[3] != 0x112d6ae8u || m[4] != 0x11307af4u || m[5] != 0x00080033u) return 2;
+    if (!readable(m[3], SLV_NATIVE * 28u) || !readable(m[4], SLV_NATIVE * 4u) || !readable(o[4], 40)) return 3;
+    const uint32_t *c = (const uint32_t *)(uintptr_t)m[3], *maps = (const uint32_t *)(uintptr_t)m[4];
+    if (c[27 * 7 + 6] != SLV_GROUP_ID || c[28 * 7 + 6] != 0x1900u || c[29 * 7 + 6] != 0x1b08u ||
+        c[30 * 7 + 6] != 0x19cdu || c[31 * 7 + 6] != 0x1904u || c[50 * 7 + 6] != 0x1a6cu) return 4;
+    const uint32_t *cb = (const uint32_t *)(uintptr_t)o[4];
+    if (cb[0] != 0x104eca65u || cb[4] != 0x104ecf15u) return 5;
+    if (W(SLV_LABELS + SLV_SLOT * 12u)) return 6;
+    /* Event list template: Peaking's (row 29), no help event, ends with 0x2F2. */
+    uint32_t source = maps[29], activations = 0, ended = 0;
+    for (uint32_t i = 0; i < SLV_EVENTS && !ended; ++i) {
+        if (!readable(source + i * 16u, 16u)) return 7;
+        for (uint32_t j = 0; j < 4; ++j) slv_events[i][j] = W(source + i * 16u + j * 4u);
+        uint32_t event = slv_events[i][0];
+        if (event == 0x2f2u) { ended = 1; continue; }
+        if (event == 0x261u) return 8;
+        if (event == 0x239u || event == 0x252u || event == 0x25fu) {
+            if (slv_events[i][1] != 0x10404f89u || slv_events[i][3] != 0x154u) return 9;
+            slv_events[i][1] = (uint32_t)(uintptr_t)slv_toggle; slv_events[i][3] = 0x3a0u; ++activations;
+        }
+    }
+    if (activations != 3 || !ended) return 10;
+    for (uint32_t i = 0, k = 0; i < SLV_ROWS; ++i) {
+        if (i == SLV_INDEX) continue;
+        for (uint32_t j = 0; j < 7; ++j) slv_controls[i][j] = c[k * 7 + j];
+        slv_maps[i] = maps[k++];
+    }
+    /* Framing grid's record (flags 0x1801) plus 0x200: label from slot 48. */
+    for (uint32_t j = 0; j < 7; ++j) slv_controls[SLV_INDEX][j] = c[28 * 7 + j];
+    slv_controls[SLV_INDEX][0] = SLV_SLOT; slv_controls[SLV_INDEX][1] = 0xffff; slv_controls[SLV_INDEX][2] = 0xffff;
+    slv_controls[SLV_INDEX][4] = 0x1a01; slv_controls[SLV_INDEX][5] = 0; slv_controls[SLV_INDEX][6] = SLV_GROUP_ID;
+    slv_maps[SLV_INDEX] = (uint32_t)(uintptr_t)slv_events;
+    for (uint32_t i = 0; i < 7; ++i) slv_meta[i] = m[i];
+    for (uint32_t i = 0; i < 10; ++i) slv_callbacks[i] = cb[i];
+    slv_meta[3] = (uint32_t)(uintptr_t)slv_controls;
+    slv_meta[4] = (uint32_t)(uintptr_t)slv_maps;
+    slv_meta[5] = 0x00080000u | SLV_ROWS;
+    slv_callbacks[0] = (uint32_t)(uintptr_t)slv_enter;
+    slv_callbacks[4] = (uint32_t)(uintptr_t)slv_paint;
+    for (uint32_t k = 0; k < 2; ++k) {
+        const uint32_t *s = (const uint32_t *)(uintptr_t)(0xa1833548u + slv_sub[k][0] * 44u);
+        if (s[0] != (slv_sub[k][0] << 16 | 2u) || s[3] || s[9] || s[10] != slv_sub[k][1]) return 11 + k;
+        const uint32_t *sm = (const uint32_t *)(uintptr_t)s[10];
+        for (uint32_t i = 0; i < 7; ++i) slv_sub_meta[k][i] = sm[i];
+        if (!slv_layout(slv_sub_layout[k], sm[2], slv_sub[k][2], slv_sub[k][3])) return 13 + k;
+        slv_sub_meta[k][2] = (uint32_t)(uintptr_t)slv_sub_layout[k];
+    }
+    /* The module's grid page (0x153) was copied from Nikon's by grids_histogram.c. */
+    if (!slv_layout(slv_sub_layout[2], metadata[2], 0x75du, 0x75eu)) return 15;
+    return 0;
+}
+/* Runs in z7_main with the other menu publications and cannot fail the
+ * module. A mismatch leaves every Nikon page as it was, and the boost stays
+ * off whatever the card file says (lv_boost.h checks z7_slv_menu). */
+static void z7_slv_menu_publish(void)
+{
+    uint32_t status = slv_prepare();
+    z7_slv_menu = status;
+    if (status) return;
+    W(SLV_OBJECT + 40) = (uint32_t)(uintptr_t)slv_meta;
+    __asm__ volatile("dmb sy" ::: "memory");
+    W(SLV_OBJECT + 16) = (uint32_t)(uintptr_t)slv_callbacks;
+    for (uint32_t k = 0; k < 2; ++k) W(0xa1833548u + slv_sub[k][0] * 44u + 40) = (uint32_t)(uintptr_t)slv_sub_meta[k];
+    metadata[2] = (uint32_t)(uintptr_t)slv_sub_layout[2];
+}

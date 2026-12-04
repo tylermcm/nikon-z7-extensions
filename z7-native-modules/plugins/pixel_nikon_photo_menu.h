@@ -127,9 +127,15 @@ static uint32_t z7_pn_photo_prepare(void)
 #endif
     return 1;
 }
+#ifdef Z7_STARLIGHT
+#include "starlight_menu.h"
+#endif
 static void z7_pn_photo_publish(void)
 {
     W(PN_PHOTO_OBJECT+40)=(uint32_t)(uintptr_t)z7_pn_photo_meta;
     __asm__ volatile("dmb sy" ::: "memory");
     W(PN_PHOTO_OBJECT+16)=(uint32_t)(uintptr_t)z7_pn_photo_callbacks;
+#ifdef Z7_STARLIGHT
+    z7_slv_menu_publish();  /* Custom Setting d9; cannot fail the module */
+#endif
 }

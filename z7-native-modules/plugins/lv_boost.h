@@ -74,6 +74,23 @@ volatile uint32_t z7_lvb_messages,z7_lvb_calls,z7_lvb_live,z7_lvb_boosted,z7_lvb
 volatile uint32_t z7_lvb_msg,z7_lvb_msg_seq,z7_lvb_decided=0xffffffffu,z7_lvb_result;
 __attribute__((used)) volatile uint32_t z7_lvb_target=LVB_NATIVE;
 static const char z7_lvb_path[]="A:\\Z7LVB.DAT";
+#ifdef Z7_STARLIGHT
+/* Starlight view (photo Lv), Custom Setting d9: while ON, every live upload
+ * in photo mode gets the boosted tables (movie mode byte 0xA201D4D0+0x40 is
+ * 0 in photo mode). Saved in A:\Z7SLV.DAT; OFF until the file says ON,
+ * and OFF whenever the d9 row could not be published. */
+volatile uint32_t z7_slv_on,z7_slv_loaded,z7_slv_saves,z7_slv_errors;
+volatile uint32_t z7_slv_menu=0xffffffffu;  /* 0 once the d9 row is published */
+static uint32_t z7_slv_saved,z7_slv_observed,z7_slv_quiet,z7_slv_retry;
+static _Alignas(64) uint32_t z7_slv_record[16];
+static const char z7_slv_path[]="A:\\Z7SLV.DAT";
+#define LVB_PHOTO() (!*(volatile uint8_t *)(uintptr_t)(0xa201d4d0u+0x40u))
+#define LVB_WANT(live) (z7_slv_on && !z7_slv_menu && LVB_PHOTO())
+#define LVB_MODE_FLAGS() ((LVB_PHOTO() ? 0u : 1u<<16)|(z7_slv_on ? 1u<<17 : 0u))
+#else
+#define LVB_WANT(live) ((live)&1u)
+#define LVB_MODE_FLAGS() 0u
+#endif
 
 static uint32_t lvb_ram(uint32_t p,uint32_t bytes)
 {
@@ -126,7 +143,7 @@ __attribute__((used,noinline)) uint32_t z7_lvb_root(uint32_t root,uint32_t handl
         else for (uint32_t j=0;j<LVB_NODES;++j) if (lvb_node((const volatile uint16_t *)(uintptr_t)p,j)>4095u) { ok=0;break; }
     }
     uint32_t out=root;
-    if (ok && (live&1u)) {
+    if (ok && LVB_WANT(live)) {
         uint32_t b=z7_lvb_boosted&1u;
         for (uint32_t i=0;i<LVB_ROOT;++i) lvb_root[b][i]=LVB_W(root+4u*i);
         for (uint32_t i=0;i<LVB_RGB;++i) lvb_ptrs[b][i]=LVB_W(r+4u*i);
@@ -142,7 +159,7 @@ __attribute__((used,noinline)) uint32_t z7_lvb_root(uint32_t root,uint32_t handl
         ++z7_lvb_boosted;out=(uint32_t)(uintptr_t)lvb_root[b];
     } else if (!ok) ++z7_lvb_passed;
     z7_lvb_result=out;z7_lvb_decided=z7_lvb_msg_seq;
-    lvb_record(root,handle,live,1u|(out!=root ? 2u : 0u)|(ok ? 4u : 0u),r);
+    lvb_record(root,handle,live,1u|(out!=root ? 2u : 0u)|(ok ? 4u : 0u)|LVB_MODE_FLAGS(),r);
     return out;
 }
 /* Called by the relocated worker in place of the uploader:
@@ -220,11 +237,49 @@ __attribute__((noinline)) static void z7_lvb_save(void)
     }
     if (r) ++z7_lvb_save_errors; else { ++z7_lvb_saves;z7_lvb_written=calls; }
 }
+#ifdef Z7_STARLIGHT
+static uint32_t z7_slv_check(uint32_t s) { return 0x4c53375au ^ (1u<<8) ^ s*0x9e3779b1u; }
+static void z7_slv_prepare(void)
+{
+    z7_slv_loaded=2;
+    uint32_t fd=VM_F(0x1027bfa3u,uint32_t,const char *,uint32_t,uint32_t)(z7_slv_path,0,0),actual=0;
+    if ((int32_t)fd<0) { z7_slv_saved=z7_slv_observed=z7_slv_on;return; }
+    VM_F(0x101e9f77u,void,void *,uint32_t)(z7_slv_record,sizeof(z7_slv_record));
+    uint32_t r=VM_F(0x1027c019u,uint32_t,uint32_t,void *,uint32_t,uint32_t *)(fd,z7_slv_record,sizeof(z7_slv_record),&actual);
+    VM_F(0x101e9f77u,void,void *,uint32_t)(z7_slv_record,sizeof(z7_slv_record));
+    uint32_t closed=VM_F(0x1027bfcdu,uint32_t,uint32_t)(fd),s=z7_slv_record[2];
+    if (!r && !closed && actual==16u && z7_slv_record[0]==0x4c53375au && z7_slv_record[1]==1u && s<=1u &&
+        z7_slv_record[3]==z7_slv_check(s)) { z7_slv_on=s;z7_slv_loaded=1; }
+    z7_slv_saved=z7_slv_observed=z7_slv_on;
+}
+/* Saves the d9 value after it has been stable for two worker ticks. */
+static void z7_slv_save_worker(void)
+{
+    uint32_t s=z7_slv_on;
+    if (s==z7_slv_saved) return;
+    if (s!=z7_slv_observed) { z7_slv_observed=s;z7_slv_quiet=0;return; }
+    if (z7_slv_quiet<2u) { ++z7_slv_quiet;return; }
+    if (z7_slv_retry) { --z7_slv_retry;return; }
+    z7_slv_record[0]=0x4c53375au;z7_slv_record[1]=1u;z7_slv_record[2]=s;z7_slv_record[3]=z7_slv_check(s);
+    VM_F(0x101e9f39u,void,const void *,uint32_t)(z7_slv_record,sizeof(z7_slv_record));
+    uint32_t fd=VM_F(0x1027c0dbu,uint32_t,const char *,uint32_t)(z7_slv_path,0),actual=0,r=fd;
+    if ((int32_t)fd>=0) {
+        r=VM_F(0x1027c049u,uint32_t,uint32_t,const void *,uint32_t,uint32_t *)(fd,z7_slv_record,16u,&actual);
+        uint32_t closed=VM_F(0x1027bfcdu,uint32_t,uint32_t)(fd);
+        if (!r && (closed || actual!=16u)) r=1;
+    }
+    if (!r) { z7_slv_saved=s;++z7_slv_saves; } else { ++z7_slv_errors;z7_slv_retry=5; }
+}
+#endif
 /* Module worker task: install once, only over the stock entry (it waits
  * while the slot is still 0), then save new records after three quiet
  * seconds or ten seconds after the last save. */
 __attribute__((noinline)) static void z7_lvb_worker(void)
 {
+#ifdef Z7_STARLIGHT
+    if (!z7_slv_loaded) z7_slv_prepare();
+    z7_slv_save_worker();
+#endif
     if (!z7_lvb_installed && LVB_W(LVB_SLOT)==LVB_NATIVE) {
         uint32_t entry=z7_lvb_prepared ? 0 : z7_lvb_prepare();
         z7_lvb_installed=entry ? 1u : 2u;

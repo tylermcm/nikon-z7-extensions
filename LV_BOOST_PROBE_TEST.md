@@ -1,7 +1,7 @@
 # Live-view boost probe
 
-December 4, 2026. Starlight View research, step 1. Experimental: it has not
-been run on the camera.
+December 4, 2026. Starlight View research, step 1. Experimental. It ran on
+the camera on December 4; see [Camera run](#camera-run).
 
 | | |
 | --- | --- |
@@ -98,6 +98,32 @@ the monitor or the EVF.
 If live view freezes or the camera stops responding, switch it off. If it
 won't switch off, take the battery out. Then the restore script puts the
 everyday module back.
+
+## Camera run
+
+December 4, 2026. Staged over the merge8 build. Rear screen, P and A modes,
+indoors.
+
+- **Brightening works.** Live view gets brighter on boosted uploads, with no
+  hang and no artifacts.
+- **Auto exposure leaves it alone.** The view stays bright on a dark corner.
+- **What sends new tables:**
+  - each Picture Control change sends one live upload, so the view flips
+    every time;
+  - using a menu flips the pattern as well;
+  - each shot sends two uploads about 200 ms apart (0x42170801, then
+    0x42170802), so the view flips for a moment after a shot and then flips
+    back. With a boost on every upload, this blink goes away.
+- **Photos are unaffected.** Two shots of the same scene, one in each state,
+  have the same exposure settings. Their brightness is within about 5%, which
+  is normal handheld framing change; a +2 EV leak would be about 4x in the
+  shadows.
+- **Log.** `Z7LVB.DAT` restarts at each power-on, so it covers only the last
+  one:
+  - 13 live uploads, 6 boosted, none passed through, install OK;
+  - four uploads in the first 2 seconds after power-on;
+  - every Nikon live table was the identity curve;
+  - d8 was On and a11 was Off.
 
 ## Log format
 

@@ -120,6 +120,8 @@ shooting/playback also has a combined owner smoke pass. EVF,
 movie/external output, full capture/sleep/wake behavior and interrupted-save
 recovery are not cleared by this LCD trial. Earlier checkpoints froze inputs;
 read the [risk notice](RISK_NOTICE.md) before considering any build or update.
+Never run a firmware update with `Z7APP.BIN` on the card: a loaded module keeps
+running while the update is written.
 
 Read the [development update and hardware verification scope](notes/DEVELOPMENT_UPDATE_2026-11-23.md)
 for working milestones, remaining issues and the evidence. This is a **source

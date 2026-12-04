@@ -442,6 +442,10 @@ ASSERT(SIZEOF(.bss) == 0, "Host must not contain unreserved BSS");
     allocated = [s for s in sections if s[2] & 2 and s[5]]
     if len(allocated) != 1 or allocated[0][1] != 1 or allocated[0][3] != base:
         raise ValueError('Host must have exactly one allocated fixed-address image')
+    if allocated[0][2] & 1:
+        # The boot page table maps the MAIN code region read-only: a writable
+        # global linked here would fault on its first store, on every boot.
+        raise ValueError('Host image must not contain writable data')
     section = allocated[0]
     code = data[section[4]:section[4] + section[5]]
     if not 0 < len(code) < 16384:

@@ -50,6 +50,12 @@ owner report, not certification or proof that all other functions work. User
 presets, settings import/export, wake behavior, extended use and physical
 power-failure recovery have not all been validated.
 
+**Remove `Z7APP.BIN` from the card before any firmware update or rollback.**
+The camera writes an update while its normal software is still running, so a
+loaded module keeps running too. If a module hangs during the update, the result
+is the same as an interrupted flash. Use a card that holds only the update file,
+and put `Z7APP.BIN` back after the camera has restarted on the new firmware.
+
 Do not equate a clean checksum with safe firmware. Do not interrupt an update
 already running. Preserved stock update files are not a full flash/calibration
 backup, and removing the card does not uninstall modified firmware. This project

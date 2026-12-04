@@ -1,5 +1,19 @@
 # Original Z7 C 3.80 installation review — October 21, 2026
 
+**December 4 audit: no module on the card during an update.** Three
+independent read-only audits of the installed API44 host found no path that
+stops the camera reaching Setup > Firmware version with no card inserted.
+They found one realistic brick route: Nikon's updater runs inside the normal
+application (update flow `0x101F3EF6`), so the module loader task, any module
+worker and the display bridges keep running while the update is written. A
+module that hangs then is an interrupted flash. Every update or rollback must
+use a card with the EG file and no `Z7APP.BIN`; copy the module back after the
+camera restarts on the new firmware. Host fixes for the next host build
+(skip loading when an update file is present, a held-key bypass, a lower
+loader priority, re-entry guards on the display bridges) are listed in
+`.private/review/20261204-firmware-audit/REPORT.md`. The builder now rejects
+a writable host image, because the camera maps the code region read-only.
+
 **October 25 scope update:** the owner selected a separate stock-based RAM-only
 grid candidate for first hardware testing. Its concrete input, verification,
 installation sequence and recovery limits are in

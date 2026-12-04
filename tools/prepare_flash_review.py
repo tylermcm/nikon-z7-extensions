@@ -356,6 +356,8 @@ def main():
         'stock-module/ and stock-container/ are untouched inputs, kept separately.\n'
         'These stock files do not establish recovery after an inoperable boot.\n'
         'Do not place both stock and candidate EG files on the same card.\n'
+        'Update with the EG file alone: no Z7APP.BIN on the card during the update.\n'
+        'Copy candidate/Z7APP.BIN only after the camera restarts on the new firmware.\n'
         'This tool did not access a camera, card reader or removable drive.\n', encoding='utf-8')
     print(json.dumps(dict(output=str(output), native_checks=len(checks), private_files_verified=len(files),
                           candidate_sha256=sha256(candidate), camera_written=False), indent=2))

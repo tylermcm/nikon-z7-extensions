@@ -56,6 +56,13 @@ static uint32_t z7_pmg_dng_fd=UINT32_MAX;
 #include "pixel_merge_jpeg.h"
 static uint32_t z7_pmg_jpeg_fd=UINT32_MAX;
 #endif
+#ifdef Z7_PIXEL_NEFX
+#ifndef Z7_PIXEL_JPEG
+#error "the NEFX output builds on the JPEG build"
+#endif
+#include "pixel_merge_nefx.h"
+static uint32_t z7_pmg_nefx_fd=UINT32_MAX;
+#endif
 
 static uint32_t z7_pmg_folder(uint32_t key) { return key>>19; }
 static uint32_t z7_pmg_number(uint32_t key) { return (key>>5)&0x3fffu; }
@@ -106,6 +113,10 @@ static void z7_pmg_output_path(char *path,uint32_t key,uint32_t k,uint32_t tempo
 #ifdef Z7_PIXEL_JPEG
     /* k 2: PS_nnnnJ.TMP, then PS_nnnn.JPG */
     if (k==2u) { if (temporary) dot[0]='J'; else { dot[1]='J';dot[2]='P';dot[3]='G'; } }
+#endif
+#ifdef Z7_PIXEL_NEFX
+    /* k 3: PS_nnnnN.TMP, then PS_nnnn.NEFX */
+    if (k==3u) { if (temporary) dot[0]='N'; else { dot[1]='N';dot[2]='E';dot[3]='F';dot[4]='X';dot[5]=0; } }
 #endif
 }
 #endif
@@ -408,6 +419,36 @@ static uint32_t z7_pmg_jpeg_sink(void *ctx,const uint8_t *data,uint32_t bytes)
     return z7_pmg_write(z7_pmg_jpeg_fd,data,bytes);
 }
 #endif
+#ifdef Z7_PIXEL_NEFX
+/* Fourth output, before any raw: frame 0's bytes up to its raw strip, with
+ * its pictures blanked, read through a second handle (the camera probe held
+ * 30 read handles on one file). */
+__attribute__((noinline)) static uint32_t z7_pmg_nefx_start(struct pmg_nefx *x,uint32_t strip)
+{
+    static char npath[24];
+    void *hraw=0;
+    uint8_t *h=z7_pmg_alloc(PMG_HEADER_BYTES,&hraw);
+    uint32_t src=UINT32_MAX,e=h ? PMG_OK : PMG_E_MEMORY;
+    if (!e) { src=z7_pmg_open(z7_pmg_keys[0]);if ((int32_t)src<0) e=PMG_E_OPEN; }
+    if (!e && !z7_pmg_read(src,h,PMG_HEADER_BYTES)) e=PMG_E_READ;
+    if (!e) e=pmg_nefx_plan(x,h,PMG_HEADER_BYTES,strip,PMG_N);
+    if (!e) {
+        z7_pmg_output_path(npath,z7_pmg_keys[0],3,1);
+        z7_pmg_nefx_fd=PMG_F(0x1027c0dbu,uint32_t,const char *,uint32_t)(npath,0);
+        if ((int32_t)z7_pmg_nefx_fd<0) e=PMG_E_CREATE;
+    }
+    for (uint32_t at=0;!e && at<x->raw_at;) {
+        uint32_t bytes=x->raw_at-at>PMG_HEADER_BYTES ? PMG_HEADER_BYTES : x->raw_at-at;
+        if (at && !z7_pmg_read(src,h,bytes)) { e=PMG_E_READ;break; }
+        pmg_nefx_prefix(x,h,at,bytes);
+        if (!z7_pmg_write(z7_pmg_nefx_fd,h,bytes)) { e=PMG_E_WRITE;break; }
+        at+=bytes;
+    }
+    z7_pmg_close(&src);
+    z7_pmg_free(hraw);
+    return e;
+}
+#endif
 /* Pass 2: merge with the plans. Each frame keeps a ring of PMG_BAND+4
  * unpacked rows (two-row halo for the fractional blend), filled
  * sequentially from raw row TOP+iy-2. */
@@ -483,6 +524,13 @@ __attribute__((noinline)) static uint32_t z7_pmg_merge(const struct pmg_frame fr
         if ((int32_t)z7_pmg_jpeg_fd<0) e=PMG_E_CREATE; else pmg_jpeg_start(jpeg);
     }
 #endif
+#ifdef Z7_PIXEL_NEFX
+    /* Fourth output: NEFX from the DNG rows (writer state ~1.9 MB). */
+    void *nraw=0;
+    struct pmg_nefx *nefx=e ? 0 : z7_pmg_alloc(sizeof(struct pmg_nefx),&nraw);
+    if (!e && !nefx) e=PMG_E_MEMORY;
+    if (!e) e=z7_pmg_nefx_start(nefx,frame[0].strip);
+#endif
     for (uint32_t y=0;!e && y<PMG_H;y+=PMG_BAND) {
         for (uint32_t r=0;r<PMG_BAND;++r) {
             PMG_SCRATCH const uint16_t *centre[PMG_MAXN];
@@ -497,6 +545,9 @@ __attribute__((noinline)) static uint32_t z7_pmg_merge(const struct pmg_frame fr
             PMG_ROW_DNG((uint16_t *)(dng+r*PMG_OUT_ROW),centre,y+r,&frame[0],plan);
         }
         if (!z7_pmg_write(z7_pmg_dng_fd,dng,PMG_OUT_BAND)) { e=PMG_E_WRITE;break; }
+#endif
+#ifdef Z7_PIXEL_NEFX
+        if (!z7_pmg_write(z7_pmg_nefx_fd,dng,pmg_nefx_rows(nefx,(uint16_t *)dng,PMG_BAND))) { e=PMG_E_WRITE;break; }
 #endif
 #ifdef Z7_PIXEL_JPEG
         if (!pmg_jpeg_rows(jpeg,(const uint16_t *)out,PMG_BAND,z7_pmg_jpeg_sink,0)) { e=PMG_E_WRITE;break; }
@@ -517,6 +568,12 @@ __attribute__((noinline)) static uint32_t z7_pmg_merge(const struct pmg_frame fr
     if (!e && !pmg_jpeg_finish(jpeg,z7_pmg_jpeg_sink,0)) e=PMG_E_WRITE;
     z7_pmg_close(&z7_pmg_jpeg_fd);
     z7_pmg_free(jraw);
+#endif
+#ifdef Z7_PIXEL_NEFX
+    if (!e && (!pmg_nefx_done(nefx) || !z7_pmg_write(z7_pmg_nefx_fd,nefx->note,nefx->note_total) ||
+               !z7_pmg_write(z7_pmg_nefx_fd,nefx->dirs,nefx->dirs_bytes))) e=PMG_E_WRITE;
+    z7_pmg_close(&z7_pmg_nefx_fd);
+    z7_pmg_free(nraw);
 #endif
 #ifdef Z7_PIXEL_DNG
     z7_pmg_close(&z7_pmg_dng_fd);
@@ -541,7 +598,9 @@ __attribute__((noinline)) static uint32_t z7_pmg_merge(const struct pmg_frame fr
 static struct pmg_frame z7_pmg_frames[PMG_MAXN];
 static struct pmg_plan z7_pmg_plans[PMG_MAXN];
 #ifdef Z7_PIXEL_TMP_OUT
-#if defined(Z7_PIXEL_JPEG)
+#if defined(Z7_PIXEL_NEFX)
+#define PMG_OUTPUTS 4u
+#elif defined(Z7_PIXEL_JPEG)
 #define PMG_OUTPUTS 3u
 #elif defined(Z7_PIXEL_DNG)
 #define PMG_OUTPUTS 2u

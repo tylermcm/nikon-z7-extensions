@@ -64,6 +64,7 @@ def main():
     profiles.add_argument('--color-style',action='store_true',help='EXPERIMENTAL: colour-log build plus one Flexible Color style (color_style_preset.h) on photos in the first 90 s after power-on')
     profiles.add_argument('--color-tint',action='store_true',help='EXPERIMENTAL: colour-log build plus the photo tint test (warm tint on photos in the first 90 s after power-on)')
     profiles.add_argument('--color-log',action='store_true',help='EXPERIMENTAL: pixel-shift Nikon-menu build plus a read-only colour-table logger (A:\\Z7CLR.DAT)')
+    profiles.add_argument('--pixel-merge-nefx',action='store_true',help='EXPERIMENTAL: --pixel-merge-jpeg plus NEFX (PS_nnnn.NEFX), the merged raw NX Studio develops')
     profiles.add_argument('--pixel-merge-jpeg',action='store_true',help='EXPERIMENTAL: --pixel-merge8 plus a baseline JPEG (PS_nnnn.JPG, 4:2:0, quality 92) next to the TIF and DNG')
     profiles.add_argument('--pixel-merge8',action='store_true',help='EXPERIMENTAL: --pixel-merge3 plus 8-shot groups: the in-camera merge averages the two four-frame sets (TIF and DNG)')
     profiles.add_argument('--pixel-merge3',action='store_true',help='EXPERIMENTAL: --pixel-cal-measure plus 4-shot merge to TIF and DNG through temporary files renamed on success (no file-call probe)')
@@ -98,9 +99,9 @@ def main():
     if a.precap_copy or a.precap:
         a.precap_log=True
     assert not (a.precap and a.precap_copy)
-    if a.pixel_merge2 or a.pixel_merge3 or a.pixel_merge8 or a.pixel_merge_jpeg:
+    if a.pixel_merge2 or a.pixel_merge3 or a.pixel_merge8 or a.pixel_merge_jpeg or a.pixel_merge_nefx:
         a.pixel_cal_measure=True
-    assert (a.pixel_merge2+a.pixel_merge3+a.pixel_merge8+a.pixel_merge_jpeg)<=1
+    assert (a.pixel_merge2+a.pixel_merge3+a.pixel_merge8+a.pixel_merge_jpeg+a.pixel_merge_nefx)<=1
     if a.color_log or a.precap_log or a.pixel_cal_measure:
         a.pixel_nikon_menu=True
     if a.pixel_nikon_menu:
@@ -135,6 +136,8 @@ def main():
             source=ROOT/'z7-native-modules/plugins/lcd_pixel_merge8_checkpoint.c'
         if a.pixel_merge_jpeg:
             source=ROOT/'z7-native-modules/plugins/lcd_pixel_merge_jpeg_checkpoint.c'
+        if a.pixel_merge_nefx:
+            source=ROOT/'z7-native-modules/plugins/lcd_pixel_merge_nefx_checkpoint.c'
     if a.precap_log:
         assert not a.color_log
         source=ROOT/'z7-native-modules/plugins/lcd_precap_log_checkpoint.c'
@@ -198,6 +201,8 @@ def main():
         meta['configuration']['pixel_merge8']=True
     if a.pixel_merge_jpeg:
         meta['configuration']['pixel_merge_jpeg']=True
+    if a.pixel_merge_nefx:
+        meta['configuration']['pixel_merge_nefx']=True
     if a.color_log:
         meta['configuration']['color_log']=True
     if a.precap_log:

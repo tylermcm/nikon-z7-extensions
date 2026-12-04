@@ -9,7 +9,8 @@
  *               and count rows where pmg_row_n / pmg_row_dng_n differ
  *   --nominal   skip alignment (version-1 output)
  *   --bump      move frame k's raw content by whole pixels (simulated tripod bump)
- *   --dng path  also write the DNG the camera would write */
+ *   --dng path  also write the DNG the camera would write
+ *   --nefx path (built with -DZ7_PIXEL_NEFX) also write the camera's NEFX */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,6 +19,9 @@
 #ifdef Z7_PIXEL_JPEG
 #include "pixel_merge_jpeg.h"
 static uint32_t jpeg_sink(void *ctx,const uint8_t *data,uint32_t bytes) { return fwrite(data,1,bytes,(FILE *)ctx)==bytes; }
+#endif
+#ifdef Z7_PIXEL_NEFX
+#include "pixel_merge_nefx.h"
 #endif
 
 static uint16_t *load_raw(FILE *in,const struct pmg_frame *f)
@@ -53,12 +57,13 @@ int main(int argc,char **argv)
 #else
     if (n!=4) { fprintf(stderr,"usage: %s out.tif a b c d [--nominal] [--bump k dx dy] [--dng path]\n",argv[0]); return 2; }
 #endif
-    int nominal=0,bk=-1,bdx=0,bdy=0,row_check=0;const char *dng=0,*jpg=0;
+    int nominal=0,bk=-1,bdx=0,bdy=0,row_check=0;const char *dng=0,*jpg=0,*nefx=0;
     for (int i=2+n;i<argc;++i) {
         if (!strcmp(argv[i],"--nominal")) nominal=1;
         else if (!strcmp(argv[i],"--row-check")) row_check=1;
         else if (!strcmp(argv[i],"--dng") && i+1<argc) dng=argv[++i];
         else if (!strcmp(argv[i],"--jpeg") && i+1<argc) jpg=argv[++i];
+        else if (!strcmp(argv[i],"--nefx") && i+1<argc) nefx=argv[++i];
         else if (!strcmp(argv[i],"--bump") && i+3<argc) { bk=atoi(argv[i+1]);bdx=atoi(argv[i+2]);bdy=atoi(argv[i+3]);i+=3; }
     }
     struct pmg_frame f[8]; uint16_t *raw[8];
@@ -138,6 +143,31 @@ int main(int argc,char **argv)
     fclose(out);
 #ifdef Z7_PIXEL_JPEG
     if (jf) { if (!pmg_jpeg_finish(&jpeg,jpeg_sink,jf)) return 6; fclose(jf); }
+#endif
+#ifdef Z7_PIXEL_NEFX
+    if (nefx) {
+        /* As the camera: frame 0's bytes with pictures blanked, the DNG rows packed, then the directories. */
+        static struct pmg_nefx x;static uint8_t buf[PMG_HEADER_BYTES];
+        FILE *src=fopen(argv[2],"rb"),*o=fopen(nefx,"wb");
+        if (!src || !o || fread(buf,1,PMG_HEADER_BYTES,src)!=PMG_HEADER_BYTES) return 7;
+        if (pmg_nefx_plan(&x,buf,PMG_HEADER_BYTES,f[0].strip,(uint32_t)n)) { fprintf(stderr,"nefx: unexpected NEF layout\n");return 8; }
+        for (uint32_t at=0;at<x.raw_at;) {
+            uint32_t b=x.raw_at-at>PMG_HEADER_BYTES ? PMG_HEADER_BYTES : x.raw_at-at;
+            if (fseek(src,(long)at,SEEK_SET) || fread(buf,1,b,src)!=b) return 7;
+            pmg_nefx_prefix(&x,buf,at,b);fwrite(buf,1,b,o);at+=b;
+        }
+        fclose(src);
+        for (uint32_t y=0;y<PMG_H;++y) {
+            const uint16_t *centre[8];
+            for (int k=0;k<n;++k) centre[k]=raw[k]+(size_t)((int32_t)(PMG_TOP+y)+plan[k].iy)*PMG_RAW_W;
+            pmg_row_dng_n(row,centre,y,&f[0],plan,(uint32_t)n);
+            fwrite(row,1,pmg_nefx_rows(&x,row,1),o);
+        }
+        if (!pmg_nefx_done(&x)) return 8;
+        fwrite(x.note,1,x.note_total,o);fwrite(x.dirs,1,x.dirs_bytes,o);fclose(o);
+    }
+#else
+    if (nefx) { fprintf(stderr,"--nefx needs -DZ7_PIXEL_NEFX\n"); return 2; }
 #endif
     if (dng) {
         FILE *d=fopen(dng,"wb");

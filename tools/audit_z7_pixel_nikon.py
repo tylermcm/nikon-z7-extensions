@@ -9,6 +9,7 @@ import copy
 import hashlib
 import json
 import struct
+import time
 from pathlib import Path
 from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_PC
 from audit_z7_pixel_menu import MenuUnit, CORNERS, LOG
@@ -1220,6 +1221,7 @@ def main():
     p.add_argument('--merge-tif',type=Path,required=True,help='PC core aligned output for the same NEFs (check_z7_pixel_merge.py)')
     p.add_argument('--merge-result',type=Path,required=True,help='check_z7_pixel_merge.py result.json for the same run (plans, colour)')
     p.add_argument('--merge-dng',type=Path,help='PC DNG for the same NEFs (z7_pixel_merge_host --dng); needed by --only merge2')
+    p.add_argument('--merge-nefx',type=Path,help='PC NEFX for the same NEFs (z7_pixel_merge_host --nefx); needed by --only merge-tmp on a NEFX build')
     p.add_argument('--only',choices=SECTIONS,help='Scoped gate: run only this feature section (see tools/run_z7_scoped_gates.py)')
     p.add_argument('--colour-only',action='store_true',help='Same as --only color')
     p.add_argument('--warm-only',action='store_true',help='Development run omitting cold preference reloads; report scope records this')
@@ -1303,11 +1305,22 @@ def main():
             # The merge writes PS_nnnnT.TMP / PS_nnnnD.TMP and renames them only when it completes.
             assert a.merge_dng,'--only merge-tmp needs --merge-dng'
             B=chr(92);band=8*8256*6
-            T,D,TIF,DNG,J,JPG=('A:'+B+'PS_8678'+x for x in ('T.TMP','D.TMP','.TIF','.DNG','J.TMP','.JPG'))
+            T,D,TIF,DNG,J,JPG,N,NX=('A:'+B+'PS_8678'+x for x in ('T.TMP','D.TMP','.TIF','.DNG','J.TMP','.JPG','N.TMP','.NEFX'))
             jpeg='pmg_jpeg_start' in symbols   # third output (--pixel-merge-jpeg)
+            nefx='z7_pmg_nefx_start' in symbols   # fourth output (--pixel-merge-nefx)
+            assert not nefx or a.merge_nefx,'a NEFX build needs --merge-nefx'
+            strips=[]
             f=restore();choose(f,0,1);trigger(f);tick(f,3)
             check('tmp-records-the-4-shot-group',word(f,'z7_pmg_ready')==1)
             put(f,'z7_settings_view',7);labels(f);press(f,6)
+            if nefx:
+                # The NEFX writer (~1.9 MB) on top of TIF/DNG/JPEG outgrows the default 4 MB
+                # heap: give the merge 12 MB, the low end of the camera's free native heap.
+                big=0xb8000000
+                try:f.u.mem_read(big,4)
+                except Exception:f.u.mem_map(big,0x4000000)
+                f.heap_next=f.heap_base=big;f.heap_end=big+12*0x100000
+                f.call_timeout_us=1800000000   # the merge runs in one worker tick under the per-instruction hook
             heap_before=dict(f.heap_live)
             pc=json.loads(a.merge_result.read_text())['core'];plans=pc['plans'];frames=[]
             for i,nef in enumerate(a.merge_nefs):
@@ -1316,32 +1329,44 @@ def main():
                 def entry(ifd,tag):return next(ifd+2+12*j for j in range(u16(ifd)) if u16(ifd+2+12*j)==tag)
                 raw_ifd=u32(u32(entry(u32(4),0x14a)+8)+4);strip=u32(entry(raw_ifd,0x111)+8)
                 f.sound_files[NEF_DIR+'DSC_%04d.NEF'%(8678+i)]=data[:strip+(8+plans[i][1]-2+12)*14512]
-                frames.append([strip,*pc['black'],*pc['gain']])
+                frames.append([strip,*pc['black'],*pc['gain']]);strips.append(strip)
             f.measure=(0,frames,plans)
             f.sound_files[TIF]=b'earlier merge'
-            press(f,0);tick(f)
+            started=time.time();press(f,0);tick(f)
+            print('merge tick %.0f s'%(time.time()-started),flush=True)
             made=[e[1] for e in f.sound_events if e[0]=='create' and 'PS_' in e[1]]
             gone=getattr(f,'deleted_files',{})
-            check('merge-writes-only-temporary-names',made==[T,D]+([J] if jpeg else []))
+            if made!=[T,D]+([J] if jpeg else [])+([N] if nefx else []):print('made',made,'error',word(f,'z7_pmg_error'),'heap peak',f.heap_peak,flush=True)
+            check('merge-writes-only-temporary-names',made==[T,D]+([J] if jpeg else [])+([N] if nefx else []))
             check('temporary-files-held-the-PC-TIF-and-DNG-bands',gone.get(T,b'')[:512+band]==a.merge_tif.read_bytes()[:512+band] and
                   gone.get(D,b'')[:2048+band]==a.merge_dng.read_bytes()[:2048+band])
             check('failed-merge-deletes-its-temporary-files-and-keeps-the-earlier-output',
                   T not in f.sound_files and D not in f.sound_files and f.sound_files.get(TIF)==b'earlier merge' and DNG not in f.sound_files and
                   J not in f.sound_files and JPG not in f.sound_files)
             if jpeg:check('failed-merge-deleted-the-JPEG-temporary-before-any-JPEG-data',gone.get(J,b'x')==b'')
+            if nefx:
+                # Frame 0's bytes (pictures blanked, root moved) and the first packed band, as the PC writes them.
+                upto=((strips[0]+63)&~63)+8*(8256*21//4)
+                check('NEFX-temporary-held-the-PC-prefix-and-first-band',len(gone.get(N,b''))==upto and
+                      gone.get(N,b'')==a.merge_nefx.read_bytes()[:upto])
+                check('failed-merge-deleted-the-NEFX-temporary',N not in f.sound_files and NX not in f.sound_files)
             check('failed-merge-shows-E11-and-frees-everything',word(f,'z7_pmg_state')==3 and word(f,'z7_pmg_error')==11 and
                   f.heap_live==heap_before and not f.sound_handles)
             f.sound_files[T]=b'new tif';f.sound_files[D]=b'new dng'
             if jpeg:f.sound_files[J]=b'new jpg'
+            if nefx:f.sound_files[N]=b'new nefx'
             r=f.call(f.base+symbols['z7_pmg_finish'],0)
             check('complete-merge-renames-both-and-replaces-the-earlier-output',r==0 and f.sound_files.get(TIF)==b'new tif' and
                   f.sound_files.get(DNG)==b'new dng' and T not in f.sound_files and D not in f.sound_files and
-                  (not jpeg or (f.sound_files.get(JPG)==b'new jpg' and J not in f.sound_files)))
+                  (not jpeg or (f.sound_files.get(JPG)==b'new jpg' and J not in f.sound_files)) and
+                  (not nefx or (f.sound_files.get(NX)==b'new nefx' and N not in f.sound_files)))
             f.sound_files[T]=b'x';f.sound_files[D]=b'y'
             if jpeg:f.sound_files[J]=b'z'
+            if nefx:f.sound_files[N]=b'w'
             r=f.call(f.base+symbols['z7_pmg_finish'],11)
             check('finish-after-failure-deletes-temporaries-and-keeps-outputs',r==11 and T not in f.sound_files and D not in f.sound_files and
-                  f.sound_files.get(TIF)==b'new tif' and J not in f.sound_files and (not jpeg or f.sound_files.get(JPG)==b'new jpg'))
+                  f.sound_files.get(TIF)==b'new tif' and J not in f.sound_files and (not jpeg or f.sound_files.get(JPG)==b'new jpg') and
+                  N not in f.sound_files and (not nefx or f.sound_files.get(NX)==b'new nefx'))
             f.sound_files[D]=b'complete dng'
             r=f.call(f.base+symbols['z7_pmg_finish'],0)
             check('missing-temporary-reports-E16-and-keeps-the-earlier-output',r==16 and f.sound_files.get(TIF)==b'new tif' and

@@ -93,3 +93,14 @@ Both scripts require a separate owner approval quote.
 
 Neither script was run. No card access, staging, firmware flash or push occurred.
 A hang may require a power cycle and module removal with a card reader.
+
+## Run 1 result
+
+The owner ran the six clips with module `6a9a8b85`; the log and notes stay
+private. All six clips matched the map predictions: 24p list first 112 (1/25)
+with 26 values, 30p first 120 (1/30) with 25 values, the same at 1080p and 4K.
+The recorder phase went 0, 1 while recording, 3 for about a second at stop,
+then 0. `--expect` now judges only settled samples (recording, or the same
+rate code and list as the previous poll); the list and the sensor rate update
+about a second apart, so samples taken while frame rates were scrolled are
+reported as unsettled. On this log it prints EXPECT PASS.

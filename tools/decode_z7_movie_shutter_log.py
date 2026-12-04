@@ -62,11 +62,16 @@ FRAME_TICKS={4:2402400,5:2880000,6:3003000}
 
 def expect(result,rates=None):
     """Check the log against the predictions. Returns (ok, lines). rates: optional set of rate codes that must be seen."""
-    lines=[];ok=True;seen={}
+    lines=[];ok=True;seen={};unsettled=[];prev=None
     for e in result['entries']:
-        n=e['named']
+        n=e['named'];before,prev=prev,e
         if n['range_id']!='0x20b' or not n['range_count']:continue
         code=n['sensor_rate'];vals=e['values'][:min(16,n['range_count'])]
+        # The range list and the sensor rate update about a second apart: judge a sample
+        # only while recording, or when the rate code and list match the previous poll.
+        if not n['recording'] and not (before and before['seq']==e['seq']-1 and before['named']['sensor_rate']==code
+                                       and before['named']['range_count']==n['range_count'] and before['values'][:1]==e['values'][:1]):
+            unsettled.append(e['seq']);continue
         step=vals[1]-vals[0] if len(vals)>1 else 0
         if code not in SLOWEST or step not in (8,12):
             seen.setdefault(code,[]).append('seq %d: rate code %d or step %d not in the prediction table'%(e['seq'],code,step));continue
@@ -90,7 +95,8 @@ def expect(result,rates=None):
         if e['named']['recording'] and code in FRAME_TICKS:
             a0=(s[0xa0//4]>>(8*((0xa0)%4)))&0xffff
             lines.append('info seq %d rate %d: sensor+0xa0=%d sensor+0xa4=%d, frame ticks %d (a0 = ticks mod 2*L)'%(e['seq'],code,a0,s[0xa4//4],FRAME_TICKS[code]));break
-    if not seen:lines.append('no 0x20b range rows in the log');ok=False
+    if unsettled:lines.append('unsettled samples skipped (seq): %s'%', '.join(map(str,unsettled)))
+    if not seen:lines.append('no settled 0x20b range rows in the log');ok=False
     return ok,lines
 
 def main():

@@ -13,6 +13,9 @@
  */
 enum { PN_INPUT_SLOT=0xa238c1b4u,PN_INPUT_NATIVE=0x1005f757u,PN_INPUT_CALLBACKS=0xa238c140u,
        PN_FULL_DOWN=0x10062a37u,PN_FULL_UP=0x10060a0du };
+#ifdef Z7_TRAP_LOG
+#include "trap_log.h"
+#endif
 volatile uint32_t z7_pn_full_owned,z7_pn_input_requests,z7_pn_input_refused;
 volatile uint32_t z7_pn_j_cancels;
 static uint32_t z7_pn_gui_key(uint32_t key,uint32_t a,uint32_t b,uint32_t c)
@@ -50,6 +53,9 @@ static void z7_pn_input_dispatch(uint32_t flags)
 #endif
     for (uint32_t i=0;i<14u;++i) if (flags&(1u<<i)) {
         uint32_t callback=VM_W(PN_INPUT_CALLBACKS+i*4u),consume=0;
+#ifdef Z7_TRAP_LOG
+        if (i<6u) z7_tl_record(1u,i,0);
+#endif
 #ifdef Z7_PCP_OWNED
         if ((callback==0x10062a53u || callback==0x100609d9u) && z7_pcp_owned_half(callback)) continue;
 #endif

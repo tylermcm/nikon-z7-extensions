@@ -18,6 +18,12 @@
 #define SLV_EVENTS 40u
 #define SLV_LABELS 0xa2019e78u
 #define SLV_H(a) (*(volatile uint16_t *)(uintptr_t)(a))
+#ifndef SLV_FONT
+/* Nikon's font table (0xA182158C) entry 94: face 20, 36 px, proportional,
+ * the face of Nikon's own menu rows (QEMU, Dec 4). Entry 0, which the
+ * module's own labels use, is fixed-width and looked out of place here. */
+#define SLV_FONT 94u
+#endif
 
 static uint32_t slv_meta[7], slv_callbacks[10], slv_controls[SLV_ROWS][7], slv_maps[SLV_ROWS];
 static uint32_t slv_events[SLV_EVENTS][4];
@@ -44,10 +50,10 @@ static uint32_t slv_seed(void)
 {
     uint32_t record = SLV_LABELS + SLV_SLOT * 12u, buffer = W(record + 4), length = sizeof(slv_label) - 1u;
     if (!ram(buffer & ~3u, 56)) return 0;
-    uint32_t same = W(record) == length && !W(record + 8);
+    uint32_t same = W(record) == length && W(record + 8) == SLV_FONT;
     if (same) for (uint32_t j = 0; j <= length; ++j)
         if (B(buffer + j) != (uint8_t)slv_label[j]) { same = 0; break; }
-    if (!same) { F(0x103fbb5du, void, const char *, uint32_t, uint32_t)(slv_label, SLV_SLOT, 0); slv_dirty = 1; }
+    if (!same) { F(0x103fbb5du, void, const char *, uint32_t, uint32_t)(slv_label, SLV_SLOT, SLV_FONT); slv_dirty = 1; }
     return 1;
 }
 static void slv_bind_text(uint32_t object, uint32_t label)

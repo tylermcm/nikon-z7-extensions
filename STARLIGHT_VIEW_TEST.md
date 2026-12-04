@@ -1,12 +1,13 @@
 # Starlight view (photo Lv)
 
-December 4, 2026. Experimental. It ran on the camera on December 4; see
-[Camera run](#camera-run).
+December 4, 2026. Experimental. The first build (`fcdc6e46`) ran on the
+camera on December 4; see [Camera run](#camera-run). This build changes only
+the font of the d9 name.
 
 | | |
 | --- | --- |
-| Build | `--starlight`, `.private/builds/20261204-starlight-01` |
-| Module | 75,436 bytes, SHA-256 `fcdc6e46e2a7c4e62b6370f45b02b4dae128d5c18e6dac73312ffca411e6c327` |
+| Build | `--starlight`, `.private/builds/20261204-starlight-02` |
+| Module | 75,436 bytes, SHA-256 `0a541ae7de70dc3ea99b38db85103dc63cf5170d7f587e37682628648b624610` |
 | Source | `lcd_starlight_checkpoint.c`, `starlight_menu.h`, `lv_boost.h` |
 | Base | The live-view boost probe (`2f9a79af`, run on the camera December 4). The NEFX merge features are unchanged. |
 | Setting | `Z7SLV.DAT` on the card |
@@ -44,8 +45,6 @@ and the boost stays off, whatever the file says.
 - The cursor position Nikon remembers in group d may be one row off the
   first time you open it.
 - d9 has no help text (the ? button shows nothing for it).
-- The d9 name uses the module's menu font, like Display settings and
-  Pixel shift shooting.
 - Nikon's version can make the display slightly jerky. This one doesn't
   change the frame rate or gain; it only brightens the tone curve, so very
   dark scenes look noisy.
@@ -72,6 +71,9 @@ and the boost stays off, whatever the file says.
   g in place. 41 of 43 frames match the prototype walk pixel for pixel. The
   other two are a half-painted bottom row on first entry to a group, which
   stock Nikon shows in QEMU too.
+- QEMU font check: the d9 name drawn with each of Nikon's 36-pixel menu
+  fonts, next to Nikon's own rows. Font table entry 94 matches them.
+  Entry 0, which the first build used, is fixed-width.
 - Rebuilds: NEFX `f733cefa`, JPEG `2d8722a8`, merge8 `d16a3ef0`, trap log
   `542dcd85`, LV boost `2f9a79af`, video rotation `202aae14` and playback
   log `8a7982ca` are byte-identical.
@@ -114,3 +116,5 @@ December 4, 2026. Staged over the LV boost probe.
 - **Font.** The d9 name is drawn in the module's monospaced font, so its
   letter and word spacing doesn't match Nikon's rows. The label is
   registered with font 0; Nikon's rows use its proportional menu font.
+  Fixed in `0a541ae7`, which uses font table entry 94, the font of
+  Nikon's own rows. That build hasn't run on the camera yet.

@@ -19,16 +19,21 @@
 #define SLV_LABELS 0xa2019e78u
 #define SLV_H(a) (*(volatile uint16_t *)(uintptr_t)(a))
 #ifndef SLV_FONT
-/* Nikon's font table (0xA182158C) entry 94: face 20, 36 px, proportional,
- * the face of Nikon's own menu rows (QEMU, Dec 4). Entry 0, which the
- * module's own labels use, is fixed-width and looked out of place here. */
+/* Label slots take a font from Nikon's table (0xA182158C). Entry 94 (face 20,
+ * 36 px, proportional) is the fallback look. Nikon's rows are resource
+ * strings drawn in face 16 at 75% width, which no table entry has, so
+ * slv_style_row() builds the d9 text layout with those two values. */
 #define SLV_FONT 94u
 #endif
+#define SLV_FACE 0x10u           /* Nikon's menu-row face (QEMU capture, Dec 4) */
+#define SLV_WIDTH 0x4bu          /* and its 75% width */
+#define SLV_FONT_COPIES 0xa201ac88u   /* active descriptor copies, 16 B per font */
+#define SLV_FONT_TABLE 0xa1f13400u    /* GUI's pointer to those copies */
 
 static uint32_t slv_meta[7], slv_callbacks[10], slv_controls[SLV_ROWS][7], slv_maps[SLV_ROWS];
 static uint32_t slv_events[SLV_EVENTS][4];
-static uint32_t slv_label_widget, slv_dirty;
-volatile uint32_t z7_slv_paints, z7_slv_toggles;   /* z7_slv_menu: lv_boost.h */
+static uint32_t slv_label_widget, slv_dirty, slv_styled;
+volatile uint32_t z7_slv_paints, z7_slv_toggles, z7_slv_styles;   /* z7_slv_menu: lv_boost.h */
 static const char slv_label[] = "Starlight view (photo Lv)";
 /* Nikon's paint picks each dN prefix image by control id. Shift the later d
  * rows by one code: {id, plain, starred, new plain, new starred}. */
@@ -63,6 +68,29 @@ static void slv_bind_text(uint32_t object, uint32_t label)
     F(0x103fb341u, uint32_t, uint32_t, uint32_t, uint32_t)(object, label, 2);
     F(0x104e983bu, void, uint32_t)(object); W(object + 0x44) = 1;
 }
+/* Give the d9 text the layout Nikon's own rows get: build it through Nikon's
+ * layout builder (0x10487500) while font SLV_FONT's active copy holds face 16
+ * and 75% width, then put the copy back, so no other label changes. The
+ * widget keeps the layout (widget + 0x60) until its text changes; the paint
+ * hook rebuilds it if Nikon has replaced it. */
+static uint32_t slv_row_styled(uint32_t row)
+{
+    uint32_t layout = W(row + 0x60);
+    return layout && layout == slv_styled && ram(layout, 0xf4) && W(layout) == row &&
+           B(layout + 0x19) == SLV_FACE && B(layout + 0x12) == SLV_WIDTH;
+}
+static void slv_style_row(uint32_t row)
+{
+    uint32_t copy = SLV_FONT_COPIES + SLV_FONT * 16u;
+    if (W(SLV_FONT_TABLE) != SLV_FONT_COPIES || W(row + 12) != 2 || W(row + 8) != SLV_SLOT) return;
+    if (B(copy) != 0x14u || B(copy + 1) != 0x24u || B(copy + 2) != 0x64u) return;   /* entry 94 as stock */
+    uint32_t keep = W(copy);
+    B(copy) = SLV_FACE; B(copy + 2) = SLV_WIDTH;
+    F(0x10487501u, uint32_t, uint32_t)(row);
+    W(copy) = keep;
+    slv_styled = W(row + 0x60); ++z7_slv_styles;
+    W(row + 0x44) = 1;
+}
 /* An existing widget only; never allocate one from a paint callback. */
 static uint32_t slv_widget(uint32_t pool, uint32_t row, uint32_t column)
 {
@@ -83,8 +111,9 @@ static uint32_t slv_paint(uint32_t object)
     uint32_t count = SLV_H(pool), reserved = SLV_H(pool + 4), pointers = W(pool + 8);
     if (seeded && pointers && reserved + SLV_INDEX < count && ram(pointers, count * 4u)) {
         uint32_t row = W(pointers + (reserved + SLV_INDEX) * 4u);
-        if (row && ram(row, 0x48) && W(row + 8) == SLV_SLOT && (row != slv_label_widget || slv_dirty)) {
-            slv_bind_text(row, SLV_SLOT); slv_label_widget = row; slv_dirty = 0;
+        if (row && ram(row, 0x68) && W(row + 8) == SLV_SLOT) {
+            if (row != slv_label_widget || slv_dirty) { slv_bind_text(row, SLV_SLOT); slv_label_widget = row; slv_dirty = 0; }
+            if (!slv_row_styled(row)) slv_style_row(row);
         }
     }
     /* Same color rule as Nikon's paint: group d is 0x20. */

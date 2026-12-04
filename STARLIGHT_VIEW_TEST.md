@@ -1,13 +1,13 @@
 # Starlight view (photo Lv)
 
-December 4, 2026. Experimental. The first build (`fcdc6e46`) ran on the
+December 4, 2026. Experimental. Builds `fcdc6e46` and `0a541ae7` ran on the
 camera on December 4; see [Camera run](#camera-run). This build changes only
-the font of the d9 name.
+how the d9 name is drawn.
 
 | | |
 | --- | --- |
-| Build | `--starlight`, `.private/builds/20261204-starlight-02` |
-| Module | 75,436 bytes, SHA-256 `0a541ae7de70dc3ea99b38db85103dc63cf5170d7f587e37682628648b624610` |
+| Build | `--starlight`, `.private/builds/20261204-starlight-03` |
+| Module | 75,692 bytes, SHA-256 `99f8c3132db72977507824ef366d62402b7560591ce6c45d6eef9db65c052a97` |
 | Source | `lcd_starlight_checkpoint.c`, `starlight_menu.h`, `lv_boost.h` |
 | Base | The live-view boost probe (`2f9a79af`, run on the camera December 4). The NEFX merge features are unchanged. |
 | Setting | `Z7SLV.DAT` on the card |
@@ -71,9 +71,11 @@ and the boost stays off, whatever the file says.
   g in place. 41 of 43 frames match the prototype walk pixel for pixel. The
   other two are a half-painted bottom row on first entry to a group, which
   stock Nikon shows in QEMU too.
-- QEMU font check: the d9 name drawn with each of Nikon's 36-pixel menu
-  fonts, next to Nikon's own rows. Font table entry 94 matches them.
-  Entry 0, which the first build used, is fixed-width.
+- QEMU font check. Nikon draws its row names in face 16 at 75% width,
+  which none of the label fonts has. The module builds the d9 text
+  layout with those two values through Nikon's own layout code, then puts
+  back the font entry it borrowed. With d10's text shown in d9, the two
+  rows match pixel for pixel. The borrowed entry reads back unchanged.
 - Rebuilds: NEFX `f733cefa`, JPEG `2d8722a8`, merge8 `d16a3ef0`, trap log
   `542dcd85`, LV boost `2f9a79af`, video rotation `202aae14` and playback
   log `8a7982ca` are byte-identical.
@@ -116,5 +118,6 @@ December 4, 2026. Staged over the LV boost probe.
 - **Font.** The d9 name is drawn in the module's monospaced font, so its
   letter and word spacing doesn't match Nikon's rows. The label is
   registered with font 0; Nikon's rows use its proportional menu font.
-  Fixed in `0a541ae7`, which uses font table entry 94, the font of
-  Nikon's own rows. That build hasn't run on the camera yet.
+  `0a541ae7` switched to font table entry 94. On the camera that was
+  still wider and rounder than Nikon's rows, which use a face no label
+  font has. Fixed in `99f8c313`, which hasn't run on the camera yet.

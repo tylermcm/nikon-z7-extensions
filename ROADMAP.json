@@ -139,6 +139,13 @@
       "local_review": "SUBJECT_TRACKING_RESEARCH.md"
     },
     {
+      "id": "starlight-view",
+      "name": "Starlight view (photo Lv)",
+      "status": "partial",
+      "remaining": "Camera-verified Dec 4 (99f8c313): Custom Setting d9 after d8, Nikon's d9-d11 shown as d10-d12, ON brightens every photo live-view upload by about 2 EV, photos and movie mode unchanged, saved in Z7SLV.DAT, name drawn in Nikon's row style. Remaining: EVF check, My Menu and Recent settings codes, Reset custom settings, help text.",
+      "local_review": "STARLIGHT_VIEW_TEST.md"
+    },
+    {
       "id": "pixel-shift",
       "name": "Pixel shift shooting",
       "status": "partial",

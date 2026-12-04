@@ -51,6 +51,12 @@ still require an exact installation/recovery assessment and explicit approval.
 Offline checks do not establish camera appearance, recording behavior, AF/IBIS
 behavior, card durability or recovery.
 
+Starlight view (photo Lv) is camera-verified on the original Z7 (December 4):
+Custom Setting d9, after d8, with Nikon's d9-d11 shown as d10-d12. ON
+brightens photo live view by about 2 EV; photos and movie mode are
+unchanged. Remaining: the EVF, My Menu and Recent settings codes, and Reset
+custom settings. See [STARLIGHT_VIEW_TEST.md](STARLIGHT_VIEW_TEST.md).
+
 Pixel shift is camera-verified on the original Z7 for four shots: the Photo
 shooting menu entry, one-press capture of uncompressed 14-bit NEFs, and an
 in-camera merge to TIF with alignment and brightness matching (November 28,

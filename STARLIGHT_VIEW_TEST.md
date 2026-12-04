@@ -1,8 +1,7 @@
 # Starlight view (photo Lv)
 
-December 4, 2026. Experimental. Builds `fcdc6e46` and `0a541ae7` ran on the
-camera on December 4; see [Camera run](#camera-run). This build changes only
-how the d9 name is drawn.
+December 4, 2026. Experimental. Verified on the camera on December 4; see
+[Camera run](#camera-run).
 
 | | |
 | --- | --- |
@@ -120,4 +119,7 @@ December 4, 2026. Staged over the LV boost probe.
   registered with font 0; Nikon's rows use its proportional menu font.
   `0a541ae7` switched to font table entry 94. On the camera that was
   still wider and rounder than Nikon's rows, which use a face no label
-  font has. Fixed in `99f8c313`, which hasn't run on the camera yet.
+  font has.
+- **Font fixed.** `99f8c313` draws the d9 name the way Nikon draws its own
+  rows. On the camera the owner found it looks the same as the rows
+  around it.

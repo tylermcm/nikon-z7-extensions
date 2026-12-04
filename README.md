@@ -1,11 +1,13 @@
-# Nikon Z7 Extensions — Pixel Shift, Shutter Sound and Custom Grids for the Original Nikon Z7
+# Nikon Z7 Extensions — Starlight View, Pixel Shift, Shutter Sound and Custom Grids for the Original Nikon Z7
 
 *Formerly known as WonderLanternZ7.*
 
 Experimental, source-only firmware extensions for the **original Nikon Z7
 (C 3.80)**:
+- **Starlight view (photo Lv)**, hardware verified: a Custom Setting (d9)
+  that brightens photo live view in the dark, as on Nikon's newer bodies;
 - **pixel shift**, hardware verified: 4/8/16-shot groups from Nikon's Photo
-  shooting menu, with a computer merge;
+  shooting menu, with an in-camera merge to TIF and DNG;
 - a **shutter sound in Silent photography**;
 - **upside-down photo orientation** and in-camera playback;
 - custom framing grids, rear-LCD battery percentage, configurable LCD DISP
@@ -27,7 +29,19 @@ This is not an official Nikon or Wonder Lantern release. Component licenses,
 credits and notices are preserved; see [CREDITS.md](CREDITS.md) and
 [UPSTREAMS.json](UPSTREAMS.json).
 
-## News: pixel shift is hardware verified on the original Nikon Z7 (November 28, 2026)
+## News: Starlight view on the original Nikon Z7 (December 4, 2026)
+
+The original Z7 now has **Starlight view (photo Lv)**, the Custom Setting
+Nikon's newer bodies use to brighten live view in the dark: **MENU → Custom
+Settings → d9 Starlight view (photo Lv)**. With it ON, photo live view is
+about 2 EV brighter and stays bright on a dark subject. Photos and movie
+mode are unchanged. The new row sits after d8 and looks like Nikon's own
+rows; Nikon's d9–d11 move down to d10–d12. It is **verified on the
+camera**. Read the
+**[Starlight view release note](RELEASE_NOTES_2026-12-04_STARLIGHT_VIEW.md)**,
+which also covers the in-camera pixel-shift merge (TIF, DNG and 8 shots).
+
+## Earlier: pixel shift is hardware verified on the original Nikon Z7 (November 28, 2026)
 
 Pixel shift is now a menu feature: **MENU → Photo shooting → Pixel shift
 shooting**. One full press takes a group of 4, 8 or 16 shots, each moved by
@@ -64,8 +78,8 @@ offline; the new workflow and 16/32-shot geometry still need camera tests.
 
 The newer [Nikon-style settings candidate](LCD_PIXEL_NIKON_MENU_TEST.md) adds
 Off/single/series modes, 4/8/16/32 shots, selectable delay and interval, and
-saved count/timing preferences. Its bracketing and folder-management entries
-are unavailable pending original-Z7 integration. It remains an offline candidate.
+saved count/timing preferences. It became the hardware-verified Photo shooting
+menu feature above.
 
 ## Nikon Z7 LCD features and compatibility
 
@@ -74,12 +88,13 @@ Hardware observations below are limited to the project owner's original Z7.
 
 | Feature | Current status |
 | --- | --- |
+| Starlight view (photo Lv), Custom Setting d9 | **Hardware verified** on the owner's camera: brighter photo live view that stays bright on dark subjects, no blink after a shot, photos and movie mode unchanged, setting saved across power off. Nikon's d9–d11 show as d10–d12. EVF not checked. See the [release note](RELEASE_NOTES_2026-12-04_STARLIGHT_VIEW.md). |
 | Custom framing grids: 4x4, 3x3, Golden ratio, Center cross, 6x6 and Off | Selected layouts owner-tested; all five shapes have offline geometry checks. |
 | Rear-LCD battery percentage | Owner-tested ON/OFF and preference retention, with saved-record checks. |
 | Four configurable LCD DISP presets | Custom pages retention, menu navigation and DISP cycling owner-tested; a combined owner smoke test also covered the conditional focal-display step. Individual lens/telemetry coverage remains limited. |
 | Saved grid shape and display settings | Center cross and 6x6 restored after shutdown; Center cross also after battery removal. Both v3 slots verified, with prior record and older files preserved. Representative combined LCD smoke test passed; exhaustive hardware combinations remain unverified. |
 | Basic shooting and playback | Combined owner smoke pass for autofocus, single photos, playback/photo zoom, return to shooting and normal restart; not a full capture/lifecycle validation. |
-| Pixel shift (Photo shooting menu, computer merge) | **Hardware verified** on the owner's camera: 4/8/16 shots, AE bracketing, new folder, OK cancel, and temporary setup with restore. Raw files show the planned shift patterns; merge with [`merge_z7_pixel_shift.py`](tools/merge_z7_pixel_shift.py). Menu row label blank; 32 shots and in-camera merge not available. See the [release note](RELEASE_NOTES_2026-11-28_PIXEL_SHIFT_HARDWARE_VERIFIED.md). |
+| Pixel shift (Photo shooting menu, computer merge) | **Hardware verified** on the owner's camera: 4/8/16 shots, AE bracketing, new folder, OK cancel, and temporary setup with restore. Raw files show the planned shift patterns; merge with [`merge_z7_pixel_shift.py`](tools/merge_z7_pixel_shift.py). In-camera merge to TIF and DNG (4 and 8 shots) is hardware verified, byte-for-byte equal to the computer merge. Menu row label blank. See the [release note](RELEASE_NOTES_2026-11-28_PIXEL_SHIFT_HARDWARE_VERIFIED.md) and [LCD_PIXEL_MERGE8_TEST.md](LCD_PIXEL_MERGE8_TEST.md). |
 | Shutter sound in Silent photography | Owner-tested: a click on every photo and burst frame, volume OFF/1–9, up to ten selectable sounds in a `SHUTTER` folder. |
 | Upside-down photos | Owner-tested: saved with EXIF Orientation 3 and shown the right way up in in-camera playback. |
 | AF-area buttons (Fn1, Fn2, AF-ON, sub-selector, movie) | Built; offline and emulator checks pass. Camera test pending. |
@@ -135,6 +150,15 @@ full press takes 4, 8 or 16 shots moved by the camera's own in-body
 stabilisation, and a computer merges them. It is hardware verified on the
 owner's camera; see the
 [hardware-verified release note](RELEASE_NOTES_2026-11-28_PIXEL_SHIFT_HARDWARE_VERIFIED.md).
+
+### Does the original Nikon Z7 have Starlight view?
+
+Not from Nikon. Starlight view (photo Lv) came with newer bodies such as the
+Z8, Z9, Zf and Z6III. This project's experimental module adds it as Custom
+Setting d9 on a Z7 running C 3.80. It brightens photo live view by about
+2 EV without changing photos or the display's frame rate, so very dark
+scenes look noisy. It is hardware verified on the owner's camera; see the
+[Starlight view release note](RELEASE_NOTES_2026-12-04_STARLIGHT_VIEW.md).
 
 ### Can the Nikon Z7 play a shutter sound in Silent photography?
 
@@ -310,6 +334,8 @@ capture timing, recording, recovery or compatibility with other camera models.
 - [FLASH_ASSESSMENT.md](FLASH_ASSESSMENT.md): private EG preparation, updater evidence and hardware recovery limits.
 - [SHUTTER_TRIGGER_FIX.md](SHUTTER_TRIGGER_FIX.md): capture-hook correction and diagnostics after working Preview but silent capture.
 - [SHUTTER_SOUND_SD_PORT.md](SHUTTER_SOUND_SD_PORT.md): SD-module shutter sound (no firmware patch): sound-service bindings, playback module, trigger probe; camera field tests in [SHUTTER_SOUND_FIELD_TEST.md](SHUTTER_SOUND_FIELD_TEST.md); sound-on-photo test in [SHUTTER_SOUND_ON_PHOTO_TEST.md](SHUTTER_SOUND_ON_PHOTO_TEST.md); LCD module with a volume setting in [LCD_SHUTTER_SOUND_TEST.md](LCD_SHUTTER_SOUND_TEST.md); with the upside-down EXIF fix in [LCD_EXIF_ORIENTATION_TEST.md](LCD_EXIF_ORIENTATION_TEST.md); sound folder in [LCD_SOUND_FOLDER_TEST.md](LCD_SOUND_FOLDER_TEST.md); upside-down playback in [LCD_INVERTED_PLAYBACK_TEST.md](LCD_INVERTED_PLAYBACK_TEST.md).
+- [RELEASE_NOTES_2026-12-04_STARLIGHT_VIEW.md](RELEASE_NOTES_2026-12-04_STARLIGHT_VIEW.md): Starlight view (photo Lv) as Custom Setting d9, hardware verified, plus the in-camera merge and other work since the pixel-shift release.
+- [STARLIGHT_VIEW_TEST.md](STARLIGHT_VIEW_TEST.md): the Starlight view build, checks, camera steps and camera runs; the live-view probe before it in [LV_BOOST_PROBE_TEST.md](LV_BOOST_PROBE_TEST.md).
 - [RELEASE_NOTES_2026-11-28_PIXEL_SHIFT_HARDWARE_VERIFIED.md](RELEASE_NOTES_2026-11-28_PIXEL_SHIFT_HARDWARE_VERIFIED.md): pixel shift is hardware verified as a Photo shooting menu feature (what was tested, fixes, limits).
 - [RELEASE_NOTES_2026-11-27_PIXEL_SHIFT.md](RELEASE_NOTES_2026-11-27_PIXEL_SHIFT.md): pixel shift works* on the original Z7 (the first test series, measurements, limits).
 - [PIXEL_SHIFT_RESEARCH.md](PIXEL_SHIFT_RESEARCH.md): the full pixel-shift build and measurement history, from the first telemetry read to the calibrated series and merge; tools [`merge_z7_pixel_shift.py`](tools/merge_z7_pixel_shift.py) and [`measure_z7_raw_shift.py`](tools/measure_z7_raw_shift.py).

@@ -1,6 +1,7 @@
 # Starlight view (photo Lv)
 
-December 4, 2026. Experimental. Not yet run on the camera.
+December 4, 2026. Experimental. It ran on the camera on December 4; see
+[Camera run](#camera-run).
 
 | | |
 | --- | --- |
@@ -101,3 +102,15 @@ Shoot in P or A mode, any lens. Start in a normally lit room.
 If the menu or live view freezes, switch the camera off. If it won't switch
 off, take the battery out. Then the restore script puts the everyday module
 back.
+
+## Camera run
+
+December 4, 2026. Staged over the LV boost probe.
+
+- **Works as intended.** The owner went through the camera steps and
+  everything behaved as described above.
+- **Menu.** Group d reads d9 Starlight view (photo Lv) OFF, d10 Framing grid
+  display, d11 Peaking highlights, d12 View all in continuous mode, then e1.
+- **Font.** The d9 name is drawn in the module's monospaced font, so its
+  letter and word spacing doesn't match Nikon's rows. The label is
+  registered with font 0; Nikon's rows use its proportional menu font.

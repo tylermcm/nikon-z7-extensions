@@ -28,6 +28,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,required=True)
     profiles=p.add_mutually_exclusive_group()
     p.add_argument('--trap-log',action='store_true',help='Read-only AF logger; may be combined with --pixel-merge-nefx')
+    p.add_argument('--lv-boost',action='store_true',help='EXPERIMENTAL: --pixel-merge-nefx plus the live-view boost probe (lv_boost.h: every other live color upload gets +2 EV, log Z7LVB.DAT on the card)')
     profiles.add_argument('--persistent',action='store_true',help='Build the v1 display-preference journal trial; grid layout stays in RAM')
     profiles.add_argument('--startup-grid',action='store_true',help='Build the persistence comparison with initial grid invalidation limited to actual deltas')
     profiles.add_argument('--grid-persistence',action='store_true',help='Save grid shape in separate Z7DSP v3 preference journals; legacy Z7CFG is read-only fallback')
@@ -82,6 +83,9 @@ def main():
     if a.trap_log:
         assert not any(v for k,v in vars(a).items() if k not in ('trap_log','pixel_merge_nefx','output')), 'trap-log supports only the NEFX overlay'
         a.pixel_nikon_menu=True
+    if a.lv_boost:
+        assert not any(v for k,v in vars(a).items() if k not in ('lv_boost','pixel_merge_nefx','output')),'lv-boost builds on the NEFX line only'
+        a.pixel_merge_nefx=True
     if a.color_probe:
         a.color_style=True
     if a.color_style:
@@ -169,6 +173,8 @@ def main():
         source=ROOT/'z7-native-modules/plugins/lcd_color_probe_checkpoint.c'
     if a.trap_log:
         source=ROOT/'z7-native-modules/plugins'/('lcd_trap_log_nefx_checkpoint.c' if a.pixel_merge_nefx else 'lcd_trap_log_checkpoint.c')
+    if a.lv_boost:
+        source=ROOT/'z7-native-modules/plugins/lcd_lv_boost_checkpoint.c'
     packet,meta=build(source,zig=ZIG.resolve(),function_details=functions)
     again,other=build(source,zig=ZIG.resolve(),function_details=other_functions)
     assert packet==again and meta==other and functions==other_functions
@@ -196,6 +202,8 @@ def main():
     meta['configuration']['pixel_menu']=a.pixel_menu
     if a.trap_log:
         meta['configuration']['trap_log']=True
+    if a.lv_boost:
+        meta['configuration']['lv_boost']=True
     if 'z7_about_mark' in meta['symbols']:
         meta['module_id']='%08X'%module_id(packet,meta,functions)
     meta['configuration']['pixel_nikon_menu']=a.pixel_nikon_menu

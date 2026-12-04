@@ -169,6 +169,9 @@ static void persistence_worker(void)
 #ifdef Z7_COLOR_LOG
         z7_clr_worker();
 #endif
+#ifdef Z7_LV_BOOST
+        z7_lvb_worker();
+#endif
 #ifdef Z7_PRECAP_LOG
         z7_pre_worker();
 #endif

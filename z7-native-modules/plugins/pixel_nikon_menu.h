@@ -86,6 +86,12 @@ static void z7_pn_set_mode(uint32_t mode)
 #ifdef Z7_COLOR_LOG
 #include "color_table_log.h"
 #endif
+#ifdef Z7_LV_BOOST
+#ifdef Z7_COLOR_LOG
+#error "lv_boost.h and the color logger both own upload worker A"
+#endif
+#include "lv_boost.h"
+#endif
 #ifdef Z7_PRECAP_LOG
 #include "precap_log.h"
 #endif

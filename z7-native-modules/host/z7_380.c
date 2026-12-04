@@ -131,7 +131,16 @@ _Static_assert(sizeof(api) == 44, "Worker API prefix layout");
 static void *allocate(uint32_t n) { return FN(0x1016fe39u, void *, uint32_t, uint32_t)(n, 0); }
 static void release(void *p) { FN(0x1016fe4bu, void, void *)(p); }
 static void delay(uint32_t n) { FN(0x1017081fu, void, uint32_t)(n); }
+#ifdef Z7_HOST_HARDENED
+void z7_host_yield(void) { delay(1); }
+static void invalidate(void *p, uint32_t n) { FN(0x101e9fadu, void, void *, uint32_t)(p, n); }
+#define DISPLAY_BEGIN(s) do { (s)->display_running = 1; __asm__ volatile("" ::: "memory"); } while (0)
+#define DISPLAY_END(s) do { __asm__ volatile("" ::: "memory"); (s)->display_running = 0; } while (0)
+#else
 static void invalidate(void *p, uint32_t n) { FN(0x101e9f77u, void, void *, uint32_t)(p, n); }
+#define DISPLAY_BEGIN(s) do { } while (0)
+#define DISPLAY_END(s) do { } while (0)
+#endif
 static uint32_t close_file(uint32_t *file) { return FN(0x102d85f3u, uint32_t, uint32_t *)(file); }
 static uint32_t read_file(uint32_t *file, void *p, uint32_t n, uint32_t *actual)
 {
@@ -140,6 +149,9 @@ static uint32_t read_file(uint32_t *file, void *p, uint32_t n, uint32_t *actual)
 static uint32_t valid_state(const struct z7_host_state *s)
 {
     if ((uintptr_t)s != Z7_HOST_STATE || s->magic != Z7_HOST_MAGIC) return 0;
+#ifdef Z7_HOST_HARDENED
+    if (*(const volatile uint32_t *)(uintptr_t)0xa18fd738u < 0xa9700100u) return 0;
+#endif
     for (uint32_t i = 0; i < 4; ++i) if (s->guards[i] != 0xa5a5a5a5u) return 0;
 #ifdef Z7_HOST_PARAMETERS
     for (uint32_t i = 0; i < 2; ++i) if (s->parameter_guards[i] != 0xa5a5a5a5u) return 0;
@@ -805,6 +817,11 @@ static struct z7_host_state *display_state(void)
 {
     struct z7_host_state *s = (struct z7_host_state *)(uintptr_t)Z7_HOST_STATE;
     if (!valid_state(s) || !__atomic_load_n(&s->display_ready, __ATOMIC_ACQUIRE) || !s->image) return 0;
+#ifdef Z7_HOST_HARDENED
+    /* One uncached recursion flag across all display callbacks. Conservative
+     * cross-hook fallback; not a mutex or an SMP admission guarantee. */
+    if (s->display_running) return 0;
+#endif
     return s;
 }
 static uint32_t register_disp_cycle(uint32_t (*callback)(void))
@@ -820,7 +837,9 @@ uint32_t z7_display_disp_cycle(void)
 {
     struct z7_host_state *s = display_state();
     if (!s || !s->disp_registered || !s->disp_cycle) return 0;
+    DISPLAY_BEGIN(s);
     uint32_t result = ((uint32_t (*)(void))(uintptr_t)s->disp_cycle)();
+    DISPLAY_END(s);
     return result == 0x100u || result == 2 ? result : 0;
 }
 static uint32_t register_after_gui_update(void (*callback)(void))
@@ -839,7 +858,9 @@ void z7_display_after_gui_update(void)
     if (!s || !s->gui_registered || !s->after_gui_update || s->gui_running ||
         *(const volatile uint32_t *)(uintptr_t)0xa1829b14u != (uint32_t)(uintptr_t)z7_gui_update_bridge) return;
     s->gui_running = 1;
+    DISPLAY_BEGIN(s);
     ((void (*)(void))(uintptr_t)s->after_gui_update)();
+    DISPLAY_END(s);
     s->gui_running = 0;
 }
 /* This original callback has no incoming stack arguments. Call its unchanged
@@ -898,7 +919,9 @@ uint32_t z7_display_information_cycle(void)
         s->information_cycle_running || s->information_update_running ||
         !information_bindings() || !information_context()) return 0;
     s->information_cycle_running = 1;
+    DISPLAY_BEGIN(s);
     uint32_t result = ((uint32_t (*)(void))(uintptr_t)s->information_cycle)();
+    DISPLAY_END(s);
     s->information_cycle_running = 0;
     return result == 0x100u || result == 2 ? result : 0;
 }
@@ -910,7 +933,9 @@ uint32_t z7_display_before_information_update(void)
         s->information_cycle_running || s->information_update_running ||
         !information_bindings() || !information_context()) return 1;
     s->information_update_running = 1;
+    DISPLAY_BEGIN(s);
     ((void (*)(void))(uintptr_t)s->before_information_update)();
+    DISPLAY_END(s);
     s->information_update_running = 0;
     return information_context();
 }
@@ -932,6 +957,9 @@ __attribute__((naked)) void z7_information_update_bridge(void)
         "2: pop {r0, r1}\n"
         "msr APSR_nzcvq, r0\n"
         "pop.w {r0-r12, lr}\n"
+#ifdef Z7_HOST_HARDENED
+        "mov.w r0, #0\n"
+#endif
         "bx lr\n");
 }
 const uint16_t *z7_display_grid_source(void)
@@ -939,7 +967,9 @@ const uint16_t *z7_display_grid_source(void)
     const uint16_t *native = (const uint16_t *)(uintptr_t)0x1064fd90u;
     struct z7_host_state *s = display_state();
     if (!s || !s->display.grid_source) return native;
+    DISPLAY_BEGIN(s);
     const uint16_t *table = s->display.grid_source(native);
+    DISPLAY_END(s);
     if ((uintptr_t)table % 2 || !within((uintptr_t)table, s->image, s->memory_size, 96)) return native;
     for (uint32_t i = 0; i < 3; ++i)
         if (!table[i * 16 + 5] || table[i * 16 + 5] > 8 ||
@@ -949,17 +979,25 @@ const uint16_t *z7_display_grid_source(void)
 void z7_display_grid_geometry(void)
 {
     struct z7_host_state *s = display_state();
-    if (s && s->display.grid_geometry) s->display.grid_geometry((void *)(uintptr_t)0xa2020c2cu);
+    if (s && s->display.grid_geometry) { DISPLAY_BEGIN(s); s->display.grid_geometry((void *)(uintptr_t)0xa2020c2cu); DISPLAY_END(s); }
 }
 uint32_t z7_display_scalar(uint32_t key, uint32_t value)
 {
     struct z7_host_state *s = display_state();
-    return s && s->display.scalar_value ? s->display.scalar_value(key, value) : value;
+    if (!s || !s->display.scalar_value) return value;
+    DISPLAY_BEGIN(s);
+    uint32_t result = s->display.scalar_value(key, value);
+    DISPLAY_END(s);
+    return result;
 }
 uint32_t z7_display_histogram_gate(uint32_t state)
 {
     struct z7_host_state *s = display_state();
-    return s && s->display.histogram_gate ? !!s->display.histogram_gate(state) : state == 2;
+    if (!s || !s->display.histogram_gate) return state == 2;
+    DISPLAY_BEGIN(s);
+    uint32_t result = !!s->display.histogram_gate(state);
+    DISPLAY_END(s);
+    return result;
 }
 void z7_display_before_paint(void)
 {
@@ -986,18 +1024,21 @@ void z7_display_before_paint(void)
             s->grid_menu_committed = 1;
         }
     }
-    if (s && s->display.before_paint) s->display.before_paint();
+    if (s && s->display.before_paint) { DISPLAY_BEGIN(s); s->display.before_paint(); DISPLAY_END(s); }
 }
 void z7_display_after_paint(void)
 {
     struct z7_host_state *s = display_state();
-    if (s && s->display.after_paint) s->display.after_paint();
+    if (s && s->display.after_paint) { DISPLAY_BEGIN(s); s->display.after_paint(); DISPLAY_END(s); }
 }
 void z7_display_before_update(void)
 {
     struct z7_host_state *s = display_state();
-    if (s && s->update_registered && s->before_update)
+    if (s && s->update_registered && s->before_update) {
+        DISPLAY_BEGIN(s);
         ((void (*)(void))(uintptr_t)s->before_update)();
+        DISPLAY_END(s);
+    }
 }
 
 /* Original cache helpers step by 64 bytes and invalidate one or more extra
@@ -1050,12 +1091,20 @@ __attribute__((noinline)) void z7_module_result(struct z7_host_state *s)
     __asm__ volatile("" :: "r"(s) : "memory");
 }
 
+#ifdef Z7_HOST_HARDENED
+#include "hardened.h"
+#endif
+
 uint32_t z7_module_load_once(struct z7_host_state *s)
 {
     if (!valid_state(s)) return Z7_HOST_BAD_STATE;
     if (s->image || s->allocation) return Z7_HOST_ALREADY_LOADED;
     /* A failed close is never retried using a possibly stale/recycled handle. */
     if (s->retained_fd != UINT32_MAX) return Z7_HOST_CLOSE_FAILED;
+#ifdef Z7_HOST_HARDENED
+    uint32_t update = z7_host_update_present(s);
+    if (update) return update;
+#endif
     uint32_t file[10];
     for (uint32_t i = 0; i < 10; ++i) ((volatile uint32_t *)file)[i] = 0;
     FN(0x102d8563u, void, uint32_t *, const char *)(file, "A:\\Z7APP.BIN");
@@ -1086,6 +1135,9 @@ uint32_t z7_module_load_once(struct z7_host_state *s)
                     }
                     for (uint32_t i = 0; i < count; ++i) raw[offset + i] = staging[i];
                     offset += count;
+#ifdef Z7_HOST_HARDENED
+                    if (!(offset & 65535u)) z7_host_yield();
+#endif
                 }
             }
         }
@@ -1147,6 +1199,9 @@ uint32_t z7_module_load_once(struct z7_host_state *s)
     s->grid_metadata = s->grid_callbacks = s->grid_menu_registered = s->grid_menu_committed = 0;
     for (uint32_t i = 0; i < sizeof(s->display) / 4; ++i)
         ((volatile uint32_t *)&s->display)[i] = 0;
+#ifdef Z7_HOST_HARDENED
+    z7_host_yield();
+#endif
     s->module_result = z7_module_call(body, info.entry_offset);
     s->loading_image = s->loading_image_size = s->loading_memory_size = 0;
     if (s->module_result) {
@@ -1237,6 +1292,9 @@ void z7_module_boot(void)
     static const uint8_t name[8] = {'Z','7','M','O','D',0,0,0};
     for (uint32_t i = 0; i < 8; ++i) descriptor[16 + i] = name[i];
     descriptor[26] = descriptor[27] = 0;
+#ifdef Z7_HOST_HARDENED
+    descriptor[4] = 40; /* Below surveyed firmware/card/storage priorities. */
+#endif
     FN(0x1017074bu, uint32_t, void *, void (*)(struct z7_host_state *), void *)(s, z7_module_worker, descriptor);
     if ((int32_t)s->task[0] <= 0) { s->status = Z7_HOST_TASK_FAILED; return; }
     __asm__ volatile("dmb sy" ::: "memory");

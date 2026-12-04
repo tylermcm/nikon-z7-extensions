@@ -35,7 +35,7 @@ PRESET = 'sd-module-host-emulator-only'
 DISPLAY_PRESET = 'sd-display-host-emulator-only'
 
 
-def add_display_hooks(plan, symbols):
+def add_display_hooks(plan, symbols, hardened=False):
     """Thin stock-fallback bridges; module callbacks are staged by the C host."""
     helpers = {name: plan.alloc(bytes(size)) for name, size in
                dict(grid_source=128, grid_geometry=192, scalar_original=64,
@@ -64,6 +64,19 @@ def add_display_hooks(plan, symbols):
         mov r0,r4; ldr r1,[r5]; {call(symbols['z7_display_scalar'])} str r0,[r5];
         done: pop.w {{r0-r3,r12,lr}}; msr APSR_nzcvq,r7; pop {{r4-r8,pc}};
     '''
+    if hardened:
+        # The literal call thunk uses r12. Preserve the incoming scratch value
+        # across the original scalar body as well as the optional callback.
+        code['scalar'] = 'push.w {r12,lr}; ' + code['scalar'].replace(
+            'pop {r4-r8,pc};', 'pop.w {r4-r8,lr}; pop.w {r12,pc};')
+        # Invalid catalogue IDs can leave r1 pointing at the native frame's
+        # expired scratch word. Account for our extra 32-byte call frame;
+        # preserve even that caller-scratch register in strict window tests.
+        code['scalar'] = code['scalar'].replace('mrs r7,apsr;', '''mrs r7,apsr;
+            cmp r0,#0; bne scalar_scratch_done;
+            sub.w r8,sp,#16; cmp r1,r8; bne scalar_scratch_done;
+            add.w r1,r1,#32; scalar_scratch_done:
+        ''')
     for name, prologue, yes, no in (('histogram', True, 0x103ebb7a, 0x103ebba0),
                                      ('widget', False, 0x1036d594, 0x1036d59c)):
         begin = f'{c("r0", 0xa201d4d0)} push {{r4,lr}}; movs r4,#0;' if prologue else ''
@@ -391,7 +404,7 @@ def add_navigation_hook(plan,symbols):
                 mode='0xa182df80',slots='0xa182df88',original_functions='0x11eca19c')
 
 
-def compile_host(base, zig=ZIG, highlight_hooks=False, parameter_hooks=False, frame_permission_hooks=False, cached_frame_permission_hooks=False, owned_frame_coordination_hooks=False, native_warning_transaction_hooks=False, native_cache_copy_hooks=False, graphics_queue_hooks=False,navigation_hooks=False,touch_hooks=False,touch_original=0,symbol_details=None,retry_read_failures=False):
+def compile_host(base, zig=ZIG, highlight_hooks=False, parameter_hooks=False, frame_permission_hooks=False, cached_frame_permission_hooks=False, owned_frame_coordination_hooks=False, native_warning_transaction_hooks=False, native_cache_copy_hooks=False, graphics_queue_hooks=False,navigation_hooks=False,touch_hooks=False,touch_original=0,symbol_details=None,retry_read_failures=False,hardened=False):
     """Fixed-address, BSS-free host; all writable state is explicitly reserved."""
     temporary = ROOT / '.private/tmp'
     temporary.mkdir(parents=True, exist_ok=True)
@@ -418,6 +431,7 @@ def compile_host(base, zig=ZIG, highlight_hooks=False, parameter_hooks=False, fr
                 *(['-DZ7_HOST_NAVIGATION=1'] if navigation_hooks else []),
                 *(['-DZ7_HOST_TOUCH=1',f'-DZ7_TOUCH_ORIGINAL={touch_original | 1}u'] if touch_hooks else []),
                 *(['-DZ7_HOST_RETRY_READ_FAILURES=1'] if retry_read_failures else []),
+                *(['-DZ7_HOST_HARDENED=1'] if hardened else []),
                 '-c', str(COMPONENT / 'host' / source), '-o', str(obj)], check=True, env=environment)
             objects.append(str(obj))
         linker = folder / 'host.ld'
@@ -468,7 +482,11 @@ ASSERT(SIZEOF(.bss) == 0, "Host must not contain unreserved BSS");
     return code, symbols
 
 
-def build_image(container, zig=ZIG, display_hooks=False, highlight_hooks=False, parameter_hooks=False, frame_permission_hooks=False, cached_frame_permission_hooks=False, owned_frame_coordination_hooks=False, native_warning_transaction_hooks=False, native_cache_copy_hooks=False, graphics_queue_hooks=False,navigation_hooks=False,touch_hooks=False,retry_read_failures=False,extend_movie_duration=False):
+def build_image(container, zig=ZIG, display_hooks=False, highlight_hooks=False, parameter_hooks=False, frame_permission_hooks=False, cached_frame_permission_hooks=False, owned_frame_coordination_hooks=False, native_warning_transaction_hooks=False, native_cache_copy_hooks=False, graphics_queue_hooks=False,navigation_hooks=False,touch_hooks=False,retry_read_failures=False,extend_movie_duration=False,hardened=False):
+    if hardened and (not display_hooks or any((highlight_hooks, parameter_hooks, frame_permission_hooks,
+            cached_frame_permission_hooks, owned_frame_coordination_hooks, native_warning_transaction_hooks,
+            native_cache_copy_hooks, graphics_queue_hooks, navigation_hooks, touch_hooks, extend_movie_duration))):
+        raise ValueError('Hardened host requires the API44 display profile and its unchanged 14 patch sites')
     if highlight_hooks and not display_hooks:
         raise ValueError('Highlight host requires the display host profile')
     if parameter_hooks and not highlight_hooks:
@@ -515,7 +533,7 @@ def build_image(container, zig=ZIG, display_hooks=False, highlight_hooks=False, 
         # stack/argument effects and continue at the original comparison.
         touch_original = plan.alloc(bytes(24))
         plan.put(touch_original,touch_expected+jump(touch_original+12,0x103319e5,12))
-    code, symbols = compile_host(plan.address, zig, highlight_hooks, parameter_hooks, frame_permission_hooks, cached_frame_permission_hooks, owned_frame_coordination_hooks, native_warning_transaction_hooks, native_cache_copy_hooks, graphics_queue_hooks,navigation_hooks,touch_hooks,touch_original,retry_read_failures=retry_read_failures)
+    code, symbols = compile_host(plan.address, zig, highlight_hooks, parameter_hooks, frame_permission_hooks, cached_frame_permission_hooks, owned_frame_coordination_hooks, native_warning_transaction_hooks, native_cache_copy_hooks, graphics_queue_hooks,navigation_hooks,touch_hooks,touch_original,retry_read_failures=retry_read_failures,hardened=hardened)
     host_address = plan.alloc(code)
     cold_size = 320 if touch_hooks else 288 if navigation_hooks else 256 if graphics_queue_hooks else 224 if native_cache_copy_hooks else 192 if owned_frame_coordination_hooks else 160
     cold_address = plan.alloc(bytes(cold_size))
@@ -547,7 +565,7 @@ def build_image(container, zig=ZIG, display_hooks=False, highlight_hooks=False, 
     plan.edit(AUTOOP_BINDING, struct.pack('<I', symbols['z7_autoop_init']),
               'Call original AUTOOP initializer before scheduling the isolated module loader',
               expected=struct.pack('<I', 0x102697f5))
-    display_bridges = add_display_hooks(plan, symbols) if display_hooks else {}
+    display_bridges = add_display_hooks(plan, symbols, hardened) if display_hooks else {}
     highlight_bridges = add_highlight_hooks(plan, symbols, owned_frame_coordination_hooks, native_warning_transaction_hooks) if highlight_hooks else {}
     frame_permission_bridges = add_frame_permission_hook(plan, symbols) if frame_permission_hooks and not native_warning_transaction_hooks else {}
     cached_frame_bridges = add_cached_frame_hooks(plan, symbols) if cached_frame_permission_hooks and not native_warning_transaction_hooks else {}
@@ -569,6 +587,12 @@ def build_image(container, zig=ZIG, display_hooks=False, highlight_hooks=False, 
         module_path='A:\\Z7APP.BIN', module_target='0x03800007',
         source_files={str(p.relative_to(ROOT)).replace('\\', '/'): sha(p.read_bytes())
                       for p in sorted([*(COMPONENT / 'host').glob('*'), *(COMPONENT / 'sdk').glob('*')]) if p.is_file()})
+    import keystone
+    report['toolchain'] = dict(zig_sha256=sha(Path(zig).read_bytes()), keystone_version=keystone.__version__)
+    if hardened:
+        report.update(hardened=True, api_bytes=44, loader_priority=40, module_memory_cap=2 << 20,
+                      update_guard_names=['A:\\EG161080.BIN', 'A:\\Z_7_0380.BIN'],
+                      held_key_bypass=False, display_guard='uncached shared recursion flag')
     report['retry_read_failures'] = bool(retry_read_failures)
     report['extend_movie_duration'] = bool(extend_movie_duration)
     if movie_duration is not None:
@@ -629,8 +653,10 @@ def validate_candidate(path, report_path, stock_path, zig=ZIG):
                                    actual.get('owned_frame_coordination_hooks', False), actual.get('native_warning_transaction_hooks', False),
                                    actual.get('native_cache_copy_hooks', False),actual.get('graphics_queue_hooks',False),actual.get('navigation_hooks',False),actual.get('touch_hooks',False),
                                    retry_read_failures=actual.get('retry_read_failures',False),
-                                   extend_movie_duration=actual.get('extend_movie_duration',False))
-    if (Path(path).read_bytes() != expected[:-2] or actual != report or binascii.crc_hqx(expected, 0)):
+                                   extend_movie_duration=actual.get('extend_movie_duration',False),hardened=actual.get('hardened',False))
+    eg_path = Path(str(path).removesuffix('.main.bin') + '.eg.bin')
+    if (Path(path).read_bytes() != expected[:-2] or not eg_path.is_file() or eg_path.read_bytes() != expected or
+            actual != report or binascii.crc_hqx(eg_path.read_bytes(), 0)):
         raise ValueError('Module host candidate or report differs from independent rebuild')
     return dict(modified=True, independently_rebuilt=True, sha256=sha(expected[:-2]),
                 size=len(expected)-2, preset=report['preset'], camera_verified=False)
@@ -641,6 +667,7 @@ def main():
     parser.add_argument('--source', type=Path, default=ROOT / '.private/stock/Z_7_0380.bin')
     parser.add_argument('--zig', type=Path, default=ZIG)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--hardened', action='store_true', help='Opt in to offline API44 host hardening; requires --display-hooks')
     parser.add_argument('--display-hooks', action='store_true', help='Install guarded stock-fallback display bridges')
     parser.add_argument('--highlight-hooks', action='store_true', help='Opt in to experimental API48 source/consumer bridges; requires --display-hooks')
     parser.add_argument('--parameter-hooks', action='store_true', help='Opt in to API52 native highlight payload callback; requires --highlight-hooks')
@@ -678,8 +705,8 @@ def main():
         parser.error('--navigation-hooks requires --graphics-queue-hooks')
     if args.touch_hooks and not args.navigation_hooks:
         parser.error('--touch-hooks requires --navigation-hooks')
-    eg, report = build_image(args.source.read_bytes(), args.zig.resolve(), args.display_hooks, args.highlight_hooks, args.parameter_hooks, args.frame_permission_hooks, args.cached_frame_permission_hooks, args.owned_frame_coordination_hooks, args.native_warning_transaction_hooks, args.native_cache_copy_hooks,args.graphics_queue_hooks,args.navigation_hooks,args.touch_hooks,retry_read_failures=args.retry_read_failures,extend_movie_duration=args.extend_movie_duration)
-    repeated, second = build_image(args.source.read_bytes(), args.zig.resolve(), args.display_hooks, args.highlight_hooks, args.parameter_hooks, args.frame_permission_hooks, args.cached_frame_permission_hooks, args.owned_frame_coordination_hooks, args.native_warning_transaction_hooks, args.native_cache_copy_hooks,args.graphics_queue_hooks,args.navigation_hooks,args.touch_hooks,retry_read_failures=args.retry_read_failures,extend_movie_duration=args.extend_movie_duration)
+    eg, report = build_image(args.source.read_bytes(), args.zig.resolve(), args.display_hooks, args.highlight_hooks, args.parameter_hooks, args.frame_permission_hooks, args.cached_frame_permission_hooks, args.owned_frame_coordination_hooks, args.native_warning_transaction_hooks, args.native_cache_copy_hooks,args.graphics_queue_hooks,args.navigation_hooks,args.touch_hooks,retry_read_failures=args.retry_read_failures,extend_movie_duration=args.extend_movie_duration,hardened=args.hardened)
+    repeated, second = build_image(args.source.read_bytes(), args.zig.resolve(), args.display_hooks, args.highlight_hooks, args.parameter_hooks, args.frame_permission_hooks, args.cached_frame_permission_hooks, args.owned_frame_coordination_hooks, args.native_warning_transaction_hooks, args.native_cache_copy_hooks,args.graphics_queue_hooks,args.navigation_hooks,args.touch_hooks,retry_read_failures=args.retry_read_failures,extend_movie_duration=args.extend_movie_duration,hardened=args.hardened)
     if eg != repeated or report != second or binascii.crc_hqx(eg, 0):
         raise RuntimeError('Host build is not deterministic or CRC failed')
     output.mkdir(parents=True)

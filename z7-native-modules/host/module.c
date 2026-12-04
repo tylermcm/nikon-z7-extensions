@@ -4,6 +4,12 @@
  * Copyright (c) 2026 JKWTCN; modifications (c) 2026 WonderLanternZ7 contributors.
  */
 #include "module.h"
+#ifdef Z7_HOST_HARDENED
+void z7_host_yield(void);
+#define HOST_YIELD(i) do { if (((i) & 65535u) == 65535u) z7_host_yield(); } while (0)
+#else
+#define HOST_YIELD(i) do { } while (0)
+#endif
 
 static uint32_t word(const uint8_t *p)
 {
@@ -18,6 +24,7 @@ static uint32_t checksum(const uint8_t *data, uint32_t size)
 {
     uint32_t crc = ~0u;
     for (uint32_t i = 0; i < size; ++i) {
+        HOST_YIELD(i);
         crc ^= i >= 32 && i < 36 ? 0 : data[i];
         for (uint32_t bit = 0; bit < 8; ++bit)
             crc = (crc >> 1) ^ ((0u - (crc & 1)) & 0xedb88320u);
@@ -39,6 +46,10 @@ uint32_t z7_module_validate(const uint8_t *raw, uint32_t size,
         count > (Z7_MODULE_MAX_FILE - Z7_MODULE_HEADER - image) / 4 ||
         size != Z7_MODULE_HEADER + image + 4 * count)
         return Z7_MOD_BAD_HEADER;
+#ifdef Z7_HOST_HARDENED
+    /* Host policy only. API44 and the module file format are unchanged. */
+    if (image + bss > (2u << 20)) return Z7_MOD_BAD_HEADER;
+#endif
     for (uint32_t i = 36; i < Z7_MODULE_HEADER; i += 4)
         if (word(raw + i)) return Z7_MOD_BAD_HEADER;
     if (checksum(raw, size) != word(raw + 32)) return Z7_MOD_BAD_CRC;
@@ -72,8 +83,8 @@ uint32_t z7_module_prepare(const uint8_t *raw, uint32_t size,
         return Z7_MOD_BAD_DESTINATION;
     /* All validation, including every relocation, precedes the first write. */
     for (uint32_t i = 0; i < parsed.image_size; ++i)
-        destination[i] = raw[Z7_MODULE_HEADER + i];
-    for (uint32_t i = parsed.image_size; i < memory; ++i) destination[i] = 0;
+        { destination[i] = raw[Z7_MODULE_HEADER + i]; HOST_YIELD(i); }
+    for (uint32_t i = parsed.image_size; i < memory; ++i) { destination[i] = 0; HOST_YIELD(i); }
     for (uint32_t i = 0; i < parsed.relocation_count; ++i) {
         uint32_t offset = word(raw + Z7_MODULE_HEADER + parsed.image_size + 4 * i);
         put_word(destination + offset, word(destination + offset) + runtime_base);

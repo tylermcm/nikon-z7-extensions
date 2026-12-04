@@ -81,6 +81,9 @@ enum z7_host_status {
     Z7_HOST_ALLOC_FAILED, Z7_HOST_READ_FAILED, Z7_HOST_CLOSE_FAILED,
     Z7_HOST_INVALID_MODULE, Z7_HOST_INIT_FAILED, Z7_HOST_LOADED,
     Z7_HOST_TASK_FAILED, Z7_HOST_ALREADY_LOADED, Z7_HOST_BAD_STATE
+#ifdef Z7_HOST_HARDENED
+    , Z7_HOST_UPDATE_PRESENT
+#endif
 };
 struct z7_host_state {
     uint32_t task[8];
@@ -103,7 +106,12 @@ struct z7_host_state {
     uint32_t highlight_before_consumer, highlight_after_consumer;
     uint32_t highlight_source_running, highlight_consumer_running;
 #else
+#ifdef Z7_HOST_HARDENED
+    volatile uint32_t display_running;
+    uint32_t reserved[6];
+#else
     uint32_t reserved[7];
+#endif
 #endif
     uint32_t guards[4];
 #ifdef Z7_HOST_PARAMETERS

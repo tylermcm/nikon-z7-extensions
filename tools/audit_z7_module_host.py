@@ -33,6 +33,10 @@ class HostFixture(NativePNG):
         # Explicit cached-memory table fixture, not a claim about runtime MMU.
         self.u.mem_write(0xa29dbf18, struct.pack('<4I', 0, 0, 0, 0xffffffff))
         self.u.mem_write(STATE, bytes(report.get('state_bytes', STATE_BYTES)))
+        if report.get('hardened'):
+            self.u.mem_write(CURSOR, struct.pack('<I', STATE + STATE_BYTES))
+            from unicorn import UC_PROT_READ, UC_PROT_EXEC
+            self.u.mem_protect(0x10020000, (len(raw) + 4095) & ~4095, UC_PROT_READ | UC_PROT_EXEC)
         self.setword(32, MAGIC)
         self.setword(72, 0xffffffff)
         for off in range(240, 256, 4):
@@ -95,6 +99,10 @@ class HostFixture(NativePNG):
             op = bytes(u.mem_read(message + 0x9c, 1))[0]
             result = 0
             if op == 5:
+                if self.report.get('hardened') and self.cstring(words[4]) in self.report['update_guard_names']:
+                    self.events.append(('update-probe', self.cstring(words[4]), words[5], words[6]))
+                    self.ret(0x80000010)
+                    return
                 self.open_count += 1
                 self.events.append(('open', self.cstring(words[4]), words[5], words[6]))
                 if self.case == 'missing' or (self.case == 'delayed-card' and self.open_count < 3):
@@ -175,7 +183,7 @@ class HostFixture(NativePNG):
         else:
             if address == (self.report['symbols']['z7_module_result'] & ~1):
                 self.result_seen = True
-            if address == 0x101e9f9a:
+            if address in (0x101e9f9a, 0x101e9fd0):
                 self.cache.append(('native-invalidate-line', u.reg_read(UC_ARM_REG_R2)))
             if address in self.cache_pcs:
                 self.cache.append(('publish', address, self.cache_pcs[address]))
@@ -272,7 +280,7 @@ def audit(raw, report, stock, packet):
         created = next(e for e in f.events if e[0] == 'create')
         values = created[1]
         check(case + '-native-task-descriptor', values[0] == STATE and values[2] == 0x10170741 and
-              values[3] == 28 and values[4] == 8192 and values[11] == 1 and
+              values[3] == (40 if report.get('hardened') else 28) and values[4] == 8192 and values[11] == 1 and
               created[2] == b'Z7MOD\0\0\0'.hex())
         check(case + '-native-task-start-contract', f.start_count == (0 if case == 'task-create-error' else 1))
         check(case + '-full-width-kernel-task-id', f.words()[0] == (0xfffffffb if case == 'task-create-error' else 0x01000102) and

@@ -55,7 +55,7 @@ class NativePNG:
         self.live, self.allocations = {}, []
         self.attempts = self.frees = 0
         self.fail_allocation = fail_allocation
-        u.hook_add(UC_HOOK_CODE, self.hook)
+        self.native_code_hook = u.hook_add(UC_HOOK_CODE, self.hook)
 
     def ret(self, value):
         self.u.reg_write(UC_ARM_REG_R0, value)

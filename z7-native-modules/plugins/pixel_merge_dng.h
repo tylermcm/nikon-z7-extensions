@@ -22,7 +22,7 @@ _Static_assert(PMG_H%PMG_DNG_STRIP_ROWS==0,"whole strips");
 
 /* One output row of camera RGB on the 4x scale, black included. Same sampling
  * and brightness match as pmg_row, so the DNG and the TIF agree pixel for pixel. */
-static void pmg_row_dng(uint16_t *out,const uint16_t *const centre[4],uint32_t y,const struct pmg_frame *c,
+__attribute__((unused)) static void pmg_row_dng(uint16_t *out,const uint16_t *const centre[4],uint32_t y,const struct pmg_frame *c,
                         const struct pmg_plan plan[4])
 {
     for (uint32_t x=0;x<PMG_W;++x,out+=3) {
@@ -43,8 +43,34 @@ static void pmg_row_dng(uint16_t *out,const uint16_t *const centre[4],uint32_t y
     }
 }
 
+#ifdef Z7_PIXEL_MERGE8
+/* n frames (4 or 8, see pmg_row_n). Eight shots sum two samples per site, so
+ * the 4x scale takes one shift less: R and B x2, G (four samples) x1. */
+static void pmg_row_dng_n(uint16_t *out,const uint16_t *const centre[],uint32_t y,const struct pmg_frame *c,
+                          const struct pmg_plan plan[],uint32_t n)
+{
+    uint32_t ls=n>>3;
+    for (uint32_t x=0;x<PMG_W;++x,out+=3) {
+        uint32_t s[3]={0,0,0};
+        for (uint32_t k=0;k<n;++k) {
+            uint32_t rx=(uint32_t)((int32_t)(PMG_LEFT+x)+plan[k].ix),ry=(uint32_t)((int32_t)(PMG_TOP+y)+plan[k].iy);
+            uint32_t ch=(ry&1u)+(rx&1u),v=pmg_sample(centre[k]+rx,&plan[k]);
+            if (plan[k].gain!=1024u) {
+                uint32_t bl=c->black[ch];
+                v=v>bl ? bl+(((v-bl)*plan[k].gain+512u)>>10) : v;
+            }
+            s[ch]+=v;
+        }
+        uint32_t r=s[0]<<(2u-ls),g=s[1]<<(1u-ls),b=s[2]<<(2u-ls);
+        out[0]=(uint16_t)(r>65535u ? 65535u : r);
+        out[1]=(uint16_t)(g>65535u ? 65535u : g);
+        out[2]=(uint16_t)(b>65535u ? 65535u : b);
+    }
+}
+#endif
+
 /* PMG_DNG_HEADER bytes: TIFF header, IFD0 and its values; pixel data follows. */
-static uint32_t pmg_dng_header(uint8_t *h,const struct pmg_frame *f)
+PMG_HEADER_FN static uint32_t pmg_dng_header(uint8_t *h,const struct pmg_frame *f)
 {
     for (uint32_t i=0;i<PMG_DNG_HEADER;++i) h[i]=0;
     static const char make[]="NIKON CORPORATION",model[]="NIKON Z 7",unique[]="Nikon Z 7",soft[]="Z7 pixel shift merge";

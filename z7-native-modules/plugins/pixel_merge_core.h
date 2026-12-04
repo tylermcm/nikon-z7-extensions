@@ -191,7 +191,7 @@ static uint32_t pmg_sample(const uint16_t *p,const struct pmg_plan *q)
 /* One output row. centre[k] points at frame k's unpacked raw row TOP+Y+iy,
  * with the rows two above and below at -/+2*PMG_RAW_W. Colour comes from
  * frame 0. Output: little-endian 16-bit sRGB, R G B. */
-static void pmg_row(uint16_t *out,const uint16_t *const centre[4],uint32_t y,const struct pmg_frame *c,
+__attribute__((unused)) static void pmg_row(uint16_t *out,const uint16_t *const centre[4],uint32_t y,const struct pmg_frame *c,
                     const struct pmg_plan plan[4])
 {
     /* Linear sRGB from white-balanced camera RGB, Q12 (x4 maps 14 to 16 bits). */
@@ -380,8 +380,54 @@ __attribute__((unused)) static uint32_t pmg_align(const struct pmg_probe pr[4],s
     return pmg_phases(plan);
 }
 
+#ifdef Z7_PIXEL_MERGE8
+/* Eight shots: frames 4-7 repeat the four Bayer corners of frames 0-3 (the
+ * series moves to corner frame&3), and every frame is placed on its own
+ * measured plan. Each output pixel then sums two samples per colour site
+ * (R and B two, G four); the colour sums are halved after black removal, so
+ * the output keeps the 4-shot scale with one more bit of precision. With
+ * n=4 these give exactly pmg_row / pmg_phases (checked by the PC harness). */
+static void pmg_row_n(uint16_t *out,const uint16_t *const centre[],uint32_t y,const struct pmg_frame *c,
+                      const struct pmg_plan plan[],uint32_t n)
+{
+    static const int16_t m[3][3]={{5220,-354,-770},{-444,5823,-1283},{22,-1445,5519}};
+    uint32_t ls=n>>3;   /* log2 of the number of four-frame sets: 0 or 1 */
+    for (uint32_t x=0;x<PMG_W;++x,out+=3) {
+        uint32_t s[3]={0,0,0};
+        for (uint32_t k=0;k<n;++k) {
+            uint32_t rx=(uint32_t)((int32_t)(PMG_LEFT+x)+plan[k].ix),ry=(uint32_t)((int32_t)(PMG_TOP+y)+plan[k].iy);
+            uint32_t ch=(ry&1u)+(rx&1u),v=pmg_sample(centre[k]+rx,&plan[k]);
+            if (plan[k].gain!=1024u) {
+                uint32_t bl=c->black[ch];
+                v=v>bl ? bl+(((v-bl)*plan[k].gain+512u)>>10) : v;
+            }
+            s[ch]+=v;
+        }
+        int r=(int)s[0]-((int)c->black[0]<<ls),g=(int)(s[1]>>1)-((int)c->black[1]<<ls),b=(int)s[2]-((int)c->black[2]<<ls);
+        r=r>0 ? (int)(((uint32_t)r*c->gain[0])>>(10u+ls)) : 0;
+        g=g>0 ? (int)(((uint32_t)g*c->gain[1])>>(10u+ls)) : 0;
+        b=b>0 ? (int)(((uint32_t)b*c->gain[2])>>(10u+ls)) : 0;
+        for (uint32_t i=0;i<3u;++i) out[i]=pmg_encode((m[i][0]*r+m[i][1]*g+m[i][2]*b)>>10);
+    }
+}
+/* Each four-frame set must cover all four Bayer phases on its own. */
+static uint32_t pmg_phases_n(const struct pmg_plan plan[],uint32_t n)
+{
+    for (uint32_t k=0;k<n;k+=4u) if (pmg_phases(plan+k)) return PMG_E_PHASE;
+    return PMG_OK;
+}
+#endif
+
+/* The 8-shot build keeps the two file-header writers out of line: inlined,
+ * their IFD tables sit in z7_pmg_merge's frame for the whole merge, which
+ * runs on the worker's small stack. */
+#ifdef Z7_PIXEL_MERGE8
+#define PMG_HEADER_FN __attribute__((noinline))
+#else
+#define PMG_HEADER_FN
+#endif
 /* Baseline uncompressed RGB TIFF header, PMG_TIF_HEADER bytes, data follows. */
-static uint32_t pmg_tif_header(uint8_t *h)
+PMG_HEADER_FN static uint32_t pmg_tif_header(uint8_t *h)
 {
     for (uint32_t i=0;i<PMG_TIF_HEADER;++i) h[i]=0;
     static const char make[]="NIKON CORPORATION",model[]="NIKON Z 7",soft[]="Z7 pixel shift merge";

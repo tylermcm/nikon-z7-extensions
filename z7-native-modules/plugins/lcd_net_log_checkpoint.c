@@ -1,0 +1,10 @@
+/* SPDX-License-Identifier: MIT. Original-Z7 API44 NEFX line, polled network log. */
+#define Z7_NET_LOG 1
+#include "net_log.h"
+#include "worker.h"
+static void z7_net_combined_worker(void);
+static void persistence_worker(void) __attribute__((noinline,used));
+#define register_worker(callback) register_worker(z7_net_combined_worker)
+#include "lcd_pixel_merge_nefx_checkpoint.c"
+#undef register_worker
+static void z7_net_combined_worker(void) { z7_net_worker();persistence_worker(); }

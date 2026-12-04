@@ -37,12 +37,28 @@ static uint32_t movie_context(uint32_t file)
 }
 static uint32_t movie_latch(uint32_t file,uint32_t reply_offset)
 {
-    if (!file || file>10) return file;
+    if (!file || file>10) {
+#ifdef Z7_VIDEO_ROTATION
+        z7_vrot_latched(file,0,0,0,0,reply_offset);
+#endif
+        return file;
+    }
     z7_movie_pose_close(movie_poses,11,file);
-    if (MW(0xa1815030u)!=MOVIE_CONTROL) return file;
+    if (MW(0xa1815030u)!=MOVIE_CONTROL) {
+#ifdef Z7_VIDEO_ROTATION
+        z7_vrot_record(4u,file,0,0xffffffffu,0,VROT_BAD_CONTROL,0);
+#endif
+        return file;
+    }
     uint32_t reply=MW(MOVIE_CONTROL+reply_offset+file*8+4),context=movie_context(file),pose=0;
+#ifdef Z7_VIDEO_ROTATION
+    uint32_t valid=!reply && context && z7_orientation_sample(&pose);
+    if (valid) z7_movie_pose_latch(movie_poses,11,file,context,reply,pose);
+    z7_vrot_latched(file,context,reply,pose,valid,reply_offset);
+#else
     if (!reply && context && z7_orientation_sample(&pose))
         z7_movie_pose_latch(movie_poses,11,file,context,reply,pose);
+#endif
     return file;
 }
 static uint32_t movie_open(void) { return movie_latch(MF(0x1027e50bu,uint32_t,void)(),0x160); }
@@ -50,11 +66,20 @@ static uint32_t movie_split(void) { return movie_latch(MF(0x1027de97u,uint32_t,v
 static uint32_t movie_track(uint32_t context)
 {
     uint32_t result=MF(0x102a9c2du,uint32_t,uint32_t)(context);
-    if (result || !context || MW(0xa1815030u)!=MOVIE_CONTROL) return result;
+    if (result || !context || MW(0xa1815030u)!=MOVIE_CONTROL) {
+#ifdef Z7_VIDEO_ROTATION
+        z7_vrot_track(context,result,movie_poses,0);
+#endif
+        return result;
+    }
     uint32_t current[11];current[0]=0;
     for (uint32_t file=1;file<=10;++file) current[file]=movie_context(file);
+#ifdef Z7_VIDEO_ROTATION
+    z7_vrot_track(context,result,movie_poses,current);
+#else
     uint32_t pose=z7_movie_pose_find(movie_poses,current,11,context);
     z7_movie_matrix_apply(pose,(uint8_t *)(uintptr_t)(context+0x109),36);
+#endif
     return result;
 }
 static uint32_t movie_copy(uint32_t destination,uint32_t source,uint32_t size,uint32_t expected)
@@ -100,17 +125,38 @@ static uint32_t movie_prepare(void)
 }
 static uint32_t movie_install(void)
 {
-    if (!movie_installable() || !movie_prepare()) return 0;
+#ifdef Z7_VIDEO_ROTATION
+    if (z7_vrot_attempted) return 0;
+    z7_vrot_attempted=1;z7_vrot_slot=MW(MOVIE_SLOT);
+    uint32_t reason=z7_vrot_guard();
+    if (reason) { z7_vrot_install_log(reason);return 0; }
+    if (!z7_vrot_track_hash()) { z7_vrot_install_log(VROT_HASH);return 0; }
+#endif
+    if (!movie_installable() || !movie_prepare()) {
+#ifdef Z7_VIDEO_ROTATION
+        z7_vrot_install_log(VROT_HASH|z7_vrot_guard());
+#endif
+        return 0;
+    }
     MF(0x101e9f39u,void,void *,uint32_t)(movie_task_copy,sizeof(movie_task_copy));
     MF(0x101e9f39u,void,void *,uint32_t)(movie_close_copy,sizeof(movie_close_copy));
     MF(0x101e9f39u,void,void *,uint32_t)(movie_header_copy,sizeof(movie_header_copy));
     uint32_t zero=0;
     __asm__ volatile("dsb sy\n mcr p15,0,%0,c7,c5,0\n mcr p15,0,%0,c7,c5,6\n dsb sy\n isb" :: "r"(zero) : "memory");
-    if (!movie_installable()) return 0;
+    if (!movie_installable()) {
+#ifdef Z7_VIDEO_ROTATION
+        z7_vrot_install_log(VROT_RACE|z7_vrot_guard());
+#endif
+        return 0;
+    }
     for (uint32_t i=0;i<11;++i) z7_movie_pose_close(movie_poses,11,i);
     __asm__ volatile("dmb sy" ::: "memory");
     MW(MOVIE_SLOT)=movie_task_address()|1;
-    z7_movie_installed=1;return 1;
+    z7_movie_installed=1;
+#ifdef Z7_VIDEO_ROTATION
+    z7_vrot_install_log(0);
+#endif
+    return 1;
 }
 /* Explicit offline diagnostics. Standalone initialization never publishes a callback.
  * Operation7 requires its own offline fixture, never arbitrary camera calls.

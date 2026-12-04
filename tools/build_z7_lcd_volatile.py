@@ -27,6 +27,7 @@ def module_id(packet,meta,functions):
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,required=True)
     profiles=p.add_mutually_exclusive_group()
+    p.add_argument('--video-rotation',action='store_true',help='API44 NEFX line with per-file movie orientation and idle-only Z7VROT.DAT log')
     p.add_argument('--trap-log',action='store_true',help='Read-only AF logger; may be combined with --pixel-merge-nefx')
     p.add_argument('--lv-boost',action='store_true',help='EXPERIMENTAL: --pixel-merge-nefx plus the live-view boost probe (lv_boost.h: every other live color upload gets +2 EV, log Z7LVB.DAT on the card)')
     profiles.add_argument('--persistent',action='store_true',help='Build the v1 display-preference journal trial; grid layout stays in RAM')
@@ -80,6 +81,9 @@ def main():
     profiles.add_argument('--sound-lab',action='store_true',help='EXPERIMENTAL: shutter-sound build whose volume row also offers levels 8/9 and driver tone values')
     profiles.add_argument('--movie-orientation',action='store_true',help='Offline cumulative API72 build with guarded movie orientation publication; task quiescence and hardware unverified')
     a=p.parse_args();out=require_private_output(a.output)
+    if a.video_rotation:
+        assert not any(v for k,v in vars(a).items() if k not in ('video_rotation','pixel_merge_nefx','output')), 'video-rotation builds on the NEFX line only'
+        a.pixel_merge_nefx=True
     if a.trap_log:
         assert not any(v for k,v in vars(a).items() if k not in ('trap_log','pixel_merge_nefx','output')), 'trap-log supports only the NEFX overlay'
         a.pixel_nikon_menu=True
@@ -175,6 +179,8 @@ def main():
         source=ROOT/'z7-native-modules/plugins'/('lcd_trap_log_nefx_checkpoint.c' if a.pixel_merge_nefx else 'lcd_trap_log_checkpoint.c')
     if a.lv_boost:
         source=ROOT/'z7-native-modules/plugins/lcd_lv_boost_checkpoint.c'
+    if a.video_rotation:
+        source=ROOT/'z7-native-modules/plugins/lcd_video_rotation_checkpoint.c'
     packet,meta=build(source,zig=ZIG.resolve(),function_details=functions)
     again,other=build(source,zig=ZIG.resolve(),function_details=other_functions)
     assert packet==again and meta==other and functions==other_functions
@@ -200,6 +206,8 @@ def main():
                 configuration=dict(persistent_settings=persistent,worker_registration_enabled=persistent,initial_grid_delta_only=startup,grid_layout_persistence=grid_persistence,settings_root_entry=settings_root,settings_category_entry=settings_category,settings_label_refresh=label_refresh,histogram_presets=histogram_presets,movie_battery=movie_battery,information_page=information_page,photo_highlights=photo_highlights,combined_preferences=photo_highlights,movie_orientation=a.movie_orientation,shutter_sound=a.shutter_sound or a.sound_lab or a.shutter_sound_9 or a.shutter_sound_exif or a.inverted_playback or a.sound_folder or a.folder_playback or a.vr_probe or a.vr_move or a.vr_restore or a.pixel_series or a.pixel_release or a.pixel_probe or a.pixel_calib or a.pixel_shift or a.pixel_shift2 or a.pixel_deadzone or a.af_buttons,sound_lab=a.sound_lab,sound_levels=9 if (a.shutter_sound_9 or a.shutter_sound_exif or a.inverted_playback or a.sound_folder or a.folder_playback or a.vr_probe or a.vr_move or a.vr_restore or a.pixel_series or a.pixel_release or a.pixel_probe or a.pixel_calib or a.pixel_shift or a.pixel_shift2 or a.pixel_deadzone or a.af_buttons) else 7 if a.shutter_sound else None,exif_orientation=a.shutter_sound_exif or a.inverted_playback or a.sound_folder or a.folder_playback or a.vr_probe or a.vr_move or a.vr_restore or a.pixel_series or a.pixel_release or a.pixel_probe or a.pixel_calib or a.pixel_shift or a.pixel_shift2 or a.pixel_deadzone or a.af_buttons,inverted_playback=a.inverted_playback or a.folder_playback or a.vr_probe or a.vr_move or a.vr_restore or a.pixel_series or a.pixel_release or a.pixel_probe or a.pixel_calib or a.pixel_shift or a.pixel_shift2 or a.pixel_deadzone or a.af_buttons,sound_folder=a.sound_folder or a.folder_playback or a.vr_probe or a.vr_move or a.vr_restore or a.pixel_series or a.pixel_release or a.pixel_probe or a.pixel_calib or a.pixel_shift or a.pixel_shift2 or a.pixel_deadzone or a.af_buttons,vr_probe=a.vr_probe,vr_move=a.vr_move or a.vr_restore or a.pixel_series or a.pixel_release or a.pixel_probe or a.pixel_calib or a.pixel_shift or a.pixel_shift2 or a.pixel_deadzone,vr_restore=a.vr_restore or a.pixel_series or a.pixel_release or a.pixel_probe or a.pixel_calib or a.pixel_shift or a.pixel_shift2 or a.pixel_deadzone,pixel_series=a.pixel_series or a.pixel_release or a.pixel_probe or a.pixel_calib or a.pixel_shift or a.pixel_shift2 or a.pixel_deadzone,pixel_release=a.pixel_release or a.pixel_probe or a.pixel_calib or a.pixel_shift or a.pixel_shift2 or a.pixel_deadzone,pixel_probe=a.pixel_probe or a.pixel_calib or a.pixel_deadzone,pixel_calib=a.pixel_calib,pixel_shift=a.pixel_shift or a.pixel_shift2,pixel_shift2=a.pixel_shift2,pixel_deadzone=a.pixel_deadzone,af_buttons=a.af_buttons),
                 scope=('Combined LCD highlights/grid/page v4 preferences in separate Z7EXT slots; DSP/CFG read-only fallback; guarded offline movie publication' if a.movie_orientation else 'Combined LCD highlights/grid/page v4 preferences in separate Z7EXT slots; DSP/CFG read-only fallback' if photo_highlights else 'LCD preferences including grid shape, separate Z7DSP slots/v3 payload; legacy Z7CFG read-only fallback' if grid_persistence else 'Four compact LCD DISP presets, native grid/horizon/info groups/battery/focal; v1 preference journal, RAM-only grid layout' if persistent else 'Four compact LCD DISP presets, native grid/horizon/info groups/battery/focal; all preferences volatile'))
     meta['configuration']['pixel_menu']=a.pixel_menu
+    if a.video_rotation:
+        meta['configuration']['video_rotation']=True
     if a.trap_log:
         meta['configuration']['trap_log']=True
     if a.lv_boost:

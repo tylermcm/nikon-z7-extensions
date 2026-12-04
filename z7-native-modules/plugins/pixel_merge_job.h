@@ -49,6 +49,13 @@ static char z7_pmg_label[24],z7_pmg_value[8];
 #include "pixel_merge_dng.h"
 static uint32_t z7_pmg_dng_fd=UINT32_MAX;
 #endif
+#ifdef Z7_PIXEL_JPEG
+#if !defined(Z7_PIXEL_DNG) || !defined(Z7_PIXEL_TMP_OUT)
+#error "JPEG output is the third output after TIF and DNG, through temporary files"
+#endif
+#include "pixel_merge_jpeg.h"
+static uint32_t z7_pmg_jpeg_fd=UINT32_MAX;
+#endif
 
 static uint32_t z7_pmg_folder(uint32_t key) { return key>>19; }
 static uint32_t z7_pmg_number(uint32_t key) { return (key>>5)&0x3fffu; }
@@ -96,6 +103,10 @@ static void z7_pmg_output_path(char *path,uint32_t key,uint32_t k,uint32_t tempo
     char *dot=path;while (*dot!='.') ++dot;
     if (temporary) { dot[0]=k ? 'D' : 'T';dot[1]='.';dot[2]='T';dot[3]='M';dot[4]='P';dot[5]=0; }
     else if (k) { dot[1]='D';dot[2]='N';dot[3]='G'; }
+#ifdef Z7_PIXEL_JPEG
+    /* k 2: PS_nnnnJ.TMP, then PS_nnnn.JPG */
+    if (k==2u) { if (temporary) dot[0]='J'; else { dot[1]='J';dot[2]='P';dot[3]='G'; } }
+#endif
 }
 #endif
 
@@ -388,6 +399,15 @@ __attribute__((noinline)) static uint32_t z7_pmg_measure(struct pmg_frame frame[
     return e;
 }
 
+#ifdef Z7_PIXEL_JPEG
+_Static_assert(PMG_JPEG_ROWS%PMG_BAND==0,"JPEG MCU rows end on band boundaries");
+/* The encoder hands over 32 KB pieces from its 64-byte aligned buffer. */
+static uint32_t z7_pmg_jpeg_sink(void *ctx,const uint8_t *data,uint32_t bytes)
+{
+    (void)ctx;
+    return z7_pmg_write(z7_pmg_jpeg_fd,data,bytes);
+}
+#endif
 /* Pass 2: merge with the plans. Each frame keeps a ring of PMG_BAND+4
  * unpacked rows (two-row halo for the fractional blend), filled
  * sequentially from raw row TOP+iy-2. */
@@ -451,6 +471,18 @@ __attribute__((noinline)) static uint32_t z7_pmg_merge(const struct pmg_frame fr
         else if (!pmg_dng_header(dng,&frame[0]) || !z7_pmg_write(z7_pmg_dng_fd,dng,PMG_DNG_HEADER)) e=PMG_E_WRITE;
     }
 #endif
+#ifdef Z7_PIXEL_JPEG
+    /* Third output: a baseline JPEG of the TIF rows (encoder state ~430 KB). */
+    void *jraw=0;
+    struct pmg_jpeg *jpeg=e ? 0 : z7_pmg_alloc(sizeof(struct pmg_jpeg),&jraw);
+    if (!e && !jpeg) e=PMG_E_MEMORY;
+    if (!e) {
+        static char jpath[24];
+        z7_pmg_output_path(jpath,z7_pmg_keys[0],2,1);
+        z7_pmg_jpeg_fd=PMG_F(0x1027c0dbu,uint32_t,const char *,uint32_t)(jpath,0);
+        if ((int32_t)z7_pmg_jpeg_fd<0) e=PMG_E_CREATE; else pmg_jpeg_start(jpeg);
+    }
+#endif
     for (uint32_t y=0;!e && y<PMG_H;y+=PMG_BAND) {
         for (uint32_t r=0;r<PMG_BAND;++r) {
             PMG_SCRATCH const uint16_t *centre[PMG_MAXN];
@@ -466,6 +498,9 @@ __attribute__((noinline)) static uint32_t z7_pmg_merge(const struct pmg_frame fr
         }
         if (!z7_pmg_write(z7_pmg_dng_fd,dng,PMG_OUT_BAND)) { e=PMG_E_WRITE;break; }
 #endif
+#ifdef Z7_PIXEL_JPEG
+        if (!pmg_jpeg_rows(jpeg,(const uint16_t *)out,PMG_BAND,z7_pmg_jpeg_sink,0)) { e=PMG_E_WRITE;break; }
+#endif
         z7_pmg_percent=16u+(y+PMG_BAND)*84u/PMG_H;
         if (y+PMG_BAND<PMG_H)
             for (uint32_t k=0;k<PMG_N;++k) {
@@ -478,6 +513,11 @@ __attribute__((noinline)) static uint32_t z7_pmg_merge(const struct pmg_frame fr
         z7_vm_sleep(1);
     }
     for (uint32_t k=0;k<PMG_N;++k) z7_pmg_close(&fd[k]);
+#ifdef Z7_PIXEL_JPEG
+    if (!e && !pmg_jpeg_finish(jpeg,z7_pmg_jpeg_sink,0)) e=PMG_E_WRITE;
+    z7_pmg_close(&z7_pmg_jpeg_fd);
+    z7_pmg_free(jraw);
+#endif
 #ifdef Z7_PIXEL_DNG
     z7_pmg_close(&z7_pmg_dng_fd);
     for (uint32_t i=4u;i--;) z7_pmg_free(m[i]);
@@ -501,7 +541,9 @@ __attribute__((noinline)) static uint32_t z7_pmg_merge(const struct pmg_frame fr
 static struct pmg_frame z7_pmg_frames[PMG_MAXN];
 static struct pmg_plan z7_pmg_plans[PMG_MAXN];
 #ifdef Z7_PIXEL_TMP_OUT
-#ifdef Z7_PIXEL_DNG
+#if defined(Z7_PIXEL_JPEG)
+#define PMG_OUTPUTS 3u
+#elif defined(Z7_PIXEL_DNG)
 #define PMG_OUTPUTS 2u
 #else
 #define PMG_OUTPUTS 1u

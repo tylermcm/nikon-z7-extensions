@@ -4,6 +4,7 @@
  * Usage: harness out.tif a b c d [e f g h] [--nominal] [--bump k dx dy]
  *   eight NEFs need -DZ7_PIXEL_MERGE8 (an 8-shot group: frames 4-7 repeat
  *   the four corners and are placed against frame 0, as on the camera)
+ *   --jpeg path (built with -DZ7_PIXEL_JPEG) also write the camera's JPEG
  *   --row-check (Z7_PIXEL_MERGE8, four NEFs) also run pmg_row / pmg_row_dng
  *               and count rows where pmg_row_n / pmg_row_dng_n differ
  *   --nominal   skip alignment (version-1 output)
@@ -14,6 +15,10 @@
 #include <string.h>
 #include "pixel_merge_core.h"
 #include "pixel_merge_dng.h"
+#ifdef Z7_PIXEL_JPEG
+#include "pixel_merge_jpeg.h"
+static uint32_t jpeg_sink(void *ctx,const uint8_t *data,uint32_t bytes) { return fwrite(data,1,bytes,(FILE *)ctx)==bytes; }
+#endif
 
 static uint16_t *load_raw(FILE *in,const struct pmg_frame *f)
 {
@@ -48,11 +53,12 @@ int main(int argc,char **argv)
 #else
     if (n!=4) { fprintf(stderr,"usage: %s out.tif a b c d [--nominal] [--bump k dx dy] [--dng path]\n",argv[0]); return 2; }
 #endif
-    int nominal=0,bk=-1,bdx=0,bdy=0,row_check=0;const char *dng=0;
+    int nominal=0,bk=-1,bdx=0,bdy=0,row_check=0;const char *dng=0,*jpg=0;
     for (int i=2+n;i<argc;++i) {
         if (!strcmp(argv[i],"--nominal")) nominal=1;
         else if (!strcmp(argv[i],"--row-check")) row_check=1;
         else if (!strcmp(argv[i],"--dng") && i+1<argc) dng=argv[++i];
+        else if (!strcmp(argv[i],"--jpeg") && i+1<argc) jpg=argv[++i];
         else if (!strcmp(argv[i],"--bump") && i+3<argc) { bk=atoi(argv[i+1]);bdx=atoi(argv[i+2]);bdy=atoi(argv[i+3]);i+=3; }
     }
     struct pmg_frame f[8]; uint16_t *raw[8];
@@ -104,6 +110,14 @@ int main(int argc,char **argv)
     static uint16_t check_row[PMG_W*3];
     unsigned long row_mismatch=0,dng_mismatch=0;
     (void)check_row;(void)row_check;
+#ifdef Z7_PIXEL_JPEG
+    static struct pmg_jpeg jpeg;
+    FILE *jf=jpg ? fopen(jpg,"wb") : 0;
+    if (jpg && !jf) return 5;
+    if (jf) pmg_jpeg_start(&jpeg);
+#else
+    if (jpg) { fprintf(stderr,"--jpeg needs -DZ7_PIXEL_JPEG\n"); return 2; }
+#endif
     FILE *out=fopen(argv[1],"wb");
     uint8_t tif[PMG_TIF_HEADER]; pmg_tif_header(tif); fwrite(tif,1,sizeof tif,out);
     static uint16_t row[PMG_W*3];
@@ -117,8 +131,14 @@ int main(int argc,char **argv)
         pmg_row(row,centre,y,&f[0],plan);
 #endif
         fwrite(row,2,PMG_W*3,out);
+#ifdef Z7_PIXEL_JPEG
+        if (jf && !pmg_jpeg_rows(&jpeg,row,1,jpeg_sink,jf)) return 6;
+#endif
     }
     fclose(out);
+#ifdef Z7_PIXEL_JPEG
+    if (jf) { if (!pmg_jpeg_finish(&jpeg,jpeg_sink,jf)) return 6; fclose(jf); }
+#endif
     if (dng) {
         FILE *d=fopen(dng,"wb");
         static uint8_t dh[PMG_DNG_HEADER];

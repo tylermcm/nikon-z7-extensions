@@ -1303,7 +1303,8 @@ def main():
             # The merge writes PS_nnnnT.TMP / PS_nnnnD.TMP and renames them only when it completes.
             assert a.merge_dng,'--only merge-tmp needs --merge-dng'
             B=chr(92);band=8*8256*6
-            T,D,TIF,DNG=('A:'+B+'PS_8678'+x for x in ('T.TMP','D.TMP','.TIF','.DNG'))
+            T,D,TIF,DNG,J,JPG=('A:'+B+'PS_8678'+x for x in ('T.TMP','D.TMP','.TIF','.DNG','J.TMP','.JPG'))
+            jpeg='pmg_jpeg_start' in symbols   # third output (--pixel-merge-jpeg)
             f=restore();choose(f,0,1);trigger(f);tick(f,3)
             check('tmp-records-the-4-shot-group',word(f,'z7_pmg_ready')==1)
             put(f,'z7_settings_view',7);labels(f);press(f,6)
@@ -1321,21 +1322,26 @@ def main():
             press(f,0);tick(f)
             made=[e[1] for e in f.sound_events if e[0]=='create' and 'PS_' in e[1]]
             gone=getattr(f,'deleted_files',{})
-            check('merge-writes-only-temporary-names',made==[T,D])
+            check('merge-writes-only-temporary-names',made==[T,D]+([J] if jpeg else []))
             check('temporary-files-held-the-PC-TIF-and-DNG-bands',gone.get(T,b'')[:512+band]==a.merge_tif.read_bytes()[:512+band] and
                   gone.get(D,b'')[:2048+band]==a.merge_dng.read_bytes()[:2048+band])
             check('failed-merge-deletes-its-temporary-files-and-keeps-the-earlier-output',
-                  T not in f.sound_files and D not in f.sound_files and f.sound_files.get(TIF)==b'earlier merge' and DNG not in f.sound_files)
+                  T not in f.sound_files and D not in f.sound_files and f.sound_files.get(TIF)==b'earlier merge' and DNG not in f.sound_files and
+                  J not in f.sound_files and JPG not in f.sound_files)
+            if jpeg:check('failed-merge-deleted-the-JPEG-temporary-before-any-JPEG-data',gone.get(J,b'x')==b'')
             check('failed-merge-shows-E11-and-frees-everything',word(f,'z7_pmg_state')==3 and word(f,'z7_pmg_error')==11 and
                   f.heap_live==heap_before and not f.sound_handles)
             f.sound_files[T]=b'new tif';f.sound_files[D]=b'new dng'
+            if jpeg:f.sound_files[J]=b'new jpg'
             r=f.call(f.base+symbols['z7_pmg_finish'],0)
             check('complete-merge-renames-both-and-replaces-the-earlier-output',r==0 and f.sound_files.get(TIF)==b'new tif' and
-                  f.sound_files.get(DNG)==b'new dng' and T not in f.sound_files and D not in f.sound_files)
+                  f.sound_files.get(DNG)==b'new dng' and T not in f.sound_files and D not in f.sound_files and
+                  (not jpeg or (f.sound_files.get(JPG)==b'new jpg' and J not in f.sound_files)))
             f.sound_files[T]=b'x';f.sound_files[D]=b'y'
+            if jpeg:f.sound_files[J]=b'z'
             r=f.call(f.base+symbols['z7_pmg_finish'],11)
             check('finish-after-failure-deletes-temporaries-and-keeps-outputs',r==11 and T not in f.sound_files and D not in f.sound_files and
-                  f.sound_files.get(TIF)==b'new tif')
+                  f.sound_files.get(TIF)==b'new tif' and J not in f.sound_files and (not jpeg or f.sound_files.get(JPG)==b'new jpg'))
             f.sound_files[D]=b'complete dng'
             r=f.call(f.base+symbols['z7_pmg_finish'],0)
             check('missing-temporary-reports-E16-and-keeps-the-earlier-output',r==16 and f.sound_files.get(TIF)==b'new tif' and

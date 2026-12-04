@@ -14,8 +14,10 @@
  * Probe rule: live messages alternate, the 2nd, 4th, ... are boosted, so the
  * display changes at each live upload and the log shows which camera actions
  * upload. Photo uploads (worker B) and non-live layouts go through unchanged.
- * Log: A:\Z7LVB.DAT, written by the module worker after three quiet seconds,
- * at most every ten seconds and forty times per power-on.
+ * Log: A:\Z7LVB.DAT, written by the module worker when uploads have been
+ * quiet for three seconds or ten seconds have passed since the last save
+ * (so the first save can follow the first upload at once), at most forty
+ * times per power-on.
  */
 #ifndef Z7_LV_BOOST_H
 #define Z7_LV_BOOST_H
@@ -218,8 +220,9 @@ __attribute__((noinline)) static void z7_lvb_save(void)
     }
     if (r) ++z7_lvb_save_errors; else { ++z7_lvb_saves;z7_lvb_written=calls; }
 }
-/* Module worker task: install once, only over the stock entry, then save
- * after uploads have been quiet for three seconds. */
+/* Module worker task: install once, only over the stock entry (it waits
+ * while the slot is still 0), then save new records after three quiet
+ * seconds or ten seconds after the last save. */
 __attribute__((noinline)) static void z7_lvb_worker(void)
 {
     if (!z7_lvb_installed && LVB_W(LVB_SLOT)==LVB_NATIVE) {

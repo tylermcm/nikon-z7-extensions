@@ -83,6 +83,13 @@ static void z7_pm_arm(void)
  * is 0x576. Never write Z7II settings. Single frame with the self-timer off is
  * required; the user keeps control of their setup.
  */
+#ifdef Z7_PIXEL_MODE_BYTE_GUARD
+/* Nikon reads this field with LDRB (102F28E6, 102F683A), as do the grid,
+ * battery and Starlight guards. Neighbouring state bytes are independent. */
+#define Z7_PM_PHOTO_MODE() (!*(volatile uint8_t *)(uintptr_t)0xa201d510u)
+#else
+#define Z7_PM_PHOTO_MODE() (VM_W(0xa201d510u)==0u)
+#endif
 static uint32_t z7_pm_capture_context(void)
 {
     return !__atomic_load_n(&z7_pm_cancel,__ATOMIC_ACQUIRE) &&
@@ -90,7 +97,7 @@ static uint32_t z7_pm_capture_context(void)
         __atomic_load_n(&z7_pn_mode,__ATOMIC_ACQUIRE)!=0u &&
 #endif
         !sm_menu_visible() &&
-        VM_W(0xa201d510u)==0u && /* original-Z7 photo mode, as the battery/AF guards */
+        Z7_PM_PHOTO_MODE() &&
         !*(volatile uint8_t *)(uintptr_t)0xa18237c6u && /* menu/playback */
         VM_W(0x104065a4u)==0xbf03f5ceu &&
 #ifndef Z7_PIXEL_NIKON_MENU

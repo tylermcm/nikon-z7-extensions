@@ -591,8 +591,10 @@ def build_image(container, zig=ZIG, display_hooks=False, highlight_hooks=False, 
     report['toolchain'] = dict(zig_sha256=sha(Path(zig).read_bytes()), keystone_version=keystone.__version__)
     if hardened:
         report.update(hardened=True, api_bytes=44, loader_priority=40, module_memory_cap=2 << 20,
-                      update_guard_names=['A:\\EG161080.BIN', 'A:\\Z_7_0380.BIN'],
-                      held_key_bypass=False, display_guard='uncached shared recursion flag')
+                      update_guard_names=[], update_guard_pattern_count=23,
+                      update_guard_pattern_tables=['0x115221c0','0x11522260'],
+                      update_guard_directory_scan=True, worker_priority=28,
+                      held_key_bypass=False, display_guard='uncached per-bridge recursion bytes')
     report['retry_read_failures'] = bool(retry_read_failures)
     report['extend_movie_duration'] = bool(extend_movie_duration)
     if movie_duration is not None:

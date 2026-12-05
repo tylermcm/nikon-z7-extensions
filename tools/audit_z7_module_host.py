@@ -98,6 +98,10 @@ class HostFixture(NativePNG):
             words = struct.unpack('<42I', u.mem_read(message, 168))
             op = bytes(u.mem_read(message + 0x9c, 1))[0]
             result = 0
+            if op == 24 and self.report.get('update_guard_directory_scan'):
+                self.events.append(('update-scan',self.cstring(words[0x74//4]),bytes(u.mem_read(message+0x78,1))[0]))
+                self.ret(0)
+                return
             if op == 5:
                 if self.report.get('hardened') and self.cstring(words[4]) in self.report['update_guard_names']:
                     self.events.append(('update-probe', self.cstring(words[4]), words[5], words[6]))
@@ -149,6 +153,9 @@ class HostFixture(NativePNG):
             self.create_count += 1
             self.events.append(('create', values, bytes(u.mem_read(p + 48, 8)).hex()))
             self.ret(0xfffffffb if self.case == 'task-create-error' else 0x01000102)
+        elif address == 0x10035e48:
+            self.events.append(('priority',u.reg_read(UC_ARM_REG_R0),u.reg_read(UC_ARM_REG_R1)))
+            self.ret(0)
         elif address == 0x10035e6c:
             self.events.append(('task-flags', u.reg_read(UC_ARM_REG_R0), u.reg_read(UC_ARM_REG_R1)))
             self.ret(0)

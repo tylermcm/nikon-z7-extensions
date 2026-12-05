@@ -107,8 +107,9 @@ struct z7_host_state {
     uint32_t highlight_source_running, highlight_consumer_running;
 #else
 #ifdef Z7_HOST_HARDENED
-    volatile uint32_t display_running;
-    uint32_t reserved[6];
+    volatile uint8_t display_running[12];
+    volatile uint32_t update_scan_found, update_scan_active;
+    uint32_t reserved[2];
 #else
     uint32_t reserved[7];
 #endif

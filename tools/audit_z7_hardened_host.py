@@ -34,10 +34,15 @@ class FastFixture(HostFixture):
         super().__init__(raw, report, packet)
         self.present, self.update_close_error = present, close_error
         self.update_fd = False
+        self.scan_error=0
+        self.long_name=None;self.entry_directory=False
+        # Native C locale table observed after assisted QEMU startup.
+        # Both the original matcher and original case-fold table execute/read.
+        put(self.u,0xa29f8fb8,0x11e9c0b1)
         self.u.mem_protect(BASE, (len(raw)+4095)&~4095, UC_PROT_READ | UC_PROT_EXEC)
         self.u.hook_del(self.native_code_hook)
         boundaries = (0x1016fe38, 0x1016fe4a, 0x10239398, 0x1027beae,
-            0x10035fdc, 0x10035e6c, 0x10036440, 0x102697f4, 0x1017089c,
+            0x10035fdc, 0x10035e6c, 0x10035e48, 0x10036440, 0x102697f4, 0x1017089c,
             0x101e3bb8, 0x101e3da0, 0x1017081e, 0x101f50cc, 0x101e9f9a, 0x101e9fd0,
             report['symbols']['z7_module_result'] & ~1)
         for entry in set(boundaries) | set(self.cache_pcs):
@@ -53,6 +58,27 @@ class FastFixture(HostFixture):
             message = u.reg_read(UC_ARM_REG_R0)
             words = struct.unpack('<42I', u.mem_read(message, 168))
             op = bytes(u.mem_read(message+0x9c, 1))[0]
+            if op == 24 and self.report.get('update_guard_directory_scan'):
+                path=self.cstring(words[0x74//4])
+                self.events.append(('update-scan',path,bytes(u.mem_read(message+0x78,1))[0]))
+                if self.scan_error:
+                    self.ret(self.scan_error);return
+                if self.present and self.present.startswith(path) and '\\' not in self.present[len(path):]:
+                    entry=MEM+0x38000;u.mem_write(entry,bytes(0x220));u.mem_write(entry,self.present[len(path):].encode()+b'\0')
+                    if self.long_name:u.mem_write(entry+14,self.long_name.encode('utf-16le')+bytes(2))
+                    if self.entry_directory:u.mem_write(entry+0x20e,bytes([0x10]))
+                    # Redirect into real callback, then supply the dispatch
+                    # return through a tiny guest trampoline. Never nest emu_start.
+                    trampoline=MEM+0x3a000
+                    code=bytes(Ks(KS_ARCH_ARM,KS_MODE_THUMB).asm('pop {r1,lr}; movs r0,#0; bx lr',trampoline)[0])
+                    u.mem_write(trampoline,code)
+                    sp=u.reg_read(UC_ARM_REG_SP)-8
+                    u.mem_write(sp,struct.pack('<2I',0,u.reg_read(UC_ARM_REG_LR)))
+                    u.reg_write(UC_ARM_REG_SP,sp);u.reg_write(UC_ARM_REG_LR,trampoline|1)
+                    u.reg_write(UC_ARM_REG_R0,entry);u.reg_write(UC_ARM_REG_PC,words[0x7c//4])
+                    return
+                self.ret(0)
+                return
             if op == 5:
                 name = self.cstring(words[4])
                 if name != 'A:\\Z7APP.BIN':
@@ -128,24 +154,34 @@ def main():
     packet=(ROOT/'.private/research/20261204-hardened-host/probe.BIN').read_bytes()
     def fixture(**kw):
         return FastFixture(raw,report,packet,**kw)
-    for name in report['update_guard_names']:
-        f=fixture(present=name)
-        check('update-present-'+name,f.call(report['symbols']['z7_module_load_once'],STATE)==12
-            and not f.open_count and not f.allocations and not f.words()[23]
-            and sum(e[0]=='update-close' for e in f.events)==1)
-        traces.append(dict(case=name,events=f.events,state=list(f.words())))
-    f=fixture(present=report['update_guard_names'][0],close_error=True)
-    check('update-close-error-terminal',f.call(report['symbols']['z7_module_load_once'],STATE)==5
-          and f.words()[18]==7 and not f.open_count)
-    f=fixture()
-    f.case='missing'
-    check('slow-card-first-attempt-missing',f.call(report['symbols']['z7_module_load_once'],STATE)==1)
-    f.present=report['update_guard_names'][1]
-    before=f.open_count
-    check('update-rechecked-next-attempt',f.call(report['symbols']['z7_module_load_once'],STATE)==12 and f.open_count==before)
-    f=fixture()
-    check('update-absent-loads',f.call(report['symbols']['z7_module_load_once'],STATE)==8
-          and len([e for e in f.events if e[0]=='update-probe'])==2)
+    if report.get('update_guard_directory_scan'):
+        rows=json.loads((ROOT/'.private/research/20261204-hardened-host/round2/patterns.json').read_text())
+        for pattern in sorted({x['pattern'] for x in rows}):
+            name='A:\\'+pattern.replace('?','1')
+            for variant in (name,name.lower().replace('a:', 'A:')):
+                f=fixture(present=variant)
+                check('update-pattern-'+variant,f.call(report['symbols']['z7_module_load_once'],STATE)==12 and not f.open_count and not f.allocations)
+        for folder in ('A:\\firmware\\','B:\\','B:\\firmware\\'):
+            f=fixture(present=folder+'Z_7_0381.BIN')
+            if folder.startswith('B:'):f.u.mem_write(0xa18d1ad8,bytes([2]))
+            check('update-location-'+folder,f.call(report['symbols']['z7_module_load_once'],STATE)==12)
+        f=fixture();f.scan_error=0x80000041
+        check('uncertain-scan-refuses-module',f.call(report['symbols']['z7_module_load_once'],STATE)==1 and not f.open_count)
+        f.scan_error=0;f.present='A:\\Z_7_0381.BIN'
+        check('next-attempt-rechecks-updates',f.call(report['symbols']['z7_module_load_once'],STATE)==12 and not f.open_count)
+        for pattern in sorted({x['pattern'] for x in rows}):
+            f=fixture(present='A:\\'+pattern.replace('?','1').replace('.BIN','.BIM'))
+            check('near-miss-extension-'+pattern,f.call(report['symbols']['z7_module_load_once'],STATE)==8)
+        f=fixture(present='A:\\Z_7_03~1.BIN');f.long_name='Z_7_0381 updated.bin'
+        check('matching-short-alias-with-LFN-refused',f.call(report['symbols']['z7_module_load_once'],STATE)==12)
+        f=fixture(present='A:\\EG161080.BIN');f.entry_directory=True
+        check('updater-directory-entry-is-excluded',f.call(report['symbols']['z7_module_load_once'],STATE)==8)
+        f=fixture(present='A:\\Z_7_0380.BIN.old')
+        check('update-near-miss-loads',f.call(report['symbols']['z7_module_load_once'],STATE)==8)
+        f=fixture()
+        check('update-absent-loads',f.call(report['symbols']['z7_module_load_once'],STATE)==8)
+    else:
+        raise AssertionError('Round-2 directory guard required')
     check('clean-invalidate-after-reads',any(e[0]=='native-invalidate-line' for e in f.cache))
     f=fixture();put(f.u,CURSOR,STATE)
     check('stale-workspace-cursor-refused',f.call(report['symbols']['z7_module_load_once'],STATE)==11 and not f.events)
@@ -167,6 +203,13 @@ def main():
     f=FastFixture(raw,report,too_large)
     check('two-MiB-cap-before-body-allocation',f.call(report['symbols']['z7_module_load_once'],STATE)==6 and len(f.allocations)==1 and not f.live)
 
+    f=fixture();f.setword(0,0x01000102);f.setword(8,40)
+    f.u.reg_write(UC_ARM_REG_R0,STATE);f.u.reg_write(UC_ARM_REG_SP,STACK);f.u.reg_write(UC_ARM_REG_LR,STOP|1)
+    f.u.emu_start(report['symbols']['z7_module_worker'],0,timeout=10000000,count=10000000)
+    check('native-priority-40-to-28-before-worker-park',f.result_seen and f.words()[2]==28 and ('priority',0x01000102,28) in f.events and f.events[-1]==('delay',1000))
+    # Native wrapper returns previous priority and clamps requested range.
+    f=fixture();f.setword(0,0x01000102);f.setword(8,40)
+    check('native-priority-wrapper-returns-old-value',f.call(0x101707fa,STATE,28)==40 and f.words()[2]==28)
     # Continued below: native nested reads, all no-module entries, differential
     # patch windows, real frozen modules and independent candidate validation.
     run_bridges(raw,report,stock,out,check)
@@ -253,7 +296,13 @@ def run_bridges(raw,report,stock,out,check):
         f.call(symbols[name],*args)
         count,nested=struct.unpack('<2I',f.u.mem_read(record,8))
         check('nested-native-fallback-'+name,count==1 and (expected is None or nested==expected)
-              and int.from_bytes(f.u.mem_read(STATE+212,4),'little')==0)
+              and bytes(f.u.mem_read(STATE+212,12))==bytes(12))
+    f=FastFixture(raw,report);ready(f)
+    f.setword(112,callback+0x101);f.setword(144,callback|1);f.setword(148,1)
+    f.u.mem_write(callback+0x100,bytes(ks.asm('movs r0,#9; bx lr',callback+0x100)[0]))
+    body=f'push {{r4,lr}}; movs r0,#5; movs r1,#1; ldr r3,={symbols["z7_display_scalar"]}; blx r3; ldr r1,={record}; str r0,[r1]; pop {{r4,pc}}'
+    f.u.mem_write(callback,bytes(ks.asm(body,callback)[0]));f.call(symbols['z7_display_before_update'])
+    check('cross-bridge-scalar-override-remains-nine',int.from_bytes(f.u.mem_read(record,4),'little')==9)
     # Real indexed property read through the firmware-wide 0x10070234 patch.
     f=NativeValueGrid(raw);f.u.mem_map(STATE,4096)
     f.u.mem_protect(BASE,(len(raw)+4095)&~4095,UC_PROT_READ|UC_PROT_EXEC)
@@ -304,7 +353,7 @@ def run_bridges(raw,report,stock,out,check):
             c=dict(case)
             diff.compare(name,c.pop('start'),c.pop('exits'),c.pop('stubs'),trials=4,**c)
     log=capture.getvalue();(out/'patch-windows.log').write_text(log)
-    check('ten-code-windows-stock-vs-hardened',log.count('0 differing;')==9 and 'DIFF' not in log and 'err=None' in log)
+    check('nine-case-groups-cover-ten-display-windows',log.count('0 differing;')==9 and 'DIFF' not in log and 'err=None' in log)
     wrapper_tree=ast.parse((audit_root/'fw-audit-sites/wrappers.py').read_text())
     wrapper_fn=next(n for n in wrapper_tree.body if isinstance(n,ast.FunctionDef) and n.name=='wcompare')
     exec(compile(ast.Module(body=[wrapper_fn],type_ignores=[]),'<private pointer-window cases>','exec'),namespace)

@@ -114,11 +114,16 @@ def main():
             hooks.append(f.u.hook_add(UC_HOOK_CODE,lambda u,a,s,c:f.ret(0),begin=pc,end=pc))
         call('sm_activate')
         for hook in hooks:f.u.hook_del(hook)
-    press(18,1)
-    check('actual-row-arms-without-release',word('z7_td_enabled')==1 and word('z7_settings_view')==18)
+    # --trap-a14: the row is Custom Setting a14 (trap_focus_menu.h); OK runs tfa_toggle.
+    a14=m['configuration'].get('trap_a14')
+    def trap_row():
+        if a14: call('tfa_toggle')
+        else: press(18,1)
+    trap_row()
+    check('actual-row-arms-without-release',word('z7_td_enabled')==1 and (a14 or word('z7_settings_view')==18))
     press(8,0)
     check('pixel-series-cannot-arm-while-trap-On',not word('z7_pn_mode'))
-    press(18,1);report(2,100)
+    trap_row();report(2,100)
     check('actual-row-disarms-without-release',not word('z7_td_enabled') and count()==0)
     for address in (SLOT,0x10061672,0x1006194c,0x1006219c):
         f=restore();gates();put('z7_tl_attempted',0);put('z7_tl_guard',0);f.write(SLOT,NATIVE)

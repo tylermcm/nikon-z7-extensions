@@ -46,6 +46,7 @@ def main():
     p.add_argument('--trap-a14',action='store_true',help='--trap-dry-lk2 with Nikon menu spots: Pixel shift shooting after Focus shift shooting, Trap focus as Custom Setting a14; never releases the shutter')
     p.add_argument('--trap-fire',action='store_true',help='Experimental a14 trap: native input-task shutter path with fail-closed admission')
     p.add_argument('--vr-survey',action='store_true',help='--trap-fire plus a READ-ONLY VR chip RAM survey (F040 reads only, Z7VRMAP.DAT on the card)')
+    p.add_argument('--starlight-menu-repair',action='store_true',help='Opt-in Starlight module with recovery when native menus reuse the custom page text slots')
     p.add_argument('--lv-boost',action='store_true',help='EXPERIMENTAL: --pixel-merge-nefx plus the live-view boost probe (lv_boost.h: every other live color upload gets +2 EV, log Z7LVB.DAT on the card)')
     profiles.add_argument('--persistent',action='store_true',help='Build the v1 display-preference journal trial; grid layout stays in RAM')
     profiles.add_argument('--startup-grid',action='store_true',help='Build the persistence comparison with initial grid invalidation limited to actual deltas')
@@ -98,6 +99,9 @@ def main():
     profiles.add_argument('--sound-lab',action='store_true',help='EXPERIMENTAL: shutter-sound build whose volume row also offers levels 8/9 and driver tone values')
     profiles.add_argument('--movie-orientation',action='store_true',help='Offline cumulative API72 build with guarded movie orientation publication; task quiescence and hardware unverified')
     a=p.parse_args();out=require_private_output(a.output)
+    if a.starlight_menu_repair:
+        assert not any(v for k,v in vars(a).items() if k not in ('starlight_menu_repair','output')),'starlight-menu-repair is a standalone profile'
+        a.starlight=True
     if a.movie_shutter_log:
         assert not any(v for k,v in vars(a).items() if k not in ('movie_shutter_log','pixel_merge_nefx','output')), 'movie-shutter-log builds on the NEFX line only'
         a.pixel_merge_nefx=True
@@ -153,7 +157,7 @@ def main():
         assert not any(v for k,v in vars(a).items() if k not in ('merge_awake','pixel_merge_nefx','output')),'merge-awake builds on the Starlight line only'
         a.pixel_merge_nefx=True
     if a.starlight:
-        assert not any(v for k,v in vars(a).items() if k not in ('starlight','pixel_merge_nefx','output')),'starlight builds on the NEFX line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('starlight','starlight_menu_repair','pixel_merge_nefx','output')),'starlight builds on the NEFX line only'
         a.pixel_merge_nefx=True
     if a.lv_boost:
         assert not any(v for k,v in vars(a).items() if k not in ('lv_boost','pixel_merge_nefx','output')),'lv-boost builds on the NEFX line only'
@@ -267,6 +271,8 @@ def main():
         source=ROOT/'z7-native-modules/plugins/lcd_trap_fire_checkpoint.c'
     if a.vr_survey:
         source=ROOT/'z7-native-modules/plugins/lcd_vr_survey_checkpoint.c'
+    if a.starlight_menu_repair:
+        source=ROOT/'z7-native-modules/plugins/lcd_starlight_menu_repair_checkpoint.c'
     if a.video_rotation:
         source=ROOT/'z7-native-modules/plugins/lcd_video_rotation_checkpoint.c'
     if a.playback_log:
@@ -353,6 +359,8 @@ def main():
         meta['configuration'].update(trap_fire=True,trap_dry=False,trap_hold_ms=200,trap_native_jobs_proved=False)
     if a.vr_survey:
         meta['configuration'].update(vr_survey=True,vr_survey_opcode=0xf040,vr_survey_chunk=128,vr_survey_file='Z7VRMAP.DAT',chip_writes=False)
+    if a.starlight_menu_repair:
+        meta['configuration']['menu_page_label_recovery']=True
     if 'z7_about_mark' in meta['symbols']:
         meta['module_id']='%08X'%module_id(packet,meta,functions)
     meta['configuration']['pixel_nikon_menu']=a.pixel_nikon_menu

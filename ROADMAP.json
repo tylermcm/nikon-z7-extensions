@@ -76,6 +76,14 @@
       "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/movie-recording-limit.md"
     },
     {
+      "id": "movie-slow-shutter",
+      "name": "Movie slow shutter",
+      "status": "in_progress",
+      "remaining": "Step 2 (--movie-slow-range, d6a5f3d3): 1/15, 1/8 and 1/4 s offered in movie M, with recording refused at those speeds; 138 offline checks pass. Not run on the camera. Remaining: the camera run, then recording at those speeds.",
+      "local_review": "notes/MOVIE_SLOW_RANGE_TEST.md",
+      "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/4219f346ab150dad02ee51d987ccdcd9a607865f/docs/movie-slow-shutter.md"
+    },
+    {
       "id": "video-rotation",
       "name": "Automatic video orientation",
       "status": "research",
@@ -139,6 +147,14 @@
       "local_review": "notes/SUBJECT_TRACKING_RESEARCH.md"
     },
     {
+      "id": "trap-focus",
+      "name": "Trap focus",
+      "status": "in_progress",
+      "remaining": "Dry trap as Custom Setting a14 (6e1e535f), drawn with Nikon's a14 / *a14 code images (0xB2E / 0xB2F). Camera run Dec 5 (Z 24-70 f/4 S): in MF with a half-press, AF reports arrive and the trap clicked on the first pass through focus, then twice more while held (1 s worker tick and focus-code flicker re-arm it). No AF reports without a half-press. Remaining: a real trap that releases the shutter, decided on the AF report itself, once per half-press, with the existing gates; My Menu, Recent settings and Reset custom settings.",
+      "local_review": "notes/TRAP_A14_TEST.md",
+      "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/d5dc8ea0a8f209e724789870f666b85d963b2a22/docs/trap-focus.md"
+    },
+    {
       "id": "starlight-view",
       "name": "Starlight view (photo Lv)",
       "status": "partial",
@@ -149,7 +165,7 @@
       "id": "pixel-shift",
       "name": "Pixel shift shooting",
       "status": "partial",
-      "remaining": "Camera-verified: 4-shot capture from the Photo shooting menu (one full press, OK cancels), uncompressed 14-bit NEFs, and in-camera 4-shot merge to TIF with alignment and brightness matching (Nov 28: PS_8686.TIF byte-for-byte equal to the PC merge, 75.2 s). Dec 3: the merge also writes a linear DNG (PS_8966.TIF and PS_8966.DNG both byte-for-byte equal to the PC, 97.7 s for both); camera file calls verified: seek, rename, delete, 30 files open at once. Dec 3: 8-shot capture and merge camera-verified (the two sets of four averaged; PS_9085.TIF and PS_9085.DNG byte-for-byte equal to the PC, 240 s, about 0.71 of the 4-shot noise). Dec 3: JPEG and NEFX merge outputs built and checked on the PC, awaiting a camera run (NX Studio develops the NEFX as a merged raw). Catch-up plan, in order: (1) camera run of the JPEG and NEFX outputs; (2) 16- and 32-shot half-pixel series, which need Z7 sensor-move steps derived from C 3.80, not Z7 II values; (3) automatic sensor-move calibration per shot count. Also open: NX Studio tags, interruption/recovery, AE bracketing (unavailable). Dec 1: the Photo menu row event list overrun was fixed in c24db7d1, awaiting a camera run.",
+      "remaining": "Camera-verified: 4-shot capture from the Photo shooting menu (one full press, OK cancels), uncompressed 14-bit NEFs, and in-camera 4-shot merge to TIF with alignment and brightness matching (Nov 28: PS_8686.TIF byte-for-byte equal to the PC merge, 75.2 s). Dec 3: the merge also writes a linear DNG (PS_8966.TIF and PS_8966.DNG both byte-for-byte equal to the PC, 97.7 s for both); camera file calls verified: seek, rename, delete, 30 files open at once. Dec 3: 8-shot capture and merge camera-verified (the two sets of four averaged; PS_9085.TIF and PS_9085.DNG byte-for-byte equal to the PC, 240 s, about 0.71 of the 4-shot noise). Dec 3: JPEG and NEFX merge outputs built and checked on the PC, awaiting a camera run (NX Studio develops the NEFX as a merged raw). Dec 4-5: 16-shot in-camera merge to a 2x TIF and DNG (16512 x 11008) ran on the camera (book page 589 s), and automatic placement (--merge16-lk2, aef3ba1d) measures where each frame landed and merges it there: f/8 printed page 12 of 15 frames used, 568 s, camera DNG byte-for-byte equal to a PC re-run; no visible gain on text pages yet. Plan, in order: (1) camera run of the JPEG and NEFX outputs; (2) a placement quality test on detail at 1-2 px; (3) 32-shot merge; (4) calibration per shot count. Also open: NX Studio tags, interruption/recovery, AE bracketing (unavailable). Dec 1: the Photo menu row event list overrun was fixed in c24db7d1, awaiting a camera run.",
       "local_review": "notes/PIXEL_SHIFT_MERGE.md",
       "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/86c6a37/docs/pixel-shift.md"
     },
@@ -222,14 +238,22 @@
     {
       "id": "ibis-calibration",
       "name": "Pixel shift half-step calibration",
-      "status": "idea",
-      "remaining": "Added upstream after the f298964 pin. In-camera calibration of the half-step D7 commands from measured RAW shifts; the Z7 uses PC-measured scales (x 20 / y 18 steps per pixel) today",
-      "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/12ffacd63725c7acf6e9edc3bce9a87fd85d37af/docs/IBIS-calibration.md"
+      "status": "research",
+      "remaining": "The Z7 uses PC-measured scales (x 20 / y 18 steps per pixel). The calibration measure (--pixel-cal-measure) writes per-frame measurements on the camera; the joint PC measurement is accurate on simulated text but gave no usable positions on the two real runs. The 16-shot automatic placement corrects where frames landed at merge time instead. In-camera calibration of the step commands is not built.",
+      "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/12ffacd63725c7acf6e9edc3bce9a87fd85d37af/docs/IBIS-calibration.md",
+      "local_review": "notes/IBIS_CALIBRATION.md"
     },
     {
       "id": "host-module-version",
       "name": "Host and module version display",
       "status": "idea"
+    },
+    {
+      "id": "menu-images",
+      "name": "Menu image catalog (for module makers)",
+      "status": "partial",
+      "remaining": "tools/extract_z7_menu_images.py extracts all 5,381 C 3.80 menu images from the owner's own update, with an index and the Custom Setting codes and their starred forms named (released Dec 5 as v0.4.0-menu-images-preview.1; no Nikon image distributed). Used for a14. Remaining: names for the other images, the meaning of flag 0x100, other bodies and firmware.",
+      "local_review": "notes/Z7_MENU_IMAGES.md"
     }
   ],
   "deferred": [

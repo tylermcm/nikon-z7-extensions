@@ -57,6 +57,18 @@ brightens photo live view by about 2 EV; photos and movie mode are
 unchanged. Remaining: the EVF, My Menu and Recent settings codes, and Reset
 custom settings. See [STARLIGHT_VIEW_TEST.md](notes/STARLIGHT_VIEW_TEST.md).
 
+Trap focus is Custom Setting a14, drawn with Nikon's own a14 code images. The
+first build is dry: it never releases the shutter. On the camera (December 5)
+MF focusing with a half-press sends AF reports and the trap clicked on the
+first pass through focus, but it clicked again while held there. Next: a real
+trap that takes the photo, decided on the AF report itself, once per
+half-press. See [TRAP_A14_TEST.md](notes/TRAP_A14_TEST.md).
+
+[`tools/extract_z7_menu_images.py`](tools/extract_z7_menu_images.py) extracts
+all 5,381 menu images from the owner's own C 3.80 update and names the Custom
+Setting codes (released December 5; no Nikon image is distributed). See
+[Z7_MENU_IMAGES.md](notes/Z7_MENU_IMAGES.md).
+
 Pixel shift is camera-verified on the original Z7 for four shots: the Photo
 shooting menu entry, one-press capture of uncompressed 14-bit NEFs, and an
 in-camera merge to TIF with alignment and brightness matching (November 28,
@@ -66,6 +78,11 @@ the computer). 8-shot groups are camera-verified too (December 3): the merge
 averages the two sets of four, byte-for-byte equal to the computer, with
 about 0.71 of the 4-shot noise. JPEG and NEFX merge outputs are built and checked on
 the PC (NX Studio develops the NEFX as a merged raw), awaiting a camera run.
-Next, in order: 16- and 32-shot
-half-pixel series with Z7 sensor-move steps, then automatic calibration for each
-shot count. No model-specific native setters are copied from the Z7 II.
+16-shot groups merge in the camera into a 2x TIF and DNG (about 10 minutes;
+[LCD_MERGE16_TEST.md](notes/LCD_MERGE16_TEST.md)). Automatic placement measures
+where each frame landed and merges it there: on a printed page at f/8 it used
+12 of 15 frames, and the camera's DNG equals a PC re-run byte for byte. Text
+pages show no visible gain yet
+([LCD_MERGE16_LK2_TEST.md](notes/LCD_MERGE16_LK2_TEST.md)). Next: a quality
+test on finer detail, 32-shot merges, then calibration for each shot count. No
+model-specific native setters are copied from the Z7 II.

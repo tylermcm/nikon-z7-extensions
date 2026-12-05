@@ -84,6 +84,26 @@ shooting works. Decode the log with `tools/decode_z7_trap_log.py`.
 - No markers at all means MF focusing sends no AF reports on the Z7, and the
   trap needs another signal.
 
+## Camera result (December 5)
+
+Build `6e1e535f`, Z 24-70 f/4 S, decoded from `Z7TRAP.DAT`:
+
+- a14 switched ON and OFF. a13 stayed hidden with this lens, as in stock
+  firmware.
+- In MF, with the shutter button held halfway, focusing sends AF reports.
+  Near focus the in-focus code flickers on and off about 30 times a second.
+- The trap clicked on the first pass through focus. Held there, it clicked
+  twice more, a second apart (markers at 27.6, 28.6 and 29.6 s). The dry trap
+  decides on a 1 s worker tick and re-arms after a 150 ms loss, and the
+  flicker makes such losses.
+- Without a half-press there are no AF reports, so the trap can't fire.
+- The click is the shutter-sound clip, so it also plays with Silent
+  photography off. No photo is taken, by design.
+
+So the trigger signal exists, but one click per pass doesn't hold yet. The
+real trap will decide on the AF report itself instead of a 1 s tick, and
+fire once per half-press.
+
 ## Review and restore
 
 - Frozen review: `.private/review/20261205-trap-a14-02`.

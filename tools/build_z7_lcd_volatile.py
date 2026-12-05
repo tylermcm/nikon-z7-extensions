@@ -28,6 +28,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,required=True)
     profiles=p.add_mutually_exclusive_group()
     p.add_argument('--net-log',action='store_true',help='Read-only main-CPU network state logger on the NEFX line')
+    p.add_argument('--net-observe',action='store_true',help='Twelve-field worker-only network observation logger with bounded session slots')
     p.add_argument('--movie-shutter-log',action='store_true',help='Read-only movie Tv, sensor timing and recorder logger (Z7MSS.DAT) on the NEFX line')
     p.add_argument('--playback-shadow-log',action='store_true',help='Offline NEFX playback copy with log-only hooks; requires passed step-1 camera log before staging')
     p.add_argument('--comp-ref',action='store_true',help='NEFX line plus the display-only composition reference: Z7REF1.RFG at a fixed 50%% stipple over rear-LCD photo live view')
@@ -93,8 +94,11 @@ def main():
     if a.movie_shutter_log:
         assert not any(v for k,v in vars(a).items() if k not in ('movie_shutter_log','pixel_merge_nefx','output')), 'movie-shutter-log builds on the NEFX line only'
         a.pixel_merge_nefx=True
+    if a.net_observe:
+        assert not any(v for k,v in vars(a).items() if k not in ('net_observe','net_log','pixel_merge_nefx','output')), 'net-observe builds on the net logger NEFX line only'
+        a.net_log=True
     if a.net_log:
-        assert not any(v for k,v in vars(a).items() if k not in ('net_log','pixel_merge_nefx','output')), 'net-log builds on the NEFX line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('net_log','net_observe','pixel_merge_nefx','output')), 'net-log builds on the NEFX line only'
         a.pixel_merge_nefx=True
     if a.playback_shadow_log:
         assert not any(v for k,v in vars(a).items() if k not in ('playback_shadow_log','pixel_merge_nefx','output')), 'playback-shadow-log builds on the NEFX line only'
@@ -231,6 +235,8 @@ def main():
         source=ROOT/'z7-native-modules/plugins/lcd_comp_ref_checkpoint.c'
     if a.net_log:
         source=ROOT/'z7-native-modules/plugins/lcd_net_log_checkpoint.c'
+    if a.net_observe:
+        source=ROOT/'z7-native-modules/plugins/lcd_net_observe_checkpoint.c'
     if a.movie_shutter_log:
         source=ROOT/'z7-native-modules/plugins/lcd_movie_shutter_log_checkpoint.c'
     if a.playback_shadow_log:
@@ -262,6 +268,8 @@ def main():
     meta['configuration']['pixel_menu']=a.pixel_menu
     if a.net_log:
         meta['configuration']['net_log']=True
+    if a.net_observe:
+        meta['configuration']['net_observe']=True
     if a.movie_shutter_log:
         meta['configuration']['movie_shutter_log']=True
     if a.playback_shadow_log:

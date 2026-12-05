@@ -17,7 +17,11 @@
 /* Up to eight frames: 4-shot groups as before, 8-shot groups average two
  * four-frame sets (pmg_row_n). z7_pmg_count is set with the keys. Arrays the
  * merge loops over are static so the worker's small stack does not grow. */
+#if Z7_PIXEL_MERGE16
+#define PMG_MAXN 16u
+#else
 #define PMG_MAXN 8u
+#endif
 #define PMG_N z7_pmg_count
 #define PMG_CORNER(k) ((k)&3u)
 #define PMG_PHASES(plan) pmg_phases_n(plan,z7_pmg_count)
@@ -25,7 +29,11 @@
 #define PMG_ROW(o,c,y,f,p) pmg_row_n(o,c,y,f,p,z7_pmg_count)
 #define PMG_ROW_DNG(o,c,y,f,p) pmg_row_dng_n(o,c,y,f,p,z7_pmg_count)
 #define PMG_SCRATCH static
+#if Z7_PIXEL_MERGE16
+#define PMG_NO_GROUP "No 4/8/16 group yet"
+#else
 #define PMG_NO_GROUP "No 4/8-shot group yet"
+#endif
 volatile uint32_t z7_pmg_count;
 #else
 #define PMG_MAXN 4u
@@ -62,6 +70,9 @@ static uint32_t z7_pmg_jpeg_fd=UINT32_MAX;
 #endif
 #include "pixel_merge_nefx.h"
 static uint32_t z7_pmg_nefx_fd=UINT32_MAX;
+#endif
+#if Z7_PIXEL_MERGE16 && !(defined(Z7_PIXEL_MERGE8) && defined(Z7_PIXEL_DNG) && defined(Z7_PIXEL_TMP_OUT))
+#error "the 16-shot merge builds on the 8-shot merge with DNG and temporary outputs"
 #endif
 
 static uint32_t z7_pmg_folder(uint32_t key) { return key>>19; }
@@ -124,7 +135,11 @@ static void z7_pmg_output_path(char *path,uint32_t key,uint32_t k,uint32_t tempo
 /* The record survives standby and power cycles in its own file (camera run
  * 5d64a963: waking from standby restarted the module and lost it). */
 static const char z7_pmg_record_path[]="A:\\Z7PSM.DAT";
+#if Z7_PIXEL_MERGE16
+static _Alignas(64) uint32_t z7_pmg_file[32];   /* two whole cache lines */
+#else
 static _Alignas(64) uint32_t z7_pmg_file[16];
+#endif
 volatile uint32_t z7_pmg_loaded,z7_pmg_saves,z7_pmg_save_errors;
 #ifdef Z7_PIXEL_MERGE8
 /* Record v3 (60 bytes): magic, version, shot count, eight keys (unused ones
@@ -136,6 +151,52 @@ static uint32_t z7_pmg_check_words(uint32_t words)
     for (uint32_t i=0;i<words;++i) c=(c^z7_pmg_file[2u+i])*0x9e3779b1u;
     return c;
 }
+#if Z7_PIXEL_MERGE16
+/* Record v4 (92 bytes) for 16-shot groups: magic, version, shot count, sixteen
+ * keys, check, then the last merge's state, error and duration in ms. 4- and
+ * 8-shot groups are still saved as v3, so older builds keep reading them.
+ * v1-v3 records still load. */
+__attribute__((noinline)) static void z7_pmg_save(uint32_t valid)
+{
+    uint32_t n=valid ? z7_pmg_count : 0,slots=n>8u ? 16u : 8u;
+    for (uint32_t i=0;i<32u;++i) z7_pmg_file[i]=0;
+    z7_pmg_file[0]=0x4d50375au;z7_pmg_file[1]=n>8u ? 4u : 3u;z7_pmg_file[2]=n;
+    for (uint32_t i=0;i<slots;++i) z7_pmg_file[3u+i]=i<n ? z7_pmg_keys[i] : 0;
+    z7_pmg_file[3u+slots]=z7_pmg_check_words(1u+slots);
+    z7_pmg_file[4u+slots]=valid && z7_pmg_state!=PMG_RUNNING ? z7_pmg_state : PMG_IDLE;
+    z7_pmg_file[5u+slots]=z7_pmg_error;z7_pmg_file[6u+slots]=z7_pmg_ms;
+    uint32_t bytes=n>8u ? 92u : 60u;
+    PMG_F(0x101e9f39u,void,const void *,uint32_t)(z7_pmg_file,sizeof(z7_pmg_file));
+    uint32_t fd=PMG_F(0x1027c0dbu,uint32_t,const char *,uint32_t)(z7_pmg_record_path,0),actual=0,r=fd;
+    if ((int32_t)fd>=0) {
+        r=PMG_F(0x1027c049u,uint32_t,uint32_t,const void *,uint32_t,uint32_t *)(fd,z7_pmg_file,bytes,&actual);
+        uint32_t closed=PMG_F(0x1027bfcdu,uint32_t,uint32_t)(fd);
+        if (!r && (closed || actual!=bytes)) r=1;
+    }
+    if (r) ++z7_pmg_save_errors; else ++z7_pmg_saves;
+}
+static void z7_pmg_load(void)
+{
+    uint32_t fd=PMG_F(0x1027bfa3u,uint32_t,const char *,uint32_t,uint32_t)(z7_pmg_record_path,0,0),actual=0;
+    if ((int32_t)fd<0) return;
+    PMG_F(0x101e9f77u,void,void *,uint32_t)(z7_pmg_file,sizeof(z7_pmg_file));
+    uint32_t r=PMG_F(0x1027c019u,uint32_t,uint32_t,void *,uint32_t,uint32_t *)(fd,z7_pmg_file,sizeof(z7_pmg_file),&actual);
+    PMG_F(0x101e9f77u,void,void *,uint32_t)(z7_pmg_file,sizeof(z7_pmg_file));
+    uint32_t closed=PMG_F(0x1027bfcdu,uint32_t,uint32_t)(fd);
+    uint32_t v=z7_pmg_file[1],n=4u,first=2u,words=4u,check=6u,last=7u;
+    if (v==3u || v==4u) { uint32_t slots=v==4u ? 16u : 8u;n=z7_pmg_file[2];first=3u;words=1u+slots;check=3u+slots;last=4u+slots; }
+    if (r || closed || z7_pmg_file[0]!=0x4d50375au ||
+        !((v==1u && actual==28u) || (v==2u && actual==40u) || (v==3u && actual==60u) || (v==4u && actual==92u)) ||
+        (v==4u ? n!=16u : (n!=4u && n!=8u)) || z7_pmg_file[check]!=z7_pmg_check_words(words)) return;
+    for (uint32_t i=0;i<n;++i) if (!z7_pmg_key_valid(z7_pmg_file[first+i])) return;
+    for (uint32_t i=0;i<n;++i) z7_pmg_keys[i]=z7_pmg_file[first+i];
+    z7_pmg_count=n;
+    if (v>=2u && (z7_pmg_file[last]==PMG_SAVED || z7_pmg_file[last]==PMG_FAILED) && z7_pmg_file[last+1u]<100u) {
+        z7_pmg_state=z7_pmg_file[last];z7_pmg_error=z7_pmg_file[last+1u];z7_pmg_ms=z7_pmg_file[last+2u];
+    }
+    __atomic_store_n(&z7_pmg_ready,1u,__ATOMIC_RELEASE);
+}
+#else
 __attribute__((noinline)) static void z7_pmg_save(uint32_t valid)
 {
     uint32_t n=valid ? z7_pmg_count : 0;
@@ -173,6 +234,7 @@ static void z7_pmg_load(void)
     }
     __atomic_store_n(&z7_pmg_ready,1u,__ATOMIC_RELEASE);
 }
+#endif
 #else
 static uint32_t z7_pmg_check(void)
 {
@@ -222,13 +284,20 @@ static void z7_pmg_load(void)
 
 /* Called by the worker when a group finishes. Only complete 4-shot groups are
  * mergeable in v1; with AE bracketing the last group is recorded. */
+#if Z7_PIXEL_MERGE16
+__attribute__((noinline))   /* out of line so the audit can call it */
+#endif
 static void z7_pmg_record(uint32_t shots,uint32_t groups,uint32_t photos)
 {
     if (z7_pmg_state==PMG_RUNNING) return;
     z7_pmg_ready=0;z7_pmg_loaded=1;
 #ifdef Z7_PIXEL_MERGE8
     /* 4- and 8-shot groups (8 repeats the four corners). */
+#if Z7_PIXEL_MERGE16
+    uint32_t valid=(shots==4u || shots==8u || shots==16u) && groups && photos>=groups*shots;
+#else
     uint32_t valid=(shots==4u || shots==8u) && groups && photos>=groups*shots;
+#endif
     uint32_t first=valid ? (groups-1u)*shots : 0;
     for (uint32_t i=0;valid && i<shots;++i) {
         uint32_t key=z7_vm_log.keys[first+i];
@@ -391,6 +460,21 @@ static uint32_t z7_pmg_skip(uint32_t fd,uint32_t *position,uint32_t target,uint8
  * correlation search is verified on the PC with the same source). */
 enum { PMG_PROBE_READ=PMG_PROBE_ROWS+2u };
 volatile uint32_t z7_pmg_measured,z7_pmg_plan_words[PMG_MAXN][5];
+#if Z7_PIXEL_MERGE16
+/* Sixteen shots: the series' nominal positions plus the median offset of the
+ * measured frames from them (tripod drift). Single measurements are not
+ * trusted for half-pixel work: on fine detail they are up to 5/16 px wrong
+ * (Dec 4 harness), where a half step needs about 1/16 px. */
+static int32_t z7_pmg_pos16[PMG16_N][2];
+__attribute__((noinline)) static uint32_t z7_pmg_plans16(struct pmg_plan plan[PMG16_N])
+{
+    static uint32_t gain[PMG16_N];
+    for (uint32_t k=0;k<PMG16_N;++k) gain[k]=k ? plan[k].gain : 1024u;
+    z7_pmg_pos16[0][0]=z7_pmg_pos16[0][1]=0;
+    pmg16_nominal_table();
+    return pmg16_plans(plan,(const int32_t (*)[2])z7_pmg_pos16,z7_pmg_measured,gain,PMG16_COMMON);
+}
+#endif
 __attribute__((noinline)) static uint32_t z7_pmg_measure(struct pmg_frame frame[PMG_MAXN],struct pmg_plan plan[PMG_MAXN])
 {
     void *m[5]={0,0,0,0,0};
@@ -427,12 +511,19 @@ __attribute__((noinline)) static uint32_t z7_pmg_measure(struct pmg_frame frame[
             uint32_t measured=0;int32_t shift16[2];
             e=pmg_align_frame(probe0,probek,PMG_CORNER(k),&plan[k],&measured,shift16,surface);
             z7_pmg_measured|=measured<<k;
+#if Z7_PIXEL_MERGE16
+            z7_pmg_pos16[k][0]=shift16[0];z7_pmg_pos16[k][1]=shift16[1];
+#endif
         }
         z7_pmg_percent=PMG_MEASURE_PERCENT(k);
         z7_vm_sleep(1);
     }
     for (uint32_t i=5u;i--;) z7_pmg_free(m[i]);
+#if Z7_PIXEL_MERGE16
+    if (!e) e=z7_pmg_count==PMG16_N ? z7_pmg_plans16(plan) : PMG_PHASES(plan);
+#else
     if (!e) e=PMG_PHASES(plan);
+#endif
     for (uint32_t k=0;k<PMG_N;++k) {
         z7_pmg_plan_words[k][0]=(uint32_t)plan[k].ix;z7_pmg_plan_words[k][1]=(uint32_t)plan[k].iy;
         z7_pmg_plan_words[k][2]=(uint32_t)plan[k].fx;z7_pmg_plan_words[k][3]=(uint32_t)plan[k].fy;
@@ -615,6 +706,75 @@ __attribute__((noinline)) static uint32_t z7_pmg_merge(const struct pmg_frame fr
     return e;
 }
 
+#if Z7_PIXEL_MERGE16
+/* Pass 2 for sixteen shots: a 2x TIF and DNG (16512 x 11008, about 1.09 GB
+ * each); no JPEG or NEFX yet. All sixteen files stay open (the camera held 30
+ * handles). Each frame keeps a ring of 4+4 unpacked rows; every band of four
+ * raw rows gives eight 2x rows, computed into one buffer for the TIF and then
+ * again for the DNG. About 3 MB in all, less than the 8-shot NEFX merge. */
+enum { PMG16_BAND=4, PMG16_RING=PMG16_BAND+4, PMG16_OUT_BAND=2*PMG16_BAND*PMG16_OUT_ROW };
+_Static_assert(PMG_H%PMG16_BAND==0,"whole bands");
+__attribute__((noinline)) static uint32_t z7_pmg_merge16(const struct pmg_frame frame[PMG_MAXN],const struct pmg_plan plan[PMG_MAXN],uint32_t *out_fd)
+{
+    void *m[3]={0,0,0};
+    uint8_t *packed=z7_pmg_alloc(PMG16_BAND*PMG_STRIDE,&m[0]);
+    uint16_t *ring=z7_pmg_alloc(PMG16_N*PMG16_RING*PMG_RAW_W*2u,&m[1]);
+    uint8_t *out=z7_pmg_alloc(PMG16_OUT_BAND,&m[2]);
+    static uint32_t fd[PMG16_N];
+    static const uint16_t *centre[PMG16_N];
+    static char path[24],dpath[24];
+    for (uint32_t k=0;k<PMG16_N;++k) fd[k]=UINT32_MAX;
+    uint32_t e=packed && ring && out ? PMG_OK : PMG_E_MEMORY;
+    for (uint32_t k=0;!e && k<PMG16_N;++k) {
+        uint32_t position=0;
+        fd[k]=z7_pmg_open(z7_pmg_keys[k]);
+        if ((int32_t)fd[k]<0) { e=PMG_E_OPEN;break; }
+        uint32_t first=(uint32_t)((int32_t)PMG_TOP+plan[k].iy-2);
+        if (!z7_pmg_skip(fd[k],&position,frame[k].strip+first*(uint32_t)PMG_STRIDE,out,PMG16_OUT_BAND & ~63u)) { e=PMG_E_READ;break; }
+        uint16_t *base=ring+k*PMG16_RING*PMG_RAW_W;
+        for (uint32_t r=0;r<PMG16_RING;r+=PMG16_BAND) {   /* 8 rows in reads of 4 */
+            if (!z7_pmg_read(fd[k],packed,PMG16_BAND*PMG_STRIDE)) { e=PMG_E_READ;break; }
+            for (uint32_t i=0;i<PMG16_BAND;++i) pmg_unpack(base+(r+i)*PMG_RAW_W,packed+i*PMG_STRIDE);
+        }
+        z7_vm_sleep(1);
+    }
+    if (!e) {
+        z7_pmg_output_path(path,z7_pmg_keys[0],0,1);z7_pmg_created=1;
+        *out_fd=PMG_F(0x1027c0dbu,uint32_t,const char *,uint32_t)(path,0);
+        if ((int32_t)*out_fd<0) e=PMG_E_CREATE;
+        else if (!pmg16_tif_header(out) || !z7_pmg_write(*out_fd,out,PMG_TIF_HEADER)) e=PMG_E_WRITE;
+    }
+    if (!e) {
+        z7_pmg_output_path(dpath,z7_pmg_keys[0],1,1);
+        z7_pmg_dng_fd=PMG_F(0x1027c0dbu,uint32_t,const char *,uint32_t)(dpath,0);
+        if ((int32_t)z7_pmg_dng_fd<0) e=PMG_E_CREATE;
+        else if (!pmg16_dng_header(out,&frame[0]) || !z7_pmg_write(z7_pmg_dng_fd,out,PMG_DNG_HEADER)) e=PMG_E_WRITE;
+    }
+    for (uint32_t y=0;!e && y<PMG_H;y+=PMG16_BAND) {
+        for (uint32_t dng=0;!e && dng<2u;++dng) {
+            for (uint32_t r=0;r<2u*PMG16_BAND;++r) {
+                for (uint32_t k=0;k<PMG16_N;++k) centre[k]=ring+(k*PMG16_RING+(r>>1)+2u)*PMG_RAW_W;
+                pmg16_row((uint16_t *)(out+r*PMG16_OUT_ROW),centre,2u*y+r,&frame[0],plan,dng);
+            }
+            if (!z7_pmg_write(dng ? z7_pmg_dng_fd : *out_fd,out,PMG16_OUT_BAND)) e=PMG_E_WRITE;
+        }
+        z7_pmg_percent=16u+(y+PMG16_BAND)*84u/PMG_H;
+        if (!e && y+PMG16_BAND<PMG_H)
+            for (uint32_t k=0;k<PMG16_N;++k) {
+                uint16_t *base=ring+k*PMG16_RING*PMG_RAW_W;
+                /* Keep the last four rows as the next band's halo, read four new. */
+                for (uint32_t i=0;i<4u*PMG_RAW_W;++i) base[i]=base[PMG16_BAND*PMG_RAW_W+i];
+                if (!z7_pmg_read(fd[k],packed,PMG16_BAND*PMG_STRIDE)) { e=PMG_E_READ;break; }
+                for (uint32_t i=0;i<PMG16_BAND;++i) pmg_unpack(base+(4u+i)*PMG_RAW_W,packed+i*PMG_STRIDE);
+            }
+        z7_vm_sleep(1);
+    }
+    for (uint32_t k=0;k<PMG16_N;++k) z7_pmg_close(&fd[k]);
+    z7_pmg_close(&z7_pmg_dng_fd);
+    for (uint32_t i=3u;i--;) z7_pmg_free(m[i]);
+    return e;
+}
+#endif
 /* Worker task only. The worker shares the resident loader task's small stack:
  * keeping the merge out of line (and its arrays static) leaves the routine
  * the worker always runs at its previous frame size. Inlining it grew that
@@ -638,6 +798,11 @@ static struct pmg_plan z7_pmg_plans[PMG_MAXN];
 #else
 #define PMG_OUTPUTS 1u
 #endif
+#if Z7_PIXEL_MERGE16
+#define PMG_OUTPUTS_NOW (z7_pmg_count==PMG16_N ? 2u : PMG_OUTPUTS)   /* 16 shots: TIF and DNG */
+#else
+#define PMG_OUTPUTS_NOW PMG_OUTPUTS
+#endif
 /* Files closed. A failed merge drops its partial files; a complete one is
  * renamed into place, replacing an earlier merge of the same group only now.
  * If a rename is refused the complete .TMP stays on the card (E16). */
@@ -645,7 +810,7 @@ __attribute__((noinline)) static uint32_t z7_pmg_finish(uint32_t e)
 {
     static char tmp[24],fin[24];
     uint32_t r=e;
-    for (uint32_t k=0;k<PMG_OUTPUTS;++k) {
+    for (uint32_t k=0;k<PMG_OUTPUTS_NOW;++k) {
         z7_pmg_output_path(tmp,z7_pmg_keys[0],k,1);
         if (e) { PMG_F(0x1027c129u,uint32_t,const char *)(tmp);continue; }
         z7_pmg_output_path(fin,z7_pmg_keys[0],k,0);
@@ -677,7 +842,11 @@ __attribute__((noinline)) static void z7_pmg_run_request(void)
 #ifdef Z7_PIXEL_TMP_OUT
     z7_pmg_created=0;
 #endif
+#if Z7_PIXEL_MERGE16
+    if (!e) e=z7_pmg_count==PMG16_N ? z7_pmg_merge16(frame,plan,&out_fd) : z7_pmg_merge(frame,plan,&out_fd);
+#else
     if (!e) e=z7_pmg_merge(frame,plan,&out_fd);
+#endif
     z7_pmg_close(&out_fd);
 #ifdef Z7_PIXEL_TMP_OUT
     if (z7_pmg_created) e=z7_pmg_finish(e);

@@ -16,6 +16,9 @@
 #ifndef Z7_PIXEL_MERGE_CORE_H
 #define Z7_PIXEL_MERGE_CORE_H
 #include <stdint.h>
+#ifndef Z7_PIXEL_MERGE16
+#define Z7_PIXEL_MERGE16 0   /* 16 shots, 2x output: offline only so far */
+#endif
 
 enum {
     PMG_RAW_W=8288, PMG_RAW_H=5520, PMG_W=8256, PMG_H=5504, PMG_LEFT=16, PMG_TOP=8,
@@ -418,6 +421,103 @@ static uint32_t pmg_phases_n(const struct pmg_plan plan[],uint32_t n)
 }
 #endif
 
+#if Z7_PIXEL_MERGE16
+/* ---- Sixteen shots, 2x output ----------------------------------------
+ * Frame k sits at Bayer corner k&3 plus a half step at corner (k>>2)&3
+ * (z7_vs_target). The 2x lattice has four classes, (X2&1, Y2&1), half a
+ * pixel apart; frames 4c..4c+3 fill class c in corner order (0,0), (1,0),
+ * (1,1), (0,1). Inside its class a frame is a 4-shot frame whose position is
+ * moved by the class's half pixel, so each 2x pixel is the 4-shot merge of
+ * its class at raw (X2>>1, Y2>>1). Design and harness results:
+ * .private/research/20261204-merge16/. */
+enum { PMG16_N=16, PMG16_W=2*PMG_W, PMG16_H=2*PMG_H, PMG16_OUT_ROW=PMG16_W*6,
+       PMG16_TABLE=0, PMG16_MEASURED=1, PMG16_COMMON=2 };
+#define PMG16_TIF_BYTES ((uint32_t)PMG16_W*PMG16_H*6u)
+/* Frame positions in 1/16 px (content shift against frame 0, as plans).
+ * pmg16_nominal_table() fills the series' nominal values; a calibration
+ * profile may overwrite them before a merge. */
+static int16_t pmg16_table[PMG16_N][2];
+__attribute__((unused)) static void pmg16_nominal_table(void)
+{
+    for (uint32_t k=0;k<PMG16_N;++k) {
+        uint32_t c=k&3u,h=(k>>2)&3u;
+        pmg16_table[k][0]=(int16_t)(-16*(int32_t)pmg_dx[c]-8*(int32_t)pmg_dx[h]);
+        pmg16_table[k][1]=(int16_t)(16*(int32_t)pmg_dy[c]+8*(int32_t)pmg_dy[h]);
+    }
+}
+/* Class-relative plan of frame k at position (ox, oy) in 1/16 px. */
+static struct pmg_plan pmg16_plan(uint32_t k,int32_t ox,int32_t oy,uint32_t gain)
+{
+    int32_t ex=ox+8*(int32_t)pmg_dx[(k>>2)&3u],ey=oy+8*(int32_t)pmg_dy[(k>>2)&3u];
+    int32_t ix=(ex+8)>>4,iy=(ey+8)>>4;
+    return (struct pmg_plan){ix,iy,ex-16*ix,ey-16*iy,gain};
+}
+/* Plans for all frames. pos[k] is frame k's measured position when bit k of
+ * measured is set (frame 0 is (0,0)). PMG16_TABLE: table only.
+ * PMG16_MEASURED: each measured frame's own position. PMG16_COMMON: the table
+ * plus the median of (measured - table), which removes tripod drift without
+ * trusting single measurements (0.5 px wrong on fine detail, Dec 3 sim).
+ * Every class must cover the four Bayer phases; rows stay inside the raw. */
+__attribute__((unused)) static uint32_t pmg16_plans(struct pmg_plan plan[PMG16_N],const int32_t pos[PMG16_N][2],uint32_t measured,
+                            const uint32_t gain[PMG16_N],uint32_t mode)
+{
+    int32_t common[2]={0,0};
+    for (uint32_t a=0;mode==PMG16_COMMON && a<2u;++a) {
+        int32_t d[PMG16_N];uint32_t n=0;
+        for (uint32_t k=0;k<PMG16_N;++k) if (!k || measured>>k&1u) {
+            int32_t v=k ? pos[k][a]-pmg16_table[k][a] : 0;
+            uint32_t i=n++;
+            for (;i && d[i-1u]>v;--i) d[i]=d[i-1u];
+            d[i]=v;
+        }
+        common[a]=d[n>>1];
+    }
+    for (uint32_t k=0;k<PMG16_N;++k) {
+        int32_t ox=pmg16_table[k][0]+common[0],oy=pmg16_table[k][1]+common[1];
+        if (mode==PMG16_MEASURED && k && (measured>>k&1u)) { ox=pos[k][0];oy=pos[k][1]; }
+        plan[k]=pmg16_plan(k,ox,oy,gain[k]);
+        if (plan[k].iy<-6 || plan[k].iy>6 || plan[k].ix<-12 || plan[k].ix>12) return PMG_E_ALIGN;
+    }
+    for (uint32_t k=0;k<PMG16_N;k+=4u) if (pmg_phases(plan+k)) return PMG_E_PHASE;
+    return PMG_OK;
+}
+/* One 2x output row Y2. centre[k] points at frame k's unpacked raw row
+ * TOP+(Y2>>1)+plan[k].iy, with rows two above and below at -/+2*PMG_RAW_W
+ * (only the eight frames of this row's two classes are read). dng=0: sRGB
+ * as pmg_row; dng=1: camera RGB on the DNG's 4x scale as pmg_row_dng. */
+__attribute__((unused)) static void pmg16_row(uint16_t *out,const uint16_t *const centre[PMG16_N],uint32_t y2,const struct pmg_frame *c,
+                      const struct pmg_plan plan[PMG16_N],uint32_t dng)
+{
+    static const int16_t m[3][3]={{5220,-354,-770},{-444,5823,-1283},{22,-1445,5519}};
+    static const uint8_t first[2][2]={{0,4},{12,8}};   /* [Y2&1][X2&1]: class (0,0) 0, (1,0) 1, (1,1) 2, (0,1) 3 */
+    uint32_t y=y2>>1;
+    for (uint32_t x2=0;x2<PMG16_W;++x2,out+=3) {
+        uint32_t x=x2>>1,k0=first[y2&1u][x2&1u],s[3]={0,0,0};
+        for (uint32_t k=k0;k<k0+4u;++k) {
+            uint32_t rx=(uint32_t)((int32_t)(PMG_LEFT+x)+plan[k].ix),ry=(uint32_t)((int32_t)(PMG_TOP+y)+plan[k].iy);
+            uint32_t ch=(ry&1u)+(rx&1u),v=pmg_sample(centre[k]+rx,&plan[k]);
+            if (plan[k].gain!=1024u) {
+                uint32_t bl=c->black[ch];
+                v=v>bl ? bl+(((v-bl)*plan[k].gain+512u)>>10) : v;
+            }
+            s[ch]+=v;
+        }
+        if (dng) {
+            uint32_t r=s[0]<<2,g=s[1]<<1,b=s[2]<<2;
+            out[0]=(uint16_t)(r>65535u ? 65535u : r);
+            out[1]=(uint16_t)(g>65535u ? 65535u : g);
+            out[2]=(uint16_t)(b>65535u ? 65535u : b);
+            continue;
+        }
+        int r=(int)s[0]-(int)c->black[0],g=(int)(s[1]>>1)-(int)c->black[1],b=(int)s[2]-(int)c->black[2];
+        r=r>0 ? (int)(((uint32_t)r*c->gain[0])>>10) : 0;
+        g=g>0 ? (int)(((uint32_t)g*c->gain[1])>>10) : 0;
+        b=b>0 ? (int)(((uint32_t)b*c->gain[2])>>10) : 0;
+        for (uint32_t i=0;i<3u;++i) out[i]=pmg_encode((m[i][0]*r+m[i][1]*g+m[i][2]*b)>>10);
+    }
+}
+#endif
+
 /* The 8-shot build keeps the two file-header writers out of line: inlined,
  * their IFD tables sit in z7_pmg_merge's frame for the whole merge, which
  * runs on the worker's small stack. */
@@ -457,4 +557,23 @@ PMG_HEADER_FN static uint32_t pmg_tif_header(uint8_t *h)
     #undef PMG_PUT32
     return PMG_TIF_HEADER;
 }
+#if Z7_PIXEL_MERGE16
+static void pmg16_put32(const uint8_t *e,uint32_t v)
+{
+    uint8_t *p=(uint8_t *)(uintptr_t)(e+8);
+    p[0]=(uint8_t)v;p[1]=(uint8_t)(v>>8);p[2]=(uint8_t)(v>>16);p[3]=(uint8_t)(v>>24);
+}
+/* The same header for the 2x image: width, height, rows and strip size. */
+__attribute__((unused)) PMG_HEADER_FN static uint32_t pmg16_tif_header(uint8_t *h)
+{
+    pmg_tif_header(h);
+    static const uint32_t patch[4][2]={{256,PMG16_W},{257,PMG16_H},{278,PMG16_H},{279,PMG16_TIF_BYTES}};
+    for (uint32_t i=0;i<4u;++i) {
+        const uint8_t *e=pmg_entry(h,PMG_TIF_HEADER,8u,patch[i][0]);
+        if (!e) return 0;
+        pmg16_put32(e,patch[i][1]);
+    }
+    return PMG_TIF_HEADER;
+}
+#endif
 #endif

@@ -123,4 +123,26 @@ PMG_HEADER_FN static uint32_t pmg_dng_header(uint8_t *h,const struct pmg_frame *
     #undef PMG_D32
     return o<=PMG_DNG_HEADER ? PMG_DNG_HEADER : 0;
 }
+#if Z7_PIXEL_MERGE16
+/* The 2x image: 86 strips of 128 rows, their offset and size lists moved past
+ * the 1x lists (which end at byte 1044) to PMG16_DNG_LISTS. */
+enum { PMG16_DNG_STRIPS=PMG16_H/PMG_DNG_STRIP_ROWS, PMG16_DNG_LISTS=1056u };
+_Static_assert(PMG16_H%PMG_DNG_STRIP_ROWS==0 && PMG16_DNG_LISTS+8u*PMG16_DNG_STRIPS<=PMG_DNG_HEADER,"2x strip lists fit");
+__attribute__((unused)) PMG_HEADER_FN static uint32_t pmg16_dng_header(uint8_t *h,const struct pmg_frame *f)
+{
+    if (!pmg_dng_header(h,f)) return 0;
+    const uint8_t *w=pmg_entry(h,PMG_DNG_HEADER,8u,256u),*ht=pmg_entry(h,PMG_DNG_HEADER,8u,257u),
+        *so=pmg_entry(h,PMG_DNG_HEADER,8u,273u),*sc=pmg_entry(h,PMG_DNG_HEADER,8u,279u);
+    if (!w || !ht || !so || !sc || pmg_u32(sc+8)+4u*PMG_DNG_STRIPS>PMG16_DNG_LISTS) return 0;
+    pmg16_put32(w,PMG16_W);pmg16_put32(ht,PMG16_H);
+    const uint32_t strip_bytes=PMG_DNG_STRIP_ROWS*(uint32_t)PMG16_OUT_ROW,o=PMG16_DNG_LISTS,c=o+4u*PMG16_DNG_STRIPS;
+    for (uint32_t i=0;i<PMG16_DNG_STRIPS;++i) {
+        pmg16_put32(h+o+4u*i-8u,PMG_DNG_HEADER+i*strip_bytes);
+        pmg16_put32(h+c+4u*i-8u,strip_bytes);
+    }
+    pmg16_put32(so-4,PMG16_DNG_STRIPS);pmg16_put32(so,o);   /* count, then offset */
+    pmg16_put32(sc-4,PMG16_DNG_STRIPS);pmg16_put32(sc,c);
+    return PMG_DNG_HEADER;
+}
+#endif
 #endif

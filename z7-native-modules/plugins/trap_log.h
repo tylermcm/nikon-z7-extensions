@@ -81,6 +81,9 @@ __attribute__((noinline,used)) static void z7_tl_worker(void)
         for (uint32_t i=0;i<11u;++i) z7_tl_previous[i]=state[i];
         z7_tl_polled=1;z7_tl_record(2u,0u,0);
     }
+#ifdef Z7_TRAP_DRY
+    z7_td_worker();
+#endif
     uint32_t now=z7_pn_now(),dirty=0,versions[3],counts[3];
     for (uint32_t i=0;i<3u;++i) {
         versions[i]=z7_tl_stream[i].version;TL_BARRIER();
@@ -107,10 +110,19 @@ __attribute__((noinline,used)) static void z7_tl_worker(void)
     h->subscribers[0]=TL_W(0xa18b89fcu);h->subscribers[1]=TL_W(0xa18b8a00u);h->input_slot=TL_W(0xa238c1b4u);
     z7_tl_save_ms=now;
     uint32_t bytes=sizeof(z7_tl_snapshot),actual=0;
+#ifdef Z7_TRAP_DRY
+    const void *data=z7_td_pack(&z7_tl_snapshot,&bytes);
+    VM_F(0x101e9f39u,void,const void *,uint32_t)(data,bytes);
+#else
     VM_F(0x101e9f39u,void,const void *,uint32_t)(&z7_tl_snapshot,bytes);
+#endif
     uint32_t fd=VM_F(0x1027c0dbu,uint32_t,const char *,uint32_t)(z7_tl_path,0),r=fd;
     if ((int32_t)fd>=0) {
+#ifdef Z7_TRAP_DRY
+        r=VM_F(0x1027c049u,uint32_t,uint32_t,const void *,uint32_t,uint32_t *)(fd,data,bytes,&actual);
+#else
         r=VM_F(0x1027c049u,uint32_t,uint32_t,const void *,uint32_t,uint32_t *)(fd,&z7_tl_snapshot,bytes,&actual);
+#endif
         uint32_t closed=VM_F(0x1027bfcdu,uint32_t,uint32_t)(fd);
         if (!r && (closed || actual!=bytes)) r=1;
     }

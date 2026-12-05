@@ -10,9 +10,9 @@ def fire(count=1):
         seq=i if count<=128 or i<16 else count-112+i-16
         struct.pack_into('<33I',b,41496+i*132,seq,4,100,7,120,3,0,0,0,0,0,0,0,*([0]*20))
     return b
-def fire2(count=1):
+def fire2(count=1,version=2,parts=0):
     b=legacy()+bytearray(17472)
-    struct.pack_into('<16I',b,41432,0x4654375a,2,17472,136,count,min(count,128),1,1,0,0,1,1,1,200,1500,0)
+    struct.pack_into('<16I',b,41432,0x4654375a,version,17472,136,count,min(count,128),1,1,0,0,1,1,1,200,1500,parts)
     for i in range(min(count,128)):
         seq=i if count<=128 or i<16 else count-112+i-16
         struct.pack_into('<34I',b,41496+i*136,seq,4,100,7,120,3,0,0,0,0,0,0,0,*([0]*18),1<<9,1,1)
@@ -25,6 +25,11 @@ class DecoderTests(unittest.TestCase):
     def test_ring_v2(self):
         s=[r['seq'] for r in decode(fire2(200))['fire']['attempts']]
         self.assertEqual(s,list(range(16))+list(range(88,200)))
+    def test_fire_v3_ready_parts(self):
+        d=decode(fire2(version=3,parts=0x7ff^(1<<7)|(5<<16)))['fire']
+        self.assertEqual(d['version'],3);self.assertEqual(d['alarm_id'],5)
+        self.assertFalse(d['ready_parts']['slot1_full_down']);self.assertTrue(d['ready_parts']['alarm'])
+        self.assertNotIn('ready_parts',decode(fire2())['fire'])
     def test_v2_record_size(self):
         b=fire2();struct.pack_into('<I',b,41444,132)
         with self.assertRaises(ValueError):decode(b)
@@ -41,7 +46,7 @@ class DecoderTests(unittest.TestCase):
     def test_truncated(self):
         with self.assertRaises(ValueError):decode(fire()[:-1])
     def test_version(self):
-        b=fire();struct.pack_into('<I',b,41436,3)
+        b=fire();struct.pack_into('<I',b,41436,4)
         with self.assertRaises(ValueError):decode(b)
     def test_record_size(self):
         b=fire();struct.pack_into('<I',b,41444,128)

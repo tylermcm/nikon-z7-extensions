@@ -1,6 +1,8 @@
 # Trap focus: first real trap build
 
-Build `--trap-fire`. Ready for its first camera test; nothing on the camera yet.
+Build `--trap-fire`. The first camera try (build `3271b623`) couldn't turn a14
+ON; see [Camera result](#camera-result-december-5). The fixed build is ready for
+its first shooting test.
 
 This is the first build in which a module on this original Z7 presses the
 shutter itself. It uses Nikon's own full-press path, the one the shutter button
@@ -55,6 +57,8 @@ fails, it takes no photo, logs the reason, and waits for the next half-press.
 - Exposure delay mode: set it to Off. It isn't checked. With it on, the photo
   should simply come later, as with the button.
 - Continuous release modes and the self-timer. They are refused.
+- Pixel shift. While it is set, a14 won't turn ON, and the other way round:
+  only one of them can own the shutter button.
 
 ## Camera steps
 
@@ -75,15 +79,33 @@ pressing buttons or repeat the test. Report what happened.
 
 ## Log
 
-`Z7TRAP.DAT` keeps the old logger prefix and adds a fire trailer, version 2
-(58,904 bytes in all). Each attempt records the focus report and input times,
+`Z7TRAP.DAT` keeps the old logger prefix and adds a fire trailer, version 3
+(58,904 bytes in all). Its header says which readiness checks pass, one bit
+each, so a refused a14 ON shows its reason. Each attempt records the focus report and input times,
 the half-press epoch, a snapshot of every check, the result or refusal reason,
 down and up times, the up reason (timer, half-up, watchdog, takeover, a14 OFF)
 and the inhibit state. A still-file event is also logged, but it isn't proved to
 belong to the press and doesn't shorten the 200 ms hold. Saves happen on the
 module worker after 3 s of quiet, at least 10 s apart, at most 40 per power-on. There is no save at
 power-off, so keep the camera idle for 15 s first.
-`tools/decode_z7_trap_log.py` reads version 1 and 2 trailers.
+`tools/decode_z7_trap_log.py` reads version 1, 2 and 3 trailers.
+
+## Camera result (December 5)
+
+Build `3271b623`: the a14 row showed, but it wouldn't stay ON. Pixel shift and
+the other features worked. The log said why: the trap's code-layout check
+failed, so the module switched a14 back to OFF each time.
+
+Nikon's shutter-button task fills in the camera's half-press and full-press
+handlers only when that button event first happens after power-on. Until the
+first full press, the full-press handlers are empty. The trap expected them to
+be filled at all times, so it refused. That check also kept the trap from
+pressing an empty handler.
+
+Build `6eb9b12b` accepts an empty handler or Nikon's own one. Before it presses
+the shutter, it stores Nikon's handler, the same one the button task would
+store. The emulator now starts from empty handlers and shows a14 staying ON and
+firing; on `3271b623` the same check shows a14 switching itself off.
 
 ## Offline checks
 

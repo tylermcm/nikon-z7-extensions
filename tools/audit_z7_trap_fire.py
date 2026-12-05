@@ -82,6 +82,8 @@ class FireUnit(Admission):
         self.invoke('z7_tl_install',context='worker')
         self.invoke('z7_td_worker',context='worker')
     def edge(self,slot):
+        # Nikon's button task stores the slot's one handler before signaling.
+        self.write(0xa238c140+4*slot,(0x10062a53,0x10062a37,0x10060a0d,0x100609d9)[slot])
         if slot in (0,3):self.write(0xa18b89e0,int(slot==0));self.write(0xa238c22c,int(slot==0));self.write(0xa238c284,4 if slot==0 else 0)
         if slot in (1,2):self.write(0xa18b89e4,int(slot==1))
         self.invoke('z7_pn_input_dispatch',1<<slot)
@@ -165,8 +167,27 @@ def audit(module,out):
         for v in (0,1<<bit):
             f.write(COND,v);f.context='input'
             check('original-predicate-%x-%s'%(bit,'set' if v else 'clear'),f.call(0x100600c4,bit)==int(bool(v)))
-    for a in (0xa238c1b4,0xa238c144,0xa238c148,0xa238c14c,0xa238c178,0xa1882a78):
-        f=armed();f.write(a,0);f.focus();check('binding-change-'+hex(a),not f.get('z7_td_enabled') and f.down_entries==0)
+    FOREIGN=0x10099991
+    for a,v in ((0xa238c1b4,0),(0xa238c140,FOREIGN),(0xa238c144,FOREIGN),(0xa238c148,FOREIGN),(0xa238c14c,FOREIGN),
+                (0xa238c178,0),(0xa1882a78,0)):
+        f=armed();f.write(a,v);f.focus();check('binding-change-'+hex(a),not f.get('z7_td_enabled') and f.down_entries==0)
+    # Camera log 3271b623: after power-on the input slots stay 0 until each
+    # button edge first happens. a14 must turn ON and fire from cold slots.
+    f=fresh()
+    for s in range(4):f.write(0xa238c140+4*s,0)
+    f.invoke('z7_tl_worker',context='worker');f.invoke('z7_td_set',1,context='ui');f.invoke('z7_tf_input')
+    check('cold-slots-a14-stays-ON',f.get('z7_td_enabled')==1 and f.get('z7_tf_ready')==1)
+    check('cold-slots-full-slots-still-empty-before-fire',f.word(0xa238c144)==0 and f.word(0xa238c148)==0)
+    f.edge(0);f.focus()
+    check('cold-slots-fire-stores-Nikon-full-down',f.down_entries==1 and f.word(0xa238c144)==0x10062a37 and f.events[-1]==0x17)
+    f.clock+=200;f.invoke('z7_tf_alarm_callback',0,context='alarm');f.invoke('z7_tf_input')
+    check('cold-slots-up-stores-Nikon-full-up',f.up_entries==1 and f.word(0xa238c148)==0x10060a0d and not f.get('z7_tf_owe_up'))
+    f=armed();f.focus();f.write(0xa238c148,FOREIGN);f.clock+=200;f.invoke('z7_tf_alarm_callback',0,context='alarm');f.invoke('z7_tf_input')
+    check('foreign-up-slot-keeps-debt',f.up_entries==0 and f.get('z7_tf_owe_up')==1 and f.word(0xa238c148)==FOREIGN)
+    f.write(0xa238c148,0);f.invoke('z7_tf_alarm_callback',0,context='alarm');f.invoke('z7_tf_input')
+    check('foreign-up-slot-cleared-then-up',f.up_entries==1 and not f.get('z7_tf_owe_up'))
+    f=fresh();f.write(0xa238c178,0);n=len(f.wakes);f.invoke('z7_td_set',1,context='ui')
+    check('no-wake-without-slot14-drain',len(f.wakes)==n)
     f=armed();f.focus();f.invoke('z7_td_pack',f.addr('z7_tl_log'),STACK+0x100,context='worker')
     check('fire-trailer-magic',f.word(f.addr('z7_tf_file')+41432)==0x4654375a)
     f=armed();f.focus();f.clock+=200;f.invoke('z7_tf_alarm_callback',0,context='alarm');f.invoke('z7_tf_input')
@@ -204,7 +225,8 @@ def audit(module,out):
     f=armed();f.focus()
     for t in (5000,9000):f.clock=t;f.invoke('z7_tl_worker',context='worker')
     data=f.files['A:\\Z7TRAP.DAT'];decoded=decode(data)
-    check('worker-serializes-58904-bytes',len(data)==58904 and decoded['fire']['count']==1 and decoded['fire']['version']==2)
+    check('worker-serializes-58904-bytes',len(data)==58904 and decoded['fire']['count']==1 and decoded['fire']['version']==3)
+    check('ready-parts-all-set',all(decoded['fire']['ready_parts'].values()) and decoded['fire']['alarm_id']==123)
     check('legacy-header-layout-preserved',struct.unpack_from('<4I',data)==(0x4c54375a,1,88,68))
     # A fire-only change must be saved even if all three logger counts are unchanged.
     f.invoke('z7_tf_input');f.clock=13000;f.invoke('z7_tl_worker',context='worker')

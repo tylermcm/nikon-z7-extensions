@@ -24,12 +24,13 @@ struct tf_record {
 };
 struct tf_trailer {
     uint32_t magic,version,bytes,record_bytes,count,stored,enabled,epoch,
-        owe_up,physical_owner,bindings,properties,conditions_bound,hold_ms,watchdog_ms,reserved;
+        owe_up,physical_owner,bindings,properties,conditions_bound,hold_ms,watchdog_ms,ready_parts;
     struct tf_record records[TF_RECORDS];
 };
 static struct tf_trailer z7_tf_log;
 static struct {struct tl_file legacy;struct tf_trailer fire;} z7_tf_file;
 static uint32_t z7_tf_alarm[5];
+static volatile uint32_t z7_tf_conditions_bound;
 static volatile uint32_t z7_tf_ready,z7_tf_properties,z7_tf_epoch,z7_tf_armed,
     z7_tf_latched,z7_tf_pending,z7_tf_mail_epoch,z7_tf_mail_ms,z7_tf_mail_seq,
     z7_tf_owe_up,z7_tf_down_ms,z7_tf_alarm_due,z7_tf_watchdog,z7_tf_physical,
@@ -39,7 +40,6 @@ static uint32_t z7_tf_alarm_ready,z7_tf_written,z7_tf_snapshot_version,z7_tf_cur
     z7_tf_have_current,z7_tf_seen_generation;
 /* Set once on the worker when Nikon's condition-set bitmap pointer is RAM.
  * Input then reads its first word without Nikon's lock: one aligned load. */
-static volatile uint32_t z7_tf_conditions_bound;
 static uint32_t z7_tf_conditions(void)
 {
     uint32_t bitmap=TL_W(TF_CONDITION_SET+4u);
@@ -50,23 +50,42 @@ static uint32_t z7_tf_conditions(void)
 static uint32_t z7_tf_busy(void) { return z7_td_enabled || z7_tf_owe_up || z7_tf_physical; }
 static void z7_tf_wake(void)
 {
-    VM_F(0x1017088du,void,uint32_t,uint32_t)(0xa238c188u,0x4000u);
+    /* Bit 14 runs slot 14 natively, without a null check: Nikon's queue drain. */
+    if (TL_W(PN_INPUT_CALLBACKS+56u)==0x1005f78du)
+        VM_F(0x1017088du,void,uint32_t,uint32_t)(0xa238c188u,0x4000u);
 }
 __attribute__((noinline,used)) static void z7_tf_alarm_callback(void *unused)
 {
     (void)unused;
     __atomic_store_n(&z7_tf_alarm_due,1u,__ATOMIC_RELEASE);z7_tf_wake();
 }
-static uint32_t z7_tf_bindings(void)
+/* Nikon's button handler 0x10060A38 is the only writer of input slots 0..3.
+ * Through 0x1005F83C it stores one fixed handler per slot when that edge first
+ * happens after power-on; until then the slot is 0. The native dispatcher
+ * calls a slot without a null check and never clears it. */
+static uint32_t z7_tf_slot_ok(uint32_t slot,uint32_t fn)
 {
-    return z7_tl_guard && TL_W(TL_SLOT)==((uint32_t)(uintptr_t)z7_tl_af|1u) &&
-        TL_W(PN_INPUT_SLOT)==((uint32_t)(uintptr_t)z7_pn_input_dispatch|1u) &&
-        TL_W(PN_INPUT_CALLBACKS)==0x10062a53u &&
-        TL_W(PN_INPUT_CALLBACKS+4)==PN_FULL_DOWN &&
-        TL_W(PN_INPUT_CALLBACKS+8)==PN_FULL_UP &&
-        TL_W(PN_INPUT_CALLBACKS+12)==0x100609d9u &&
-        TL_W(PN_INPUT_CALLBACKS+56)==0x1005f78du;
+    uint32_t v=TL_W(PN_INPUT_CALLBACKS+slot*4u);
+    return v==0u || v==fn;
 }
+/* Store the handler exactly as 0x1005F83C does, then dispatch on input. */
+static void z7_tf_native(uint32_t slot,uint32_t fn)
+{
+    TL_W(PN_INPUT_CALLBACKS+slot*4u)=fn;TL_BARRIER();
+    VM_F(PN_INPUT_NATIVE,void,uint32_t)(1u<<slot);
+}
+/* Bit 0 alarm, 1 properties, 2 conditions, 3..10 bindings, 16..31 alarm id. */
+static uint32_t z7_tf_parts(void)
+{
+    return z7_tf_alarm_ready | z7_tf_properties<<1 | z7_tf_conditions_bound<<2 |
+        (z7_tl_guard!=0u)<<3 |
+        (TL_W(TL_SLOT)==((uint32_t)(uintptr_t)z7_tl_af|1u))<<4 |
+        (TL_W(PN_INPUT_SLOT)==((uint32_t)(uintptr_t)z7_pn_input_dispatch|1u))<<5 |
+        z7_tf_slot_ok(0u,0x10062a53u)<<6 | z7_tf_slot_ok(1u,PN_FULL_DOWN)<<7 |
+        z7_tf_slot_ok(2u,PN_FULL_UP)<<8 | z7_tf_slot_ok(3u,0x100609d9u)<<9 |
+        (TL_W(PN_INPUT_CALLBACKS+56u)==0x1005f78du)<<10 | (z7_tf_alarm[0]&0xffffu)<<16;
+}
+static uint32_t z7_tf_bindings(void) { return (z7_tf_parts()&0x7f8u)==0x7f8u; }
 static struct tf_record *z7_tf_record(void) { return &z7_tf_log.records[z7_tf_current]; }
 static void z7_tf_begin(void) { ++z7_tf_version;TL_BARRIER(); }
 static void z7_tf_end(void) { z7_tf_last_ms=z7_pn_now();TL_BARRIER();++z7_tf_version; }
@@ -83,10 +102,10 @@ __attribute__((noinline,used)) static void z7_tf_up(uint32_t reason)
     /* An inhibited native edge is dropped. Keep the debt and retry on input.
      * A foreign up callback also blocks cleanup rather than calling it.
      */
-    if (TL_W(PN_INPUT_CALLBACKS+8)!=PN_FULL_UP) {
+    if (!z7_tf_slot_ok(2u,PN_FULL_UP)) {
         z7_tf_end();z7_tf_timer(20u);return;
     }
-    VM_F(PN_INPUT_NATIVE,void,uint32_t)(4u);
+    z7_tf_native(2u,PN_FULL_UP);
     if (!inhibit && !TL_W(0xa238c238u)) {
         z7_tf_record()->up_ms=z7_pn_now();
         z7_tf_cleanup_now=0;
@@ -222,7 +241,7 @@ __attribute__((noinline,used)) static void z7_tf_input(void)
         z7_tf_alarm_due=z7_tf_watchdog=z7_tf_still_pending=z7_tf_cleanup_now=0;
         z7_tf_observed=0;__atomic_store_n(&z7_tf_observe_epoch,r->epoch,__ATOMIC_RELEASE);
         __atomic_store_n(&z7_tf_owe_up,1u,__ATOMIC_RELEASE);
-        VM_F(PN_INPUT_NATIVE,void,uint32_t)(2u);
+        z7_tf_native(1u,PN_FULL_DOWN);
         z7_tf_timer(TF_HOLD_MS);
     }
     z7_tf_end();
@@ -273,11 +292,11 @@ __attribute__((noinline,used)) static const void *z7_td_pack(const struct tl_fil
     for (uint32_t i=0;i<sizeof(z7_tf_log)/4u;++i) d[i]=s[i];
     if (v!=__atomic_load_n(&z7_tf_version,__ATOMIC_ACQUIRE)) return 0;
     struct tf_trailer *h=&z7_tf_file.fire;
-    h->magic=0x4654375au;h->version=2;h->bytes=sizeof(*h);h->record_bytes=sizeof(struct tf_record);
+    h->magic=0x4654375au;h->version=3;h->bytes=sizeof(*h);h->record_bytes=sizeof(struct tf_record);
     h->stored=h->count<TF_RECORDS ? h->count : TF_RECORDS;h->enabled=z7_td_enabled;h->epoch=z7_tf_epoch;
     h->owe_up=z7_tf_owe_up;h->physical_owner=z7_tf_physical;h->bindings=z7_tf_ready;
     h->properties=z7_tf_properties;h->conditions_bound=z7_tf_conditions_bound;
-    h->hold_ms=TF_HOLD_MS;h->watchdog_ms=TF_WATCHDOG_MS;
+    h->hold_ms=TF_HOLD_MS;h->watchdog_ms=TF_WATCHDOG_MS;h->ready_parts=z7_tf_parts();
     z7_tf_snapshot_version=v;*bytes=sizeof(z7_tf_file);return &z7_tf_file;
 }
 #endif

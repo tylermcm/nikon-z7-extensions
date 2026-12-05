@@ -52,10 +52,12 @@ FIRE_GATES=('focus','half','full','af_on','inhibit','movie_byte','menu_state','p
 FIRE_GATES_V2=FIRE_GATES[:18]+('native_conditions','properties_verified','shutter_display')
 FIRE_RESULTS={0:'down attempted',1:'stale epoch or report',2:'disabled or changed settings',3:'gate refused',4:'binding changed'}
 FIRE_UP={0:'none',1:'still finalized',2:'timer',3:'half-up',4:'watchdog',5:'physical takeover',6:'disabled'}
+READY_PARTS=('alarm','properties','conditions','logger_guard','AF_slot','input_slot',
+             'slot0_half_down','slot1_full_down','slot2_full_up','slot3_half_up','slot14_drain')
 def decode_fire(data):
     if len(data)<64:raise ValueError('Truncated fire trailer')
     h=struct.unpack_from('<16I',data)
-    layouts={1:(16960,132,33,FIRE_GATES),2:(17472,136,34,FIRE_GATES_V2)}
+    layouts={1:(16960,132,33,FIRE_GATES),2:(17472,136,34,FIRE_GATES_V2),3:(17472,136,34,FIRE_GATES_V2)}
     if h[0]!=0x4654375a or h[1] not in layouts:raise ValueError('Unknown fire trailer')
     size,record,words,gate_names=layouts[h[1]]
     if h[2:4]!=(size,record) or len(data)!=size or h[5]!=min(h[4],128):
@@ -70,7 +72,8 @@ def decode_fire(data):
         entries.append(r)
     return dict(version=h[1],count=h[4],stored=h[5],enabled=bool(h[6]),epoch=h[7],owe_up=bool(h[8]),
         physical_owner=bool(h[9]),bindings_verified=bool(h[10]),properties_verified=bool(h[11]),
-        **({'native_job_proof':bool(h[12])} if h[1]==1 else {'conditions_bound':bool(h[12])}),hold_ms=h[13],watchdog_ms=h[14],
+        **({'native_job_proof':bool(h[12])} if h[1]==1 else {'conditions_bound':bool(h[12])}),hold_ms=h[13],
+        **({'ready_parts':{n:bool(h[15]>>i&1) for i,n in enumerate(READY_PARTS)},'alarm_id':h[15]>>16} if h[1]>=3 else {}),watchdog_ms=h[14],
         acceptance_kind='candidate still-file finalization; not exposure-start acceptance or proved attribution',
         attempts=sorted(entries,key=lambda x:x['seq']))
 

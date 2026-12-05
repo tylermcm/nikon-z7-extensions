@@ -138,6 +138,14 @@ static uint32_t sm_open(void)
 #ifdef Z7_SETTINGS_ROOT_ENTRY
 #include "settings_root_entry.h"
 #endif
+#ifdef Z7_PN_ROW_STYLE
+#include "../plugins/nikon_row_style.h"
+static uint32_t sm_font[15];  /* font each slot holds (0: stock) */
+static uint32_t sm_header;    /* header widget at the last bind */
+#define SM_FONT(i) sm_font[i]
+#else
+#define SM_FONT(i) 0u
+#endif
 static uint32_t sm_label_ownership(void)
 {
     for (uint32_t i = 0; i < 15; ++i) {
@@ -146,7 +154,7 @@ static uint32_t sm_label_ownership(void)
         if (!sm_text[i]) { if (W(record)) return 0; continue; }
         uint32_t length = 0;
         while (length < 50 && sm_text[i][length]) ++length;
-        if (length == 50 || W(record) != length || W(record + 8)) return 0;
+        if (length == 50 || W(record) != length || W(record + 8) != SM_FONT(i)) return 0;
         for (uint32_t j = 0; j <= length; ++j)
             if (B(buffer + j) != (uint8_t)sm_text[i][j]) return 0;
     }
@@ -156,6 +164,54 @@ static void sm_text_put(uint32_t slot, const char *text)
 {
     F(0x103fbb5du, void, const char *, uint32_t, uint32_t)(text, slot, 0);
     sm_text[slot - 230] = text;
+#ifdef Z7_PN_ROW_STYLE
+    sm_font[slot - 230] = 0;
+}
+/* Nikon's row look through the module's own label font (nrs_register), so
+ * Nikon's draw-time layouts keep it. Unchanged text is not registered again. */
+static void sm_text_put_row(uint32_t slot, const char *text)
+{
+    uint32_t record = 0xa2019e78u + slot * 12u, buffer = W(record + 4), length = 0, font = nrs_font();
+    while (length < 50 && text[length]) ++length;
+    uint32_t same = ram(buffer & ~3u, 56) && W(record) == length && W(record + 8) == font;
+    for (uint32_t j = 0; same && j <= length; ++j) if (B(buffer + j) != (uint8_t)text[j]) same = 0;
+    if (!same) font = nrs_register(text, slot);
+    sm_text[slot - 230] = text; sm_font[slot - 230] = font;
+}
+static uint32_t sm_same(const char *a, const char *b)
+{
+    while (*a && *a == *b) { ++a; ++b; }
+    return *a == *b;
+}
+/* Pixel shift page values show Nikon's own value images (image widgets,
+ * kind 0), as Nikon's list pages do: OFF 0xD1, ON 0xD2, ON with the series
+ * arrows 0x190 (Multiple exposure's On (series)), and the delay seconds
+ * 1s 0x103, 2s 0x116, 3s 0x120, 5s 0x12F, 10s 0xEF (QEMU image scan, Dec 5). */
+static uint32_t sm_value_image(uint32_t row)
+{
+    static const char *const text[7] = {"Off", "On", "1 s", "2 s", "3 s", "5 s", "10 s"};
+    static const uint16_t image[7] = {0xd1, 0xd2, 0x103, 0x116, 0x120, 0x12f, 0xef};
+    const char *t = sm_text[8 + row];
+    if (z7_settings_view != 7u || !sm_font[8 + row] || !t) return 0;
+    if (sm_same(t, "10s")) return 0xefu;
+    for (uint32_t i = 0; i < 7; ++i) if (sm_same(t, text[i]))
+        return i == 1 && row == 0 && z7_pn_mode == PN_SERIES ? 0x190u : image[i];
+    return 0;
+}
+/* Nikon's paint rebuilds text layouts in the stock font; restyle after it,
+ * as the Starlight row does. Existing widgets only: no allocation here. */
+static uint32_t sm_style_paint(uint32_t object)
+{
+    uint32_t pool = sm_owned(object) ? W(object + 36) : 0;
+    if (!pool || !ram(pool, 16)) return 0;
+    uint32_t labels = W(pool + 8) + *(volatile uint16_t *)(uintptr_t)(pool + 4) * 4u, values = W(pool + 12);
+    for (uint32_t row = 0; row < 7; ++row) {
+        if (sm_font[1 + row] && ram(labels, 28)) nrs_style(W(labels + row * 4u), 231 + row);
+        if (sm_font[8 + row] && ram(values, 196)) nrs_style(W(values + row * 28u), 238 + row);
+    }
+    if (sm_font[0]) nrs_style(sm_header, 230);
+    return 0;
+#endif
 }
 static void sm_focus(uint32_t object, uint32_t row)
 {
@@ -550,6 +606,9 @@ static uint32_t sm_render(uint32_t object)
 #endif
         z7_settings_view == 1 ? title : "Information", save_status);
 #endif
+#ifdef Z7_PN_ROW_STYLE
+    if (z7_settings_view >= 7u && z7_settings_view <= 18u) sm_text_put_row(230, title); else
+#endif
     sm_text_put(230, title);
 #ifdef Z7_SETTINGS_PERSISTENCE
     __atomic_store_n(&sm_save_status, save_status, __ATOMIC_RELEASE);
@@ -574,8 +633,13 @@ static uint32_t sm_render(uint32_t object)
 #ifdef Z7_PIXEL_MENU
 #ifdef Z7_PIXEL_NIKON_MENU
         if (z7_settings_view>=7u && z7_settings_view<=18u) {
+#ifdef Z7_PN_ROW_STYLE
+            sm_text_put_row(231+physical_row,z7_pn_label(z7_settings_view,row));
+            sm_text_put_row(238+physical_row,z7_pn_value(z7_settings_view,row));
+#else
             sm_text_put(231+physical_row,z7_pn_label(z7_settings_view,row));
             sm_text_put(238+physical_row,z7_pn_value(z7_settings_view,row));
+#endif
             continue;
         }
 #endif
@@ -686,10 +750,19 @@ static uint32_t sm_render(uint32_t object)
         uint32_t label = F(0x103fcf0fu, uint32_t, uint32_t, uint32_t, uint32_t)(pool_pointer, 1, row);
         uint32_t value = F(0x103fcf5du, uint32_t, uint32_t, uint32_t, uint32_t)(pool_pointer, row, 0);
         sm_bind_text(label, 231 + row); sm_bind_text(value, 238 + row);
+#ifdef Z7_PN_ROW_STYLE
+        if (sm_font[1 + row]) nrs_style(label, 231 + row);
+        if (value && sm_value_image(row)) F(0x103fb341u, uint32_t, uint32_t, uint32_t, uint32_t)(value, sm_value_image(row), 0);
+        else if (sm_font[8 + row]) nrs_style(value, 238 + row);
+#endif
     }
     uint32_t header = F(0x103faebfu, uint32_t, uint32_t, uint32_t)(0x203, W(object + 12));
     if (header) {
         sm_bind_text(header, 230);
+#ifdef Z7_PN_ROW_STYLE
+        sm_header = header;
+        if (sm_font[0]) nrs_style(header, 230);
+#endif
         F(0x103fb32fu, void, uint32_t, uint32_t)(header, 1);
     }
     if (ram(W(object + 12), 96)) W(W(object + 12) + 0x44) = 1;
@@ -786,6 +859,9 @@ static uint32_t sm_prepare(void)
     sm_callbacks[0] = (uint32_t)(uintptr_t)sm_render; sm_callbacks[1] = (uint32_t)(uintptr_t)sm_zero;
     sm_callbacks[2] = 0x1040525f; sm_callbacks[3] = (uint32_t)(uintptr_t)sm_one;
     sm_callbacks[4] = sm_callbacks[5] = sm_callbacks[6] = (uint32_t)(uintptr_t)sm_zero; sm_callbacks[7] = 0x1040525f;
+#ifdef Z7_PN_ROW_STYLE
+    sm_callbacks[4] = (uint32_t)(uintptr_t)sm_style_paint;
+#endif
     sm_object[0] = 2; sm_object[1] = leaf[1]; sm_object[4] = (uint32_t)(uintptr_t)sm_callbacks; sm_object[10] = (uint32_t)(uintptr_t)sm_meta;
     z7_settings_defaults(&z7_menu_settings);
 #if defined(Z7_LCD_FIRST_RELEASE) && !defined(Z7_SETTINGS_PERSISTENCE)

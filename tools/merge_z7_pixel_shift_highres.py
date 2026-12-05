@@ -54,6 +54,28 @@ def write_rows(path, shape, rows):
             raise ValueError('TIFF row count does not match dimensions')
 
 
+def phase_grid(shifts, layout):
+    """Assign CFA phases while keeping measured registration independent."""
+    files=shifts
+    if layout=='commanded':
+        # Calibration-verified capture order; keep the CFA phase assignment
+        # continuous when smooth drift crosses a nearest-grid boundary.
+        corners=((0,0),(-2,0),(-2,2),(0,2))
+        quantized=[(corners[k%4][0]+corners[(k//4)%4][0]//2,
+                    corners[k%4][1]+corners[(k//4)%4][1]//2) for k in range(len(files))]
+        drift=np.asarray(shifts)-np.asarray(quantized)/2
+        if np.max(np.abs(drift))>.5 or np.max(np.abs(np.diff(drift,axis=0)))>.20:
+            raise ValueError('commanded phase layout requires bounded smooth drift; inspect the capture')
+    else:
+        quantized = [(int(round(x*2)),int(round(y*2))) for x,y in shifts]
+        if any(max(abs(x-qx/2),abs(y-qy/2)) > .20 or max(abs(x),abs(y)) > 1.75 for (x,y),(qx,qy) in zip(shifts,quantized)):
+            raise ValueError('half-step set has excessive position errors; inspect the capture')
+    phases = [(x%4,y%4) for x,y in quantized]
+    if len(set(phases))!=16 or any(phases.count(p)!=len(files)//16 for p in set(phases)):
+        raise ValueError('16/32 shots must cover all sixteen half-step colour phases equally')
+    return quantized
+
+
 def run(a, parser):
     files = a.photos
     if a.alignment != 'subpixel':
@@ -72,12 +94,11 @@ def run(a, parser):
         shifts = [(0.,0.)] + [tuple(np.median([[r[k]['dx'],r[k]['dy']] for r in res.values()],axis=0)) for k in range(len(files)-1)]
     if len(shifts) != len(files) or any(len(v)!=2 for v in shifts) or not np.isfinite(shifts).all():
         parser.error('one finite dx,dy pair is required for every non-reference frame')
-    quantized = [(int(round(x*2)),int(round(y*2))) for x,y in shifts]
-    if any(max(abs(x-qx/2),abs(y-qy/2)) > .20 or max(abs(x),abs(y)) > 1.75 for (x,y),(qx,qy) in zip(shifts,quantized)):
-        parser.error('half-step set has excessive position errors; inspect the capture')
-    phases = [(x%4,y%4) for x,y in quantized]
-    if len(set(phases))!=16 or any(phases.count(p)!=len(files)//16 for p in set(phases)):
-        parser.error('16/32 shots must cover all sixteen half-step colour phases equally')
+    layout=getattr(a,'phase_layout','measured')
+    try:
+        quantized=phase_grid(shifts,layout)
+    except ValueError as error:
+        parser.error(str(error))
     first, lin, info = load(files[0]); h,w=lin.shape
     my,mx=info['crop_margin']; ch,cw=info['crop_size']
     shape=(ch*2,cw*2,3)
@@ -107,6 +128,10 @@ def run(a, parser):
     for y in range(0,shape[0],64):
         tile=acc[y:y+64]
         tile/=counts[np.arange(y,y+len(tile))[:,None]%4,np.arange(shape[1])[None,:]%4]
+    raw_export=None
+    if getattr(a,'raw_exports',False):
+        from export_z7_pixel_linear import export
+        raw_export=export(acc,info,files[0],len(files),a.output)
     single=first.postprocess(demosaic_algorithm=rawpy.DemosaicAlgorithm.AHD,gamma=(1,1),no_auto_bright=True,
                              output_bps=16,use_camera_wb=True,output_color=rawpy.ColorSpace.sRGB,user_flip=0)
     first.close();del lin
@@ -136,6 +161,7 @@ def run(a, parser):
     report=dict(photos=[p.name for p in files],measured_shifts=shifts,half_pixel_grid_shifts=quantized,
                 size=[shape[1],shape[0]],scale=2,frame_gains=frame_gains,photometric=a.photometric,
                 alignment='same-colour subpixel',crop_margin=[my,mx],
-                outputs=['merged.tif','single.tif','preview.png'],hardware_half_steps_verified=False)
+                outputs=['merged.tif','single.tif','preview.png']+(['merged.dng','merged.nefx'] if raw_export else []),
+                phase_layout=layout,raw_export=raw_export,hardware_half_steps_verified=False)
     (a.output/'merge.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
     print(json.dumps(report))

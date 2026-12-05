@@ -110,6 +110,44 @@ class PixelShiftMergeTests(unittest.TestCase):
                 expected=np.stack([scene(8+x/2,8+y/2,c) for c in range(3)],axis=-1)
                 np.testing.assert_allclose(acc,expected,atol=6e-8)
 
+    def test_commanded_phase_registration_recovers_rgb_with_smooth_drift(self):
+        acc=np.zeros((608,608,3),np.float32);counts=np.zeros((4,4,3),np.uint16)
+        offsets=[(0,0),(-.5,0),(-.5,.5),(0,.5)]
+        for k in range(16):
+            cx,cy=CORNERS[k%4];px,py=offsets[k//4]
+            nominal=(cx+px,cy+py)
+            actual=(nominal[0]+.31*k/15,nominal[1]-.23*k/15)
+            interlace_scaled(acc,counts,mosaic(actual),PATTERN,actual,
+                             tuple(int(round(v*2)) for v in nominal),(8,8),[1.,1.,1.])
+        self.assertTrue((counts>0).all())
+        acc/=counts[np.arange(608)[:,None]%4,np.arange(608)[None,:]%4]
+        y,x=np.mgrid[:608,:608]
+        expected=np.stack([scene(8+x/2,8+y/2,c) for c in range(3)],axis=-1)
+        # Existing Lanczos-3 interpolation stays within 0.05% of full scale.
+        np.testing.assert_allclose(acc,expected,atol=.0005)
+
+    def test_commanded_phase_layout_rejects_large_or_abrupt_drift(self):
+        from merge_z7_pixel_shift_highres import phase_grid
+        offsets=[(0,0),(-.5,0),(-.5,.5),(0,.5)]
+        nominal=[(CORNERS[k%4][0]+offsets[k//4][0],CORNERS[k%4][1]+offsets[k//4][1]) for k in range(16)]
+        shifted=[(x+.31*k/15,y-.23*k/15) for k,(x,y) in enumerate(nominal)]
+        self.assertEqual(len(set(phase_grid(shifted,'commanded'))),16)
+        with self.assertRaises(ValueError):phase_grid(shifted,'measured')
+        shifted[8]=(shifted[8][0]+.3,shifted[8][1])
+        with self.assertRaises(ValueError):phase_grid(shifted,'commanded')
+        shifted=[(x+.6*k/15,y) for k,(x,y) in enumerate(nominal)]
+        with self.assertRaises(ValueError):phase_grid(shifted,'commanded')
+
+    def test_raw_export_preserves_black_white_and_camera_rgb(self):
+        from export_z7_pixel_linear import raw_rows
+        samples=np.array([[[0.,0.,0.],[1.,1.,1.],[.25,.25,.25],[-1.,2.,.5]]],np.float32)
+        info=dict(raw_white=16383,normalization_span=15375.,black_rgb=[1008.,1008.,1008.],wb=[2.,1.,3.])
+        got=np.concatenate(list(raw_rows(samples,info,rows=1)))
+        np.testing.assert_array_equal(got[0,0],[4032,4032,4032])
+        np.testing.assert_array_equal(got[0,1],[65532,65532,65532])
+        np.testing.assert_array_equal(got[0,2],[19407,19407,19407])
+        np.testing.assert_array_equal(got[0,3],[0,65532,34782])
+
     def test_streaming_tiff_keeps_uint16_samples_and_dimensions(self):
         from PIL import Image
         data=np.arange(11*13*3,dtype=np.uint16).reshape(11,13,3)*101

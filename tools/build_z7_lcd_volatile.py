@@ -42,6 +42,7 @@ def main():
     p.add_argument('--merge16',action='store_true',help='--merge-awake plus the 16-shot in-camera merge (2x TIF and DNG)')
     p.add_argument('--merge16-lk',action='store_true',help='--merge16 plus automatic placement: each 16-shot merge measures where its frames landed (PSL_nnnn.CSV on the card)')
     p.add_argument('--merge16-lk2',action='store_true',help='--merge16-lk with placement windows agreeing within 1/8 px instead of 1/16 px (PSL summary v2)')
+    p.add_argument('--trap-dry-lk2',action='store_true',help='--merge16-lk2 plus the dry trap (Pixel shift shooting > More > Trap focus); never releases the shutter')
     p.add_argument('--lv-boost',action='store_true',help='EXPERIMENTAL: --pixel-merge-nefx plus the live-view boost probe (lv_boost.h: every other live color upload gets +2 EV, log Z7LVB.DAT on the card)')
     profiles.add_argument('--persistent',action='store_true',help='Build the v1 display-preference journal trial; grid layout stays in RAM')
     profiles.add_argument('--startup-grid',action='store_true',help='Build the persistence comparison with initial grid invalidation limited to actual deltas')
@@ -132,6 +133,9 @@ def main():
         a.pixel_merge_nefx=True
     if a.merge16_lk2:
         assert not any(v for k,v in vars(a).items() if k not in ('merge16_lk2','pixel_merge_nefx','output')),'merge16-lk2 builds on the merge-awake line only'
+        a.pixel_merge_nefx=True
+    if a.trap_dry_lk2:
+        assert not any(v for k,v in vars(a).items() if k not in ('trap_dry_lk2','pixel_merge_nefx','output')),'trap-dry-lk2 builds on the merge16-lk2 line only'
         a.pixel_merge_nefx=True
     if a.merge_awake:
         assert not any(v for k,v in vars(a).items() if k not in ('merge_awake','pixel_merge_nefx','output')),'merge-awake builds on the Starlight line only'
@@ -243,6 +247,8 @@ def main():
         source=ROOT/'z7-native-modules/plugins/lcd_merge16_lk_checkpoint.c'
     if a.merge16_lk2:
         source=ROOT/'z7-native-modules/plugins/lcd_merge16_lk2_checkpoint.c'
+    if a.trap_dry_lk2:
+        source=ROOT/'z7-native-modules/plugins/lcd_trap_dry_lk2_checkpoint.c'
     if a.video_rotation:
         source=ROOT/'z7-native-modules/plugins/lcd_video_rotation_checkpoint.c'
     if a.playback_log:
@@ -318,6 +324,9 @@ def main():
     if a.merge16_lk2:
         meta['configuration']['lv_boost']=meta['configuration']['starlight']=meta['configuration']['merge_awake']=meta['configuration']['merge16']=True
         meta['configuration'].update(merge16_lk=True,merge16_lk2=True,merge16_lk_agree=512)
+    if a.trap_dry_lk2:
+        meta['configuration']['lv_boost']=meta['configuration']['starlight']=meta['configuration']['merge_awake']=meta['configuration']['merge16']=True
+        meta['configuration'].update(merge16_lk=True,merge16_lk2=True,merge16_lk_agree=512,trap_log=True,trap_dry=True,trap_dry_lk2=True)
     if 'z7_about_mark' in meta['symbols']:
         meta['module_id']='%08X'%module_id(packet,meta,functions)
     meta['configuration']['pixel_nikon_menu']=a.pixel_nikon_menu

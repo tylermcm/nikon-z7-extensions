@@ -30,7 +30,7 @@ static inline uint32_t z7_lcd_release_rows(uint32_t view)
     if (view==7u || view==10u) return 7;
     if (view==11u) return 1;
     if (view==16u || view==17u) return 1;
-#ifdef Z7_TRAP_DRY
+#if defined(Z7_TRAP_DRY) && !defined(Z7_TRAP_A14)
     if (view==18u) return 3;
 #else
     if (view==18u) return 2;
@@ -98,7 +98,7 @@ static inline uint32_t z7_lcd_release_row(uint32_t view,uint32_t row)
     if (view==7u || view==10u) return row<7u ? row : UINT32_MAX;
     if (view==11u) return row==0u ? 0u : UINT32_MAX;
     if (view==16u || view==17u) return row==0u ? 0u : UINT32_MAX;
-#ifdef Z7_TRAP_DRY
+#if defined(Z7_TRAP_DRY) && !defined(Z7_TRAP_A14)
     if (view==18u) return row<2u ? row : row==2u ? 6u : UINT32_MAX;
 #else
     if (view==18u) return row==0u ? 0u : row==1u ? 6u : UINT32_MAX;

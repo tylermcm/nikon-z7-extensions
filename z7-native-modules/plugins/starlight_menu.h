@@ -11,8 +11,13 @@
  */
 #define SLV_OBJECT 0xa18367fcu
 #define SLV_NATIVE 51u
+#ifdef Z7_TRAP_A14
+#define SLV_ROWS 53u
+#define SLV_INDEX 29u   /* Trap focus a14 (trap_focus_menu.h) sits above d9 */
+#else
 #define SLV_ROWS 52u
 #define SLV_INDEX 28u
+#endif
 #define SLV_SLOT 48u
 #define SLV_GROUP_ID 0x1a67u   /* d8's control id: group lookups resolve to d */
 #define SLV_EVENTS 40u
@@ -101,10 +106,18 @@ static void slv_image(uint32_t widget, uint32_t id)
 {
     if (widget && W(widget + 12) != 2 && W(widget + 8) != id) F(0x103fb345u, void, uint32_t, uint32_t)(widget, id);
 }
+#ifdef Z7_TRAP_A14
+static void tfa_paint(uint32_t object, uint32_t pool);
+static void tfa_enter(void);
+static void tfa_guard(uint32_t pool);
+#endif
 static uint32_t slv_paint(uint32_t object)
 {
     uint32_t pool = object == SLV_OBJECT ? W(object + 36) : 0;
     uint32_t seeded = object == SLV_OBJECT && slv_seed();
+#ifdef Z7_TRAP_A14
+    if (pool && ram(pool, 16)) tfa_guard(pool);
+#endif
     uint32_t result = F(0x104ecf15u, uint32_t, uint32_t)(object);
     if (object != SLV_OBJECT || !pool || W(object + 36) != pool || !ram(pool, 16)) return result;
     ++z7_slv_paints;
@@ -132,11 +145,17 @@ static uint32_t slv_paint(uint32_t object)
         if (now == slv_remap[k][1]) slv_image(widget, slv_remap[k][3]);
         else if (now == slv_remap[k][2]) slv_image(widget, slv_remap[k][4]);
     }
+#ifdef Z7_TRAP_A14
+    tfa_paint(object, pool);
+#endif
     return result;
 }
 static uint32_t slv_enter(uint32_t object)
 {
     if (object == SLV_OBJECT) { slv_seed(); slv_label_widget = 0; slv_dirty = 1; }
+#ifdef Z7_TRAP_A14
+    if (object == SLV_OBJECT) tfa_enter();
+#endif
     return F(0x104eca65u, uint32_t, uint32_t)(object);
 }
 static void slv_dirty_chain(uint32_t widget)
@@ -160,6 +179,9 @@ static uint32_t slv_toggle(void)
     }
     return 0;
 }
+#ifdef Z7_TRAP_A14
+#include "trap_focus_menu.h"
+#endif
 static uint32_t slv_layout(uint32_t *layout, uint32_t source, uint32_t from, uint32_t to)
 {
     if (!readable(source, 128)) return 0;
@@ -198,6 +220,9 @@ static uint32_t slv_prepare(void)
     if (activations != 3 || !ended) return 10;
     for (uint32_t i = 0, k = 0; i < SLV_ROWS; ++i) {
         if (i == SLV_INDEX) continue;
+#ifdef Z7_TRAP_A14
+        if (i == TFA_INDEX) continue;
+#endif
         for (uint32_t j = 0; j < 7; ++j) slv_controls[i][j] = c[k * 7 + j];
         slv_maps[i] = maps[k++];
     }
@@ -206,6 +231,10 @@ static uint32_t slv_prepare(void)
     slv_controls[SLV_INDEX][0] = SLV_SLOT; slv_controls[SLV_INDEX][1] = 0xffff; slv_controls[SLV_INDEX][2] = 0xffff;
     slv_controls[SLV_INDEX][4] = 0x1a01; slv_controls[SLV_INDEX][5] = 0; slv_controls[SLV_INDEX][6] = SLV_GROUP_ID;
     slv_maps[SLV_INDEX] = (uint32_t)(uintptr_t)slv_events;
+#ifdef Z7_TRAP_A14
+    uint32_t trap = tfa_prepare(c);
+    if (trap) return trap;
+#endif
     for (uint32_t i = 0; i < 7; ++i) slv_meta[i] = m[i];
     for (uint32_t i = 0; i < 10; ++i) slv_callbacks[i] = cb[i];
     slv_meta[3] = (uint32_t)(uintptr_t)slv_controls;

@@ -33,6 +33,16 @@ static uint32_t z7_pn_photo_open(void)
  * the name widget is pool pointer [reserved + index] (pool layout per
  * 103FCF8C: u16 +0 count, u16 +4 reserved, +8 pointers). Nothing allocated. */
 #define PN_PHOTO_CONTROL_ID 0x7c01u
+#ifdef Z7_PHOTO_MENU_NATIVE_ROW
+/* Z7_PHOTO_MENU_NATIVE_ROW: where Nikon's Z8/Z6III put Pixel shift shooting,
+ * right after Focus shift shooting (stock row 31, id 0x1572); Silent
+ * photography (0x1566) moves down one row. The name is drawn like Nikon's
+ * rows (nikon_row_style.h) and the value shows Nikon's OFF/ON images. */
+#include "nikon_row_style.h"
+#define PN_PHOTO_FONT NRS_FONT
+#else
+#define PN_PHOTO_FONT 0u
+#endif
 static const char z7_pn_photo_text[]="Pixel shift shooting";
 static uint32_t z7_pn_photo_widget,z7_pn_photo_dirty;
 static void sm_bind_text(uint32_t object,uint32_t label);
@@ -40,11 +50,11 @@ static uint32_t z7_pn_photo_seed(void)
 {
     uint32_t record=0xa2019e78u+47u*12u,buffer=W(record+4),length=sizeof(z7_pn_photo_text)-1u;
     if (!ram(buffer&~3u,56)) return 0;
-    uint32_t same=W(record)==length && !W(record+8);
+    uint32_t same=W(record)==length && W(record+8)==PN_PHOTO_FONT;
     if (same) for (uint32_t j=0;j<=length;++j)
         if (B(buffer+j)!=(uint8_t)z7_pn_photo_text[j]) { same=0;break; }
     if (!same) {
-        F(0x103fbb5du,void,const char *,uint32_t,uint32_t)(z7_pn_photo_text,47,0);
+        F(0x103fbb5du,void,const char *,uint32_t,uint32_t)(z7_pn_photo_text,47,PN_PHOTO_FONT);
         z7_pn_photo_dirty=1;
     }
     return 1;
@@ -65,6 +75,15 @@ static uint32_t z7_pn_photo_decorate(uint32_t object)
     if (row!=z7_pn_photo_widget || z7_pn_photo_dirty) {
         sm_bind_text(row,47);z7_pn_photo_widget=row;z7_pn_photo_dirty=0;
     }
+#ifdef Z7_PHOTO_MENU_NATIVE_ROW
+    nrs_style(row,47);
+    /* Value column: Nikon's OFF/ON images (0xD1/0xD2), as Focus shift shooting. */
+    if (F(0x103fcf3bu,uint32_t,uint32_t,uint32_t,uint32_t)(pool,(uint32_t)index,0)) {
+        uint32_t value=F(0x103fcf5du,uint32_t,uint32_t,uint32_t,uint32_t)(pool,(uint32_t)index,0);
+        uint32_t id=__atomic_load_n(&z7_pn_mode,__ATOMIC_ACQUIRE) ? 0xd2u : 0xd1u;
+        if (value && ram(value,0x48) && W(value+12)!=2 && W(value+8)!=id) F(0x103fb345u,void,uint32_t,uint32_t)(value,id);
+    }
+#endif
     return result;
 }
 #endif
@@ -117,6 +136,18 @@ static uint32_t z7_pn_photo_prepare(void)
     z7_pn_photo_controls[33][4]=0x1209;z7_pn_photo_controls[33][5]=0;
     z7_pn_photo_controls[33][6]=0x7c01;
     z7_pn_photo_maps[33]=(uint32_t)(uintptr_t)z7_pn_photo_events;
+#ifdef Z7_PHOTO_MENU_NATIVE_ROW
+    /* Focus shift shooting's flags plus 0x200 (name from slot 47); 0xD1 (OFF)
+     * is the value image Nikon draws until the paint hook sets the mode. */
+    if (z7_pn_photo_controls[31][6]!=0x1572u || z7_pn_photo_controls[32][6]!=0x1566u ||
+        (z7_pn_photo_controls[31][4]&0xfdffu)!=0x1001u) return 0;
+    z7_pn_photo_controls[33][4]=z7_pn_photo_controls[31][4]|0x200u;z7_pn_photo_controls[33][5]=0xd1u;
+    for (uint32_t j=0;j<7;++j) {
+        uint32_t moved=z7_pn_photo_controls[32][j];
+        z7_pn_photo_controls[32][j]=z7_pn_photo_controls[33][j];z7_pn_photo_controls[33][j]=moved;
+    }
+    z7_pn_photo_maps[33]=z7_pn_photo_maps[32];z7_pn_photo_maps[32]=(uint32_t)(uintptr_t)z7_pn_photo_events;
+#endif
     z7_pn_photo_meta[3]=(uint32_t)(uintptr_t)z7_pn_photo_controls;
     z7_pn_photo_meta[4]=(uint32_t)(uintptr_t)z7_pn_photo_maps;
     z7_pn_photo_meta[5]=0x00080022u;

@@ -160,6 +160,18 @@ static uint32_t sm_label_ownership(void)
     }
     return 1;
 }
+#ifdef Z7_SETTINGS_PAGE_LABEL_REFRESH
+static uint32_t sm_label_storage(void)
+{
+    /* Native pages reuse the shared text slots. Validate their storage before
+     * claiming them from an owned GUI-page callback, even on first entry. */
+    for (uint32_t i = 0; i < 15; ++i) {
+        uint32_t buffer = W(0xa2019e78u + (230 + i) * 12 + 4);
+        if (!ram(buffer & ~3u, 56)) return 0;
+    }
+    return 1;
+}
+#endif
 static void sm_text_put(uint32_t slot, const char *text)
 {
     F(0x103fbb5du, void, const char *, uint32_t, uint32_t)(text, slot, 0);
@@ -299,6 +311,9 @@ static uint32_t sm_back(uint32_t object)
 static uint32_t sm_pn_interval_change(int step)
 {
     if (!sm_owned(0xa1833548u)) return 0;
+#ifdef Z7_SETTINGS_PAGE_LABEL_REFRESH
+    if (!sm_label_ownership()) { sm_render(0xa1833548u); sm_redraw_request(); return 0; }
+#endif
     volatile uint32_t *draft=0;uint32_t maximum=0;
     if (z7_settings_view==11u) { draft=&z7_pn_interval_draft;maximum=30; }
     if (z7_settings_view==16u) { draft=&z7_pn_ae_draft_count;maximum=8; }
@@ -322,6 +337,10 @@ static uint32_t sm_pn_interval_down(void) { return sm_pn_interval_change(-1); }
 static uint32_t sm_action(uint32_t object)
 {
     if (!sm_owned(object) || !z7_settings_valid(&z7_menu_settings)) return 0;
+#ifdef Z7_SETTINGS_PAGE_LABEL_REFRESH
+    /* A key on an unreadable page repairs it; it must not toggle a hidden row. */
+    if (!sm_label_ownership()) { sm_render(object); sm_redraw_request(); return 0; }
+#endif
     uint32_t row = *(volatile uint16_t *)(uintptr_t)(object + 22) + *(volatile uint16_t *)(uintptr_t)(object + 24);
 #ifdef Z7_LCD_FIRST_RELEASE
     row = z7_lcd_release_row(z7_settings_view,row);
@@ -522,7 +541,13 @@ static uint32_t sm_render(uint32_t object)
         && z7_settings_view != 7
 #endif
 #endif
-        ) || z7_settings_preset >= 4 || !sm_label_ownership()) return 0;
+        ) || z7_settings_preset >= 4 ||
+#ifdef Z7_SETTINGS_PAGE_LABEL_REFRESH
+        !z7_settings_valid(&z7_menu_settings) || !sm_label_storage()
+#else
+        !sm_label_ownership()
+#endif
+        ) return 0;
     static const char *const roots[7] = {"Custom pages", "Standard", "Minimal", "Composition", "Exposure", "Information display", "Battery percentage"};
     static const char *const preset[7] = {"Page enabled", "Shooting information", "Framing grid", "Histogram", "Virtual horizon", "Photo highlights", "Reset preset"};
     static const char *const info[7] = {"Shutter speed", "Aperture", "ISO sensitivity", "Shooting mode", "Release mode", "Focus information", "More information"};
@@ -906,6 +931,10 @@ static void sm_before(void)
 #endif
         return;
     }
+#ifdef Z7_SETTINGS_PAGE_LABEL_REFRESH
+    /* Never reclaim shared labels while a native child/help page is on top. */
+    if (!count || W(data + (count - 1) * stride) != 0xa1833548u) return;
+#endif
 #ifdef Z7_LCD_FIRST_RELEASE
     if (!sm_lcd_rows_ready) {
         sm_lcd_rows_ready = 1;
@@ -920,5 +949,9 @@ static void sm_before(void)
      */
     changed = persistence_display_status() != sm_save_status;
 #endif
-    if (ram(header, 100) && (changed || W(header + 8) != 230 || W(header + 12) != 2)) sm_render(0xa1833548u);
+    if (
+#ifdef Z7_SETTINGS_PAGE_LABEL_REFRESH
+        !sm_label_ownership() ||
+#endif
+        (ram(header, 100) && (changed || W(header + 8) != 230 || W(header + 12) != 2))) sm_render(0xa1833548u);
 }

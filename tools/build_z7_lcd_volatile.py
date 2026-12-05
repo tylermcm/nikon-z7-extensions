@@ -40,6 +40,7 @@ def main():
     p.add_argument('--starlight',action='store_true',help='--lv-boost plus Custom Setting d9 Starlight view (photo Lv): ON boosts photo live view, saved in Z7SLV.DAT')
     p.add_argument('--merge-awake',action='store_true',help='--starlight plus keep-awake: the camera stays on while an in-camera merge runs')
     p.add_argument('--merge16',action='store_true',help='--merge-awake plus the 16-shot in-camera merge (2x TIF and DNG)')
+    p.add_argument('--merge16-lk',action='store_true',help='--merge16 plus automatic placement: each 16-shot merge measures where its frames landed (PSL_nnnn.CSV on the card)')
     p.add_argument('--lv-boost',action='store_true',help='EXPERIMENTAL: --pixel-merge-nefx plus the live-view boost probe (lv_boost.h: every other live color upload gets +2 EV, log Z7LVB.DAT on the card)')
     profiles.add_argument('--persistent',action='store_true',help='Build the v1 display-preference journal trial; grid layout stays in RAM')
     profiles.add_argument('--startup-grid',action='store_true',help='Build the persistence comparison with initial grid invalidation limited to actual deltas')
@@ -124,6 +125,9 @@ def main():
         a.pixel_nikon_menu=True
     if a.merge16:
         assert not any(v for k,v in vars(a).items() if k not in ('merge16','pixel_merge_nefx','output')),'merge16 builds on the merge-awake line only'
+        a.pixel_merge_nefx=True
+    if a.merge16_lk:
+        assert not any(v for k,v in vars(a).items() if k not in ('merge16_lk','pixel_merge_nefx','output')),'merge16-lk builds on the merge-awake line only'
         a.pixel_merge_nefx=True
     if a.merge_awake:
         assert not any(v for k,v in vars(a).items() if k not in ('merge_awake','pixel_merge_nefx','output')),'merge-awake builds on the Starlight line only'
@@ -231,6 +235,8 @@ def main():
         source=ROOT/'z7-native-modules/plugins/lcd_merge_awake_checkpoint.c'
     if a.merge16:
         source=ROOT/'z7-native-modules/plugins/lcd_merge16_checkpoint.c'
+    if a.merge16_lk:
+        source=ROOT/'z7-native-modules/plugins/lcd_merge16_lk_checkpoint.c'
     if a.video_rotation:
         source=ROOT/'z7-native-modules/plugins/lcd_video_rotation_checkpoint.c'
     if a.playback_log:
@@ -300,6 +306,9 @@ def main():
         meta['configuration']['lv_boost']=meta['configuration']['starlight']=meta['configuration']['merge_awake']=True
     if a.merge16:
         meta['configuration']['lv_boost']=meta['configuration']['starlight']=meta['configuration']['merge_awake']=meta['configuration']['merge16']=True
+    if a.merge16_lk:
+        meta['configuration']['lv_boost']=meta['configuration']['starlight']=meta['configuration']['merge_awake']=meta['configuration']['merge16']=True
+        meta['configuration']['merge16_lk']=True
     if 'z7_about_mark' in meta['symbols']:
         meta['module_id']='%08X'%module_id(packet,meta,functions)
     meta['configuration']['pixel_nikon_menu']=a.pixel_nikon_menu

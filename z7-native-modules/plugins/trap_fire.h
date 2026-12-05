@@ -22,11 +22,26 @@ struct tf_record {
     uint32_t seq,epoch,report_ms,af_seq,service_ms,result,down_ms,up_ms,up_reason,
         acceptance_ms,inhibit_down,inhibit_up,still_key,gates[TF_NGATES];
 };
+/* v4 diagnostics, after the records. Each count or time has one writer task;
+ * the worker copies them outside the record bracket. stage is the input task's
+ * last step: 1 report taken, 2 gates read, 3 calling Nikon's full-down, 4 it
+ * returned, 5 hold timer set, 6 calling Nikon's full-up, 7 it returned. The
+ * last twelve words are sampled when the file is packed. */
+enum { TF_STAGE_MAIL=1u,TF_STAGE_GATES=2u,TF_STAGE_DOWN=3u,TF_STAGE_DOWN_BACK=4u,
+       TF_STAGE_HOLD=5u,TF_STAGE_UP=6u,TF_STAGE_UP_BACK=7u };
+struct tf_diag {
+    uint32_t stage,stage_ms,input_calls,input_ms,worker_ticks,worker_ms,af_focus,af_skip,
+        published,alarm_calls,timer_calls,arms,arm_why,save_why,pack_refused,forced,
+        down_calls,down_returns,up_calls,up_returns,
+        armed,pending,input_flag,forward,capture,half,full,inhibit,now_ms,slot1,slot2,latched;
+};
 struct tf_trailer {
     uint32_t magic,version,bytes,record_bytes,count,stored,enabled,epoch,
         owe_up,physical_owner,bindings,properties,conditions_bound,hold_ms,watchdog_ms,ready_parts;
     struct tf_record records[TF_RECORDS];
+    struct tf_diag diag;
 };
+#define TF_D z7_tf_log.diag
 static struct tf_trailer z7_tf_log;
 static struct {struct tl_file legacy;struct tf_trailer fire;} z7_tf_file;
 static uint32_t z7_tf_alarm[5];
@@ -37,7 +52,8 @@ static volatile uint32_t z7_tf_ready,z7_tf_properties,z7_tf_epoch,z7_tf_armed,
     z7_tf_still_ms,z7_tf_still_key,z7_tf_still_pending,z7_tf_version,z7_tf_last_ms,
     z7_tf_observe_epoch,z7_tf_observed,z7_tf_released,z7_tf_still_epoch,z7_tf_physical_up,z7_tf_cleanup_now;
 static uint32_t z7_tf_alarm_ready,z7_tf_written,z7_tf_snapshot_version,z7_tf_current,
-    z7_tf_have_current,z7_tf_seen_generation;
+    z7_tf_have_current,z7_tf_seen_generation,z7_tf_retry,z7_tf_forcing,z7_tf_stage_written,
+    z7_tf_snapshot_stage;
 /* Set once on the worker when Nikon's condition-set bitmap pointer is RAM.
  * Input then reads its first word without Nikon's lock: one aligned load. */
 static uint32_t z7_tf_conditions(void)
@@ -56,7 +72,7 @@ static void z7_tf_wake(void)
 }
 __attribute__((noinline,used)) static void z7_tf_alarm_callback(void *unused)
 {
-    (void)unused;
+    (void)unused;++TF_D.alarm_calls;
     __atomic_store_n(&z7_tf_alarm_due,1u,__ATOMIC_RELEASE);z7_tf_wake();
 }
 /* Nikon's button handler 0x10060A38 is the only writer of input slots 0..3.
@@ -89,29 +105,31 @@ static uint32_t z7_tf_bindings(void) { return (z7_tf_parts()&0x7f8u)==0x7f8u; }
 static struct tf_record *z7_tf_record(void) { return &z7_tf_log.records[z7_tf_current]; }
 static void z7_tf_begin(void) { ++z7_tf_version;TL_BARRIER(); }
 static void z7_tf_end(void) { z7_tf_last_ms=z7_pn_now();TL_BARRIER();++z7_tf_version; }
+static void z7_tf_stage(uint32_t stage) { TF_D.stage_ms=z7_pn_now();TF_D.stage=stage;TL_BARRIER(); }
 static void z7_tf_timer(uint32_t ms)
 {
-    if (z7_tf_alarm_ready) VM_F(0x101c344du,void,uint32_t *,uint32_t)(z7_tf_alarm,ms);
+    if (z7_tf_alarm_ready) { ++TF_D.timer_calls;VM_F(0x101c344du,void,uint32_t *,uint32_t)(z7_tf_alarm,ms); }
 }
 __attribute__((noinline,used)) static void z7_tf_up(uint32_t reason)
 {
     if (!z7_tf_owe_up) return;
     z7_tf_cleanup_now=1;
     uint32_t inhibit=TL_W(0xa238c238u);
-    z7_tf_begin();z7_tf_record()->inhibit_up=inhibit;z7_tf_record()->up_reason=reason;
+    z7_tf_begin();z7_tf_record()->inhibit_up=inhibit;z7_tf_record()->up_reason=reason;z7_tf_end();
     /* An inhibited native edge is dropped. Keep the debt and retry on input.
      * A foreign up callback also blocks cleanup rather than calling it.
+     * Nikon runs outside the record bracket: a call that never returns
+     * leaves stage 6 and the log still saves.
      */
-    if (!z7_tf_slot_ok(2u,PN_FULL_UP)) {
-        z7_tf_end();z7_tf_timer(20u);return;
-    }
+    if (!z7_tf_slot_ok(2u,PN_FULL_UP)) { z7_tf_timer(20u);return; }
+    z7_tf_stage(TF_STAGE_UP);++TF_D.up_calls;
     z7_tf_native(2u,PN_FULL_UP);
+    ++TF_D.up_returns;z7_tf_stage(TF_STAGE_UP_BACK);
     if (!inhibit && !TL_W(0xa238c238u)) {
-        z7_tf_record()->up_ms=z7_pn_now();
+        z7_tf_begin();z7_tf_record()->up_ms=z7_pn_now();z7_tf_end();
         z7_tf_cleanup_now=0;
         __atomic_store_n(&z7_tf_owe_up,0u,__ATOMIC_RELEASE);
     }
-    z7_tf_end();
     if (z7_tf_owe_up) z7_tf_timer(20u);
     else VM_F(0x101c345du,void,uint32_t *)(z7_tf_alarm);
 }
@@ -126,8 +144,13 @@ __attribute__((noinline,used)) static uint32_t z7_tf_edge(uint32_t slot)
         ++z7_tf_epoch;z7_tf_latched=0;z7_tf_pending=0;
         z7_tf_seen_generation=z7_td_generation;
         uint32_t released=__atomic_exchange_n(&z7_tf_released,0u,__ATOMIC_ACQ_REL);
-        __atomic_store_n(&z7_tf_armed,released && z7_td_enabled && z7_tf_ready &&
-            !z7_tf_owe_up && !z7_tf_physical,__ATOMIC_RELEASE);
+        /* Why this half-press did not arm: 1 no half release since the last
+         * one, 2 a14 OFF, 4 not ready, 8 owes a full-up, 16 physical press. */
+        uint32_t why=(uint32_t)(!released) | (uint32_t)(!z7_td_enabled)<<1 |
+            (uint32_t)(!z7_tf_ready)<<2 | (uint32_t)(z7_tf_owe_up!=0u)<<3 |
+            (uint32_t)(z7_tf_physical!=0u)<<4;
+        TF_D.arm_why=why;if (!why) ++TF_D.arms;
+        __atomic_store_n(&z7_tf_armed,!why,__ATOMIC_RELEASE);
     } else if (slot==1u && (z7_tf_owe_up || z7_tf_physical)) {
         if (z7_tf_owe_up) {
             z7_tf_begin();z7_tf_record()->up_reason=TF_UP_PHYSICAL;
@@ -146,16 +169,20 @@ __attribute__((noinline,used)) static void z7_tf_af(uint32_t event,const uint8_t
 {
     uint32_t p=(uint32_t)(uintptr_t)report;
     uint32_t epoch=__atomic_load_n(&z7_tf_epoch,__ATOMIC_ACQUIRE);
-    if (event!=0x04260011u || p<0xa0000000u || p>0xafffff44u || report[0]!=2u ||
-        !__atomic_load_n(&z7_tf_armed,__ATOMIC_ACQUIRE) || !z7_td_enabled ||
-        z7_tf_seen_generation!=z7_td_generation ||
-        !epoch || __atomic_load_n(&z7_tf_latched,__ATOMIC_ACQUIRE)==epoch) return;
+    if (event!=0x04260011u || p<0xa0000000u || p>0xafffff44u || report[0]!=2u) return;
+    /* Why this in-focus report was not used: 1 not armed, 2 a14 OFF,
+     * 4 settings changed, 8 no half-press yet, 16 this half-press already used. */
+    uint32_t why=(uint32_t)(!__atomic_load_n(&z7_tf_armed,__ATOMIC_ACQUIRE)) |
+        (uint32_t)(!z7_td_enabled)<<1 | (uint32_t)(z7_tf_seen_generation!=z7_td_generation)<<2 |
+        (uint32_t)(!epoch)<<3 | (uint32_t)(__atomic_load_n(&z7_tf_latched,__ATOMIC_ACQUIRE)==epoch)<<4;
+    ++TF_D.af_focus;TF_D.af_skip=why;
+    if (why) return;
     /* The AF service is the single producer. Plain atomic publication avoids
      * an exclusive-store retry loop on that service task. Input only resets
      * the latch while starting a different epoch. */
     __atomic_store_n(&z7_tf_latched,epoch,__ATOMIC_RELEASE);
     z7_tf_mail_epoch=epoch;z7_tf_mail_ms=z7_tl_stream[0].last_ms;
-    z7_tf_mail_seq=z7_tl_stream[0].count-1u;
+    z7_tf_mail_seq=z7_tl_stream[0].count-1u;++TF_D.published;
     __atomic_store_n(&z7_tf_pending,1u,__ATOMIC_RELEASE);z7_tf_wake();
 }
 __attribute__((noinline,used)) static void z7_tf_still(uint32_t key)
@@ -195,6 +222,7 @@ __attribute__((noinline,used)) static uint32_t z7_tf_gates(uint32_t *g)
 __attribute__((noinline,used)) static void z7_tf_input(void)
 {
     uint32_t bound=z7_tf_bindings(),now=z7_pn_now();
+    ++TF_D.input_calls;TF_D.input_ms=now;
     if (z7_tf_physical_up) {
         z7_tf_physical_up=0;z7_tf_physical=0;z7_tf_begin();
         if (z7_tf_record()->inhibit_up || TL_W(0xa238c238u)) {
@@ -227,24 +255,32 @@ __attribute__((noinline,used)) static void z7_tf_input(void)
     if (z7_tf_owe_up || z7_tf_physical) return; /* Never replace the cleanup record. */
     __atomic_store_n(&z7_tf_observe_epoch,0u,__ATOMIC_RELEASE);
     z7_tf_armed=0; /* Every consumed mailbox spends its epoch, including refusal. */
+    /* Gates and Nikon's calls run outside the record bracket: a call that
+     * never returns leaves its stage set and the log still saves. */
+    uint32_t g[TF_NGATES];z7_tf_stage(TF_STAGE_MAIL);
+    uint32_t gate=z7_tf_gates(g);z7_tf_stage(TF_STAGE_GATES);
     z7_tf_begin();uint32_t n=z7_tf_log.count++;
     z7_tf_current=n<16u ? n : 16u+(n-16u)%112u;z7_tf_have_current=1;
     struct tf_record *r=z7_tf_record();
     for (uint32_t i=0;i<sizeof(*r)/4u;++i) ((uint32_t *)r)[i]=0;
     r->seq=n;r->epoch=z7_tf_mail_epoch;r->report_ms=z7_tf_mail_ms;
     r->af_seq=z7_tf_mail_seq;r->service_ms=now;
-    uint32_t gate=z7_tf_gates(r->gates);
+    for (uint32_t i=0;i<TF_NGATES;++i) r->gates[i]=g[i];
     r->result=!bound ? TF_REF_BINDING : !z7_td_enabled || z7_tf_seen_generation!=z7_td_generation ? TF_REF_OFF :
         r->epoch!=z7_tf_epoch || now-r->report_ms>TF_FRESH_MS ? TF_REF_STALE : gate ? TF_REF_GATE : TF_OK;
-    if (r->result==TF_OK) {
+    uint32_t fire=r->result==TF_OK;
+    if (fire) {
         r->inhibit_down=TL_W(0xa238c238u);r->down_ms=z7_tf_down_ms=now;
         z7_tf_alarm_due=z7_tf_watchdog=z7_tf_still_pending=z7_tf_cleanup_now=0;
         z7_tf_observed=0;__atomic_store_n(&z7_tf_observe_epoch,r->epoch,__ATOMIC_RELEASE);
         __atomic_store_n(&z7_tf_owe_up,1u,__ATOMIC_RELEASE);
-        z7_tf_native(1u,PN_FULL_DOWN);
-        z7_tf_timer(TF_HOLD_MS);
     }
     z7_tf_end();
+    if (!fire) return;
+    z7_tf_stage(TF_STAGE_DOWN);++TF_D.down_calls;
+    z7_tf_native(1u,PN_FULL_DOWN);
+    ++TF_D.down_returns;z7_tf_stage(TF_STAGE_DOWN_BACK);
+    z7_tf_timer(TF_HOLD_MS);z7_tf_stage(TF_STAGE_HOLD);
 }
 __attribute__((noinline,used)) static void z7_td_set(uint32_t enabled)
 {
@@ -257,6 +293,7 @@ __attribute__((noinline,used)) static void z7_td_set(uint32_t enabled)
 }
 __attribute__((noinline,used)) static void z7_td_worker(void)
 {
+    ++TF_D.worker_ticks;TF_D.worker_ms=z7_pn_now();
     if (!z7_tf_alarm_ready) {
         VM_F(0x101c3401u,void,uint32_t *,void (*)(void *),const char *)
             (z7_tf_alarm,z7_tf_alarm_callback,0);
@@ -277,26 +314,54 @@ __attribute__((noinline,used)) static void z7_td_worker(void)
         __atomic_store_n(&z7_tf_watchdog,1u,__ATOMIC_RELEASE);z7_tf_wake();
     }
 }
+/* Save 3 s after a record or the input stage changed, or retry a refused pack. */
 static uint32_t z7_tf_dirty(uint32_t now)
 {
-    return z7_tf_version!=z7_tf_written && !(z7_tf_version&1u) && now-z7_tf_last_ms>=3000u;
+    return z7_tf_retry ||
+        (z7_tf_version!=z7_tf_written && !(z7_tf_version&1u) && now-z7_tf_last_ms>=3000u) ||
+        (TF_D.stage_ms!=z7_tf_stage_written && now-TF_D.stage_ms>=3000u);
 }
-static void z7_tf_saved(uint32_t error) { if (!error) z7_tf_written=z7_tf_snapshot_version; }
+/* Per logger stream on the worker; 1 stops this save pass. A stream that is
+ * never quiet for 3 s still saves 20 s after the last attempt. save_why bits:
+ * 0..2 stream mid-write, 3..5 stream busy, 6 pack refused. */
+static uint32_t z7_tf_hold(uint32_t now,uint32_t i,uint32_t odd,uint32_t busy)
+{
+    if (!i) z7_tf_forcing=0;
+    if (odd) { TF_D.save_why|=1u<<i;return 1; }
+    if (!busy) return 0;
+    TF_D.save_why|=8u<<i;
+    if (now-z7_tl_save_ms<20000u) return 1;
+    z7_tf_forcing=1;return 0;
+}
+static void z7_tf_saved(uint32_t error)
+{
+    if (!error) {
+        z7_tf_written=z7_tf_snapshot_version;z7_tf_stage_written=z7_tf_snapshot_stage;
+        z7_tf_retry=0;TF_D.save_why=0;if (z7_tf_forcing) ++TF_D.forced;
+    }
+    z7_tf_forcing=0;
+}
+static const void *z7_tf_refused(void) { ++TF_D.pack_refused;TF_D.save_why|=1u<<6;z7_tf_retry=1;return 0; }
 __attribute__((noinline,used)) static const void *z7_td_pack(const struct tl_file *legacy,uint32_t *bytes)
 {
     uint32_t v=__atomic_load_n(&z7_tf_version,__ATOMIC_ACQUIRE);
-    if (v&1u) return 0;
+    if (v&1u) return z7_tf_refused();
     volatile const uint32_t *s=(const void *)legacy;uint32_t *d=(void *)&z7_tf_file.legacy;
     for (uint32_t i=0;i<sizeof(*legacy)/4u;++i) d[i]=s[i];
     s=(const void *)&z7_tf_log;d=(void *)&z7_tf_file.fire;
     for (uint32_t i=0;i<sizeof(z7_tf_log)/4u;++i) d[i]=s[i];
-    if (v!=__atomic_load_n(&z7_tf_version,__ATOMIC_ACQUIRE)) return 0;
+    if (v!=__atomic_load_n(&z7_tf_version,__ATOMIC_ACQUIRE)) return z7_tf_refused();
     struct tf_trailer *h=&z7_tf_file.fire;
-    h->magic=0x4654375au;h->version=3;h->bytes=sizeof(*h);h->record_bytes=sizeof(struct tf_record);
+    h->magic=0x4654375au;h->version=4;h->bytes=sizeof(*h);h->record_bytes=sizeof(struct tf_record);
     h->stored=h->count<TF_RECORDS ? h->count : TF_RECORDS;h->enabled=z7_td_enabled;h->epoch=z7_tf_epoch;
     h->owe_up=z7_tf_owe_up;h->physical_owner=z7_tf_physical;h->bindings=z7_tf_ready;
     h->properties=z7_tf_properties;h->conditions_bound=z7_tf_conditions_bound;
     h->hold_ms=TF_HOLD_MS;h->watchdog_ms=TF_WATCHDOG_MS;h->ready_parts=z7_tf_parts();
-    z7_tf_snapshot_version=v;*bytes=sizeof(z7_tf_file);return &z7_tf_file;
+    struct tf_diag *x=&h->diag;
+    x->armed=z7_tf_armed;x->pending=z7_tf_pending;x->input_flag=TL_W(0xa18b8960u);
+    x->forward=TL_W(0xa18b8574u);x->capture=TL_B(0xa18b83c0u);x->half=TL_W(0xa18b89e0u);
+    x->full=TL_W(0xa18b89e4u);x->inhibit=TL_W(0xa238c238u);x->now_ms=z7_pn_now();
+    x->slot1=TL_W(PN_INPUT_CALLBACKS+4u);x->slot2=TL_W(PN_INPUT_CALLBACKS+8u);x->latched=z7_tf_latched;
+    z7_tf_snapshot_version=v;z7_tf_snapshot_stage=x->stage_ms;*bytes=sizeof(z7_tf_file);return &z7_tf_file;
 }
 #endif

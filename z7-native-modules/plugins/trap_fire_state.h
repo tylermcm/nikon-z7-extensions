@@ -13,5 +13,6 @@ static void z7_tf_input(void);
 static void z7_tf_still(uint32_t key);
 static uint32_t z7_tf_dirty(uint32_t now);
 static void z7_tf_saved(uint32_t error);
+static uint32_t z7_tf_hold(uint32_t now,uint32_t i,uint32_t odd,uint32_t busy);
 static uint32_t z7_tf_busy(void);
 #endif

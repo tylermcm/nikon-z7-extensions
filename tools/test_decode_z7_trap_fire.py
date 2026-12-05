@@ -17,7 +17,24 @@ def fire2(count=1,version=2,parts=0):
         seq=i if count<=128 or i<16 else count-112+i-16
         struct.pack_into('<34I',b,41496+i*136,seq,4,100,7,120,3,0,0,0,0,0,0,0,*([0]*18),1<<9,1,1)
     return b
+def fire4(stage=3):
+    b=legacy()+bytearray(17600)
+    struct.pack_into('<16I',b,41432,0x4654375a,4,17600,136,1,1,1,1,1,0,1,1,1,200,1500,0x7ff)
+    struct.pack_into('<34I',b,41496,0,4,100,7,120,0,120,0,0,0,0,0,0,*([0]*18),0,1,40)
+    w=[0]*32;w[0]=stage;w[7]=0b10001;w[13]=1<<6|1<<3;w[16]=1;w[29]=0x10062a37
+    struct.pack_into('<32I',b,41432+17472,*w)
+    return b
 class DecoderTests(unittest.TestCase):
+    def test_fire_v4_diag(self):
+        d=decode(fire4())['fire'];g=d['diag']
+        self.assertEqual(d['version'],4);self.assertEqual(g['stage_name'],'calling Nikon full-down')
+        self.assertEqual((g['down_calls'],g['down_returns']),(1,0));self.assertEqual(g['slot1'],'0x10062a37')
+        self.assertEqual(g['af_skip_reasons'],['not armed','half-press already used'])
+        self.assertEqual(g['save_why_reasons'],['AF busy','pack refused'])
+        self.assertEqual(d['attempts'][0]['result_name'],'down attempted')
+        self.assertNotIn('diag',decode(fire2(version=3))['fire'])
+    def test_v4_needs_diag_block(self):
+        with self.assertRaises(ValueError):decode(fire2(version=4))
     def test_fire_v2(self):
         d=decode(fire2())['fire'];a=d['attempts'][0]
         self.assertEqual(d['version'],2);self.assertTrue(d['conditions_bound'])

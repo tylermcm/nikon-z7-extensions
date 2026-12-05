@@ -54,10 +54,27 @@ FIRE_RESULTS={0:'down attempted',1:'stale epoch or report',2:'disabled or change
 FIRE_UP={0:'none',1:'still finalized',2:'timer',3:'half-up',4:'watchdog',5:'physical takeover',6:'disabled'}
 READY_PARTS=('alarm','properties','conditions','logger_guard','AF_slot','input_slot',
              'slot0_half_down','slot1_full_down','slot2_full_up','slot3_half_up','slot14_drain')
+DIAG=('stage','stage_ms','input_calls','input_ms','worker_ticks','worker_ms','af_focus_reports','af_skip',
+      'published','alarm_calls','timer_calls','arms','arm_why','save_why','pack_refused','forced_saves',
+      'down_calls','down_returns','up_calls','up_returns','armed','pending','nikon_input_flag','release_forward',
+      'capture','half','full','inhibit','now_ms','slot1','slot2','latched')
+STAGES={0:'none',1:'report taken',2:'gates read',3:'calling Nikon full-down',4:'full-down returned',
+        5:'hold timer set',6:'calling Nikon full-up',7:'full-up returned'}
+AF_SKIP=('not armed','a14 OFF','settings changed','no half-press yet','half-press already used')
+ARM_WHY=('no half release since last','a14 OFF','not ready','owes full-up','physical press')
+SAVE_WHY=('AF mid-write','input mid-write','poll mid-write','AF busy','input busy','poll busy','pack refused')
+def bits(v,names):return [n for i,n in enumerate(names) if v>>i&1]
+def decode_diag(b):
+    w=struct.unpack('<32I',b);d=dict(zip(DIAG,w))
+    d.update(stage_name=STAGES.get(w[0],'unknown'),af_skip_reasons=bits(w[7],AF_SKIP),
+             arm_why_reasons=bits(w[12],ARM_WHY),save_why_reasons=bits(w[13],SAVE_WHY),
+             release_forward=hex(w[23]),slot1=hex(w[29]),slot2=hex(w[30]))
+    return d
 def decode_fire(data):
     if len(data)<64:raise ValueError('Truncated fire trailer')
     h=struct.unpack_from('<16I',data)
-    layouts={1:(16960,132,33,FIRE_GATES),2:(17472,136,34,FIRE_GATES_V2),3:(17472,136,34,FIRE_GATES_V2)}
+    layouts={1:(16960,132,33,FIRE_GATES),2:(17472,136,34,FIRE_GATES_V2),3:(17472,136,34,FIRE_GATES_V2),
+             4:(17600,136,34,FIRE_GATES_V2)}
     if h[0]!=0x4654375a or h[1] not in layouts:raise ValueError('Unknown fire trailer')
     size,record,words,gate_names=layouts[h[1]]
     if h[2:4]!=(size,record) or len(data)!=size or h[5]!=min(h[4],128):
@@ -74,6 +91,7 @@ def decode_fire(data):
         physical_owner=bool(h[9]),bindings_verified=bool(h[10]),properties_verified=bool(h[11]),
         **({'native_job_proof':bool(h[12])} if h[1]==1 else {'conditions_bound':bool(h[12])}),hold_ms=h[13],
         **({'ready_parts':{n:bool(h[15]>>i&1) for i,n in enumerate(READY_PARTS)},'alarm_id':h[15]>>16} if h[1]>=3 else {}),watchdog_ms=h[14],
+        **({'diag':decode_diag(data[17472:17600])} if h[1]>=4 else {}),
         acceptance_kind='candidate still-file finalization; not exposure-start acceptance or proved attribution',
         attempts=sorted(entries,key=lambda x:x['seq']))
 

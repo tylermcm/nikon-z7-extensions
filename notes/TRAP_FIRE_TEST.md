@@ -1,8 +1,10 @@
 # Trap focus: first real trap build
 
-Build `--trap-fire`. The first camera try (build `3271b623`) couldn't turn a14
-ON; see [Camera result](#camera-result-december-5). The fixed build is ready for
-its first shooting test.
+Build `--trap-fire`. Two camera tries so far; see
+[Camera results](#camera-results-december-5). The first (`3271b623`) couldn't
+turn a14 ON. The second (`6eb9b12b`) turned ON and armed but never took a photo,
+and its log stopped saving partway through the test. The current build adds
+diagnostics so the next try shows where it stops.
 
 This is the first build in which a module on this original Z7 presses the
 shutter itself. It uses Nikon's own full-press path, the one the shutter button
@@ -64,37 +66,61 @@ fails, it takes no photo, logs the reason, and waits for the next half-press.
 
 1. Card with nothing important on it. MF, single frame, self-timer off,
    shutter speed about 1/125 s, Exposure delay mode Off. Start with a14 OFF.
-2. Set a14 ON. Half-press and turn the focus ring through focus. Expect one
+2. Take one normal photo with the shutter button, so the card has a photo from
+   this power-on to compare against.
+3. Set a14 ON. Half-press and turn the focus ring through focus. Expect one
    photo with the normal sound and review.
-3. Keep the half-press and rock the focus ring around focus. Expect no more
+4. Keep the half-press and rock the focus ring around focus. Expect no more
    photos.
-4. Let go, half-press again and turn through focus. Expect one more photo.
-5. Set AF-S and take normal shots with the button. The trap must not add a shot
-   or delay the release.
-6. Set a14 OFF. Normal shooting must work.
-7. Leave the camera idle for 15 s so the log is saved, then power off.
+5. Let go, half-press again and turn through focus. Expect one more photo.
+6. Press the shutter button fully yourself and note whether that photo is
+   taken and shows in playback. This tells whether the shutter button still
+   works after the trap's press.
+7. Set a14 OFF. Normal shooting must work.
+8. Leave the camera idle for 30 s so the log is saved, then power off.
 
-If input sticks or the camera stops responding, power-cycle. Don't keep
-pressing buttons or repeat the test. Report what happened.
+If input sticks or the camera stops responding, note what still works (live
+view, menus, playback), wait 30 s, then power-cycle. Don't keep pressing buttons
+or repeat the test. Report what happened.
 
 ## Log
 
-`Z7TRAP.DAT` keeps the old logger prefix and adds a fire trailer, version 3
-(58,904 bytes in all). Its header says which readiness checks pass, one bit
-each, so a refused a14 ON shows its reason. Each attempt records the focus report and input times,
-the half-press epoch, a snapshot of every check, the result or refusal reason,
-down and up times, the up reason (timer, half-up, watchdog, takeover, a14 OFF)
-and the inhibit state. A still-file event is also logged, but it isn't proved to
-belong to the press and doesn't shorten the 200 ms hold. Saves happen on the
-module worker after 3 s of quiet, at least 10 s apart, at most 40 per power-on. There is no save at
-power-off, so keep the camera idle for 15 s first.
-`tools/decode_z7_trap_log.py` reads version 1, 2 and 3 trailers.
+`Z7TRAP.DAT` keeps the old logger prefix and adds a fire trailer, version 4
+(59,032 bytes in all). Its header says which readiness checks pass, one bit
+each, so a refused a14 ON shows its reason. Each attempt records the focus
+report and input times, the half-press epoch, a snapshot of every check, the
+result or refusal reason, down and up times, the up reason (timer, half-up,
+watchdog, takeover, a14 OFF) and the inhibit state. A still-file event is also
+logged, but it isn't proved to belong to the press and doesn't shorten the
+200 ms hold.
 
-## Camera result (December 5)
+Version 4 adds a 32-word diagnostic block after the attempts:
 
-Build `3271b623`: the a14 row showed, but it wouldn't stay ON. Pixel shift and
-the other features worked. The log said why: the trap's code-layout check
-failed, so the module switched a14 back to OFF each time.
+- The trap's last step on the input task: report taken, checks read, calling
+  Nikon's full press, back from it, hold timer set, calling Nikon's release,
+  back from it. Each Nikon call is counted going in and coming back, so a call
+  that never returns shows as one more "in" than "back".
+- When the input task, the module worker and the alarm last ran, and how often.
+- How many in-focus reports arrived, how many were used, and why the last one
+  wasn't (not armed, a14 OFF, settings changed, no half-press yet, already used
+  this half-press). Also why the last half-press didn't arm.
+- What held saves back since the last save, and how many saves were forced.
+- A few Nikon words sampled at each save: shutter button state, inhibit,
+  capture state and the two full-press handlers.
+
+Saves happen on the module worker after 3 s of quiet, at least 10 s apart, at
+most 40 per power-on. Version 4 also saves when a log stream is never quiet for
+3 s, 20 s after the last save, and retries a save that a half-written attempt
+record refused. There is no save at power-off, so keep the camera idle for
+30 s first. `tools/decode_z7_trap_log.py` reads version 1 to 4 trailers.
+
+## Camera results (December 5)
+
+### Build `3271b623`: a14 wouldn't stay ON
+
+The a14 row showed, but it wouldn't stay ON. Pixel shift and the other features
+worked. The log said why: the trap's code-layout check failed, so the module
+switched a14 back to OFF each time.
 
 Nikon's shutter-button task fills in the camera's half-press and full-press
 handlers only when that button event first happens after power-on. Until the
@@ -107,6 +133,34 @@ the shutter, it stores Nikon's handler, the same one the button task would
 store. The emulator now starts from empty handlers and shows a14 staying ON and
 firing; on `3271b623` the same check shows a14 switching itself off.
 
+### Build `6eb9b12b`: armed, never took a photo, log stopped
+
+The owner turned a14 ON, half-pressed in MF and turned through focus several
+times over a minute or two. The focus square flashed green at focus. No photo
+was taken, and the camera didn't freeze. The card has no photo at all from that
+power-on.
+
+The log covers only the first 16 s: a14 ON, every readiness check passing, the
+release alarm created, and three half-presses. The last half-press started at
+11.1 s and was still held when the log last saved. No in-focus report had
+arrived yet; in the earlier dry-trap test the first one came 4 s into a
+half-press. Nothing after 16 s was ever saved, although the camera stayed on
+and idle for more than a minute.
+
+The trap wrote its attempt record and called Nikon's full press inside the same
+guarded section. If that Nikon call never returned, the section stayed open and
+every later save was refused, which is exactly the log's symptom. A stuck call
+would likely also leave the shutter button dead for the rest of that power-on, while
+live view, focus display and menus kept working. The emulator can't show what
+Nikon does next: its model stops at the point where Nikon hands the full press
+to its listeners.
+
+The emulator does reproduce the log side. With Nikon's full press made to never
+return, `6eb9b12b` never saves again; the current build saves at its next
+quiet pass and the file shows the trap waiting on Nikon's full press. With the focus report
+stream never quiet for 3 s, `6eb9b12b` never saves in 60 s; the current build
+saves three times.
+
 ## Offline checks
 
 In an emulator with Nikon's original C 3.80 code and the built module:
@@ -116,6 +170,10 @@ In an emulator with Nikon's original C 3.80 code and the built module:
   watchdog, stale reports, every refusal, and code-layout changes.
 - The busy check matches Nikon's own condition test, run unchanged on the same
   bits. Plain MF single-frame shooting fires with no injected state.
+- Version 4: Nikon's full press and release are entered with the record section
+  closed; a press that never returns still gets saved with its step; a refused
+  save is retried with no new events; a never-quiet stream still saves after
+  20 s; every diagnostic count and reason.
 - Static check: the trap reaches only the expected native functions and never
   the capture API.
 - Decoder, 16-shot placement, and the existing logger and dry trap audits.
@@ -126,6 +184,9 @@ QEMU menu walk was run.
 
 ## Still unproved
 
+- Whether Nikon accepts the trap's full press at all. The trap gives Nikon the
+  same event a real full press does, but the physical button state still reads
+  "not pressed". The next log shows whether Nikon's call returns.
 - The names of Nikon's four busy conditions.
 - That the shooting view reads menu and playback state 4, and zero in the two
   native capture-state words. These come from reading Nikon's code, not from

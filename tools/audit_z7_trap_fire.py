@@ -8,7 +8,7 @@ hardware timing or physical capture proof.
 """
 import argparse,hashlib,json,struct
 from pathlib import Path
-from unicorn.arm_const import UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3,UC_ARM_REG_CPSR
+from unicorn.arm_const import UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3,UC_ARM_REG_CPSR,UC_ARM_REG_PC
 from audit_z7_capture_admission import Admission,STACK,STOP
 from prepare_flash_review import ROOT,require_private_output
 
@@ -22,6 +22,7 @@ class FireUnit(Admission):
         self.alarm_starts=[];self.down_entries=0;self.up_entries=0;self.forwarded=[]
         self.publish_observed=[];self.rom_states=[];self.property_reads=[]
         self.file_fault=None;self.file_writes=0
+        self.down_versions=[];self.up_versions=[];self.stuck=None
         super().__init__(raw)
         image=bytearray(p[64:64+m['image_bytes']])
         for off in m['relocations']:struct.pack_into('<I',image,off,BASE+struct.unpack_from('<I',image,off)[0])
@@ -47,10 +48,12 @@ class FireUnit(Admission):
                     u.mem_write(args[3],struct.pack('<I',args[2]-1));self.ret(0);return
             if a==0x1027bfcc and self.file_fault=='close':self.ret(1);return
         if a==0x101ecfb0:raise AssertionError('trap entered SDK capture')
-        if a==0x10062a36:
-            assert self.context=='input';self.down_entries+=1
-        if a==0x10060a0c:
-            assert self.context=='input';self.up_entries+=1
+        if a in (0x10062a36,0x10060a0c):
+            assert self.context=='input'
+            if a==0x10062a36:self.down_entries+=1;self.down_versions.append(self.get('z7_tf_version')&1)
+            else:self.up_entries+=1;self.up_versions.append(self.get('z7_tf_version')&1)
+            # A Nikon edge that never returns: abandon the whole input call.
+            if self.stuck==a:u.reg_write(UC_ARM_REG_PC,STOP|1);return
         if a in (0x10062a52,0x100609d8):self.forwarded.append(a)
         if a==0x1005f756:self.calls_seen.append(('input',args[0],self.context))
         if a==0x1005f7fc:
@@ -225,7 +228,7 @@ def audit(module,out):
     f=armed();f.focus()
     for t in (5000,9000):f.clock=t;f.invoke('z7_tl_worker',context='worker')
     data=f.files['A:\\Z7TRAP.DAT'];decoded=decode(data)
-    check('worker-serializes-58904-bytes',len(data)==58904 and decoded['fire']['count']==1 and decoded['fire']['version']==3)
+    check('worker-serializes-59032-bytes',len(data)==59032 and decoded['fire']['count']==1 and decoded['fire']['version']==4)
     check('ready-parts-all-set',all(decoded['fire']['ready_parts'].values()) and decoded['fire']['alarm_id']==123)
     check('legacy-header-layout-preserved',struct.unpack_from('<4I',data)==(0x4c54375a,1,88,68))
     # A fire-only change must be saved even if all three logger counts are unchanged.
@@ -240,6 +243,35 @@ def audit(module,out):
         check('file-'+fault+'-error',f.get('z7_tl_errors')==1 and f.get('z7_tl_saves')==0)
         f.file_fault=None;f.clock=19000;f.invoke('z7_tl_worker',context='worker')
         check('file-'+fault+'-bounded-retry',f.get('z7_tl_saves')==1)
+    # v4 diagnostics. Camera build 6eb9b12b never saved again after 16 s while a
+    # half-press was held; a call that never returned inside the record bracket
+    # would do that. Nikon's edges now run with the bracket closed.
+    def D(f,i):return f.word(f.addr('z7_tf_log')+17472+4*i)
+    f=armed();f.focus()
+    check('v4-full-down-entered-outside-record-bracket',f.down_versions==[0])
+    check('v4-stage-hold-timer-after-down',D(f,0)==5 and D(f,16)==1 and D(f,17)==1 and D(f,10)==1)
+    check('v4-arm-report-publish-counted',D(f,11)==1 and D(f,12)==0 and D(f,6)==1 and D(f,7)==0 and D(f,8)==1)
+    f.clock+=200;f.invoke('z7_tf_alarm_callback',0,context='alarm');f.invoke('z7_tf_input')
+    check('v4-full-up-entered-outside-record-bracket',f.up_versions==[0] and D(f,0)==7 and D(f,18)==1 and D(f,19)==1 and D(f,9)==1)
+    f.focus();check('v4-second-report-skip-reasons',D(f,7)==17 and D(f,8)==1 and D(f,6)==2)
+    f=fresh();f.edge(0);f.focus()
+    check('v4-why-not-armed-and-report-unused',D(f,12)==3 and D(f,11)==0 and D(f,7)==3 and D(f,8)==0)
+    f=armed();f.stuck=0x10062a36;f.focus();f.stuck=None
+    check('v4-stuck-full-down-leaves-stage-3',D(f,0)==3 and D(f,16)==1 and D(f,17)==0 and f.get('z7_tf_version')%2==0)
+    for t in (5000,9000):f.clock=t;f.invoke('z7_tl_worker',context='worker')
+    g=decode(f.files['A:\\Z7TRAP.DAT'])['fire']
+    check('v4-stuck-full-down-still-saved',g['diag']['stage']==3 and g['diag']['down_returns']==0 and g['owe_up']
+          and g['attempts'][0]['result']==0 and g['diag']['slot1']=='0x10062a37')
+    f=armed();f.focus();f.put('z7_tf_version',f.get('z7_tf_version')+1)
+    for t in (5000,9000):f.clock=t;f.invoke('z7_tl_worker',context='worker')
+    check('v4-open-bracket-refuses-pack',f.file_writes==0 and D(f,14)==1)
+    f.put('z7_tf_version',f.get('z7_tf_version')+1);f.clock=9100;f.invoke('z7_tl_worker',context='worker')
+    g=decode(f.files['A:\\Z7TRAP.DAT'])['fire']['diag']
+    check('v4-refused-pack-retried-without-new-events',f.file_writes==1 and g['pack_refused']==1 and 'pack refused' in g['save_why_reasons'])
+    f=fresh()
+    for t in range(1000,26000,1000):f.clock=t;f.focus(0);f.invoke('z7_tl_worker',context='worker')
+    check('v4-never-quiet-AF-stream-forced-save-at-20s',f.file_writes==1 and D(f,15)==1)
+    check('v4-worker-and-input-heartbeat',D(f,4)==26 and D(f,5)==25000 and D(f,2)==25 and D(f,3)==25000)
     # Execute the actual original property getter and descriptor tables.
     from audit_splash_image import NativePNG
     native=NativePNG(raw);native.u.mem_map(0xa2400000,0x200000)

@@ -92,7 +92,11 @@ __attribute__((noinline,used)) static void z7_tl_worker(void)
     for (uint32_t i=0;i<3u;++i) {
         versions[i]=z7_tl_stream[i].version;TL_BARRIER();
         counts[i]=z7_tl_stream[i].count;
+#ifdef Z7_TRAP_FIRE
+        if (z7_tf_hold(now,i,versions[i]&1u,now-z7_tl_stream[i].last_ms<3000u)) return;
+#else
         if ((versions[i]&1u) || now-z7_tl_stream[i].last_ms<3000u) return;
+#endif
         if (counts[i]!=z7_tl_written[i]) dirty=1;
     }
 #ifdef Z7_TRAP_FIRE

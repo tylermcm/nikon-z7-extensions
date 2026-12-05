@@ -298,6 +298,35 @@ static void *z7_pmg_alloc(uint32_t bytes,void **raw)
     return *raw ? (void *)(((uintptr_t)*raw+63u)&~(uintptr_t)63u) : 0;
 }
 static void z7_pmg_free(void *raw) { if (raw) PMG_F(0x1016fe4bu,void,void *)(raw); }
+#ifdef Z7_PIXEL_AWAKE
+/* Keep the camera awake while a merge runs. At most every 500 ms of merge
+ * reads and writes, the worker makes the two refreshes a button press makes:
+ * display and menu activity (102E3D9A, flags 1|2) and the standby restart
+ * (101D81A2, which posts 0x420D0013 to the power task). Both entries are
+ * checked once against their stock first instructions; on a mismatch the
+ * merge runs without them. After the merge, the camera's own c3 delay runs
+ * from the last refresh. */
+volatile uint32_t z7_pmg_awake_calls,z7_pmg_awake_refused;
+static uint32_t z7_pmg_awake_at,z7_pmg_awake_checked;
+static void z7_pmg_awake(void)
+{
+    if (z7_pmg_state!=PMG_RUNNING) return;
+    if (!z7_pmg_awake_checked) {
+        const volatile uint16_t *d=(const volatile uint16_t *)0x102e3d9au,*s=(const volatile uint16_t *)0x101d81a2u;
+        z7_pmg_awake_checked=1u;
+        z7_pmg_awake_refused=!(d[0]==0xb510u && d[1]==0x4604u && s[0]==0x4832u && s[1]==0x2200u);
+    }
+    if (z7_pmg_awake_refused) return;
+    uint32_t now=z7_pn_now();
+    if (z7_pmg_awake_calls && now-z7_pmg_awake_at<500u) return;
+    z7_pmg_awake_at=now;++z7_pmg_awake_calls;
+    PMG_F(0x102e3d9bu,void,uint32_t)(3u);
+    PMG_F(0x101d81a3u,void,void)();
+}
+#define PMG_AWAKE() z7_pmg_awake()
+#else
+#define PMG_AWAKE() ((void)0)
+#endif
 /* Nikon's cache helpers switch to whole-cache maintenance above 0x45000
  * bytes (101E9F84). Keep every transfer at or below 256 KB so maintenance
  * stays on our own buffer lines. */
@@ -306,6 +335,7 @@ static uint32_t z7_pmg_read(uint32_t fd,void *buffer,uint32_t bytes)
 {
     for (uint8_t *p=buffer;bytes;) {
         uint32_t n=bytes>PMG_CHUNK ? PMG_CHUNK : bytes,actual=0;
+        PMG_AWAKE();
         PMG_F(0x101e9f77u,void,void *,uint32_t)(p,n+1u);
         uint32_t result=PMG_F(0x1027c019u,uint32_t,uint32_t,void *,uint32_t,uint32_t *)(fd,p,n,&actual);
         PMG_F(0x101e9f77u,void,void *,uint32_t)(p,n+1u);
@@ -318,6 +348,7 @@ static uint32_t z7_pmg_write(uint32_t fd,const void *buffer,uint32_t bytes)
 {
     for (const uint8_t *p=buffer;bytes;) {
         uint32_t n=bytes>PMG_CHUNK ? PMG_CHUNK : bytes,actual=0;
+        PMG_AWAKE();
         PMG_F(0x101e9f39u,void,const void *,uint32_t)(p,n);
         uint32_t result=PMG_F(0x1027c049u,uint32_t,uint32_t,const void *,uint32_t,uint32_t *)(fd,p,n,&actual);
         if (result || actual!=n) return 0;

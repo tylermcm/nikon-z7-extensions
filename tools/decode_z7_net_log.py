@@ -9,6 +9,9 @@ STATES=({0:'inactive',1:'request pending',2:'active'},
         {0:'request result 0',1:'request result 1',2:'native network status 0/1',3:'native network status 2'},
         {0:'idle',1:'admitted',2:'native work started'}, {0:'idle',1:'admitted',2:'native work started'})
 def decode(data):
+ if len(data)>=8 and struct.unpack_from('<I',data,4)[0]==2:
+  from decode_z7_net_observe import decode as decode_v2
+  return decode_v2(data)
  if len(data)!=8304:raise ValueError('Expected 8304 bytes')
  h=struct.unpack_from('<28I',data)
  if h[:5]!=(0x544e375a,1,32,256,32) or h[6]!=min(h[5],256) or h[14]!=6 or h[16:22]!=ADDRESSES or h[22:]!=(1,1,1,1,1,4):raise ValueError('Invalid network log header')
@@ -24,5 +27,7 @@ def decode(data):
  return dict(events=h[5],stored=h[6],polls=h[7],first_ms=h[8],last_change_ms=h[9],last_poll_ms=h[10],prior_saves=h[11],prior_errors=h[12],reason=h[13],dropped=max(0,h[5]-256),entries=entries)
 def main():
  p=argparse.ArgumentParser(description=__doc__);p.add_argument('input',type=Path);p.add_argument('--output',type=Path,required=True);a=p.parse_args()
- out=require_private_output(a.output);out.write_text(json.dumps(decode(a.input.read_bytes()),indent=2)+'\n')
+ result=decode(a.input.read_bytes())
+ if a.input.name.upper() in tuple('Z7N200'+str(i)+'.DAT' for i in range(1,5)) and result.get('slot_filename')!=a.input.name.upper():raise ValueError('Session slot filename mismatch')
+ out=require_private_output(a.output);out.write_text(json.dumps(result,indent=2)+'\n')
 if __name__=='__main__':main()

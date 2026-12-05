@@ -109,15 +109,11 @@ static void slv_image(uint32_t widget, uint32_t id)
 #ifdef Z7_TRAP_A14
 static void tfa_paint(uint32_t object, uint32_t pool);
 static void tfa_enter(void);
-static void tfa_guard(uint32_t pool);
 #endif
 static uint32_t slv_paint(uint32_t object)
 {
     uint32_t pool = object == SLV_OBJECT ? W(object + 36) : 0;
     uint32_t seeded = object == SLV_OBJECT && slv_seed();
-#ifdef Z7_TRAP_A14
-    if (pool && ram(pool, 16)) tfa_guard(pool);
-#endif
     uint32_t result = F(0x104ecf15u, uint32_t, uint32_t)(object);
     if (object != SLV_OBJECT || !pool || W(object + 36) != pool || !ram(pool, 16)) return result;
     ++z7_slv_paints;

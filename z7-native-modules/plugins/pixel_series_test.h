@@ -92,6 +92,15 @@ enum { VS_STEP_X=21, VS_STEP_Y=18 };   /* upstream's Z7II values */
 #endif
 static void z7_vs_target(uint32_t frame, int *x, int *y)
 {
+#ifdef Z7_PIXEL_REFERENCE_CALIBRATION
+    /* Diagnostic reference/target pairs, NOT a pixel-shift merge lattice.
+     * Each test position is bracketed by zero-command frames, so drift can
+     * be estimated locally. Same approach, waits, guards and restore path. */
+    static const uint8_t reference_targets[16][2]={
+        {0,0},{20,0},{0,0},{0,18},{0,0},{10,0},{0,0},{0,9},
+        {0,0},{20,18},{0,0},{10,9},{0,0},{20,0},{0,0},{0,0}};
+    *x=reference_targets[frame&15u][0];*y=reference_targets[frame&15u][1];return;
+#endif
     *x=VS_STEP_X*(int)z7_vs_corner[frame&3u][0]; *y=VS_STEP_Y*(int)z7_vs_corner[frame&3u][1];
 #ifdef Z7_PIXEL_MENU
     /* Four Bayer corners at each of four half-pixel offsets. 32 repeats

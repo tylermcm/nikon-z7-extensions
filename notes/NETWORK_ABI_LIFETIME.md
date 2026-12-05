@@ -55,3 +55,18 @@ No new camera observation plan is authorized by this research.
 Run 1's two phone sessions and zero logging errors do not prove cancellation.
 Connect to PC remains for the separately planned run 2.
 Manual FTP and a step-5 status exchange remain unbuilt and uncleared.
+
+## Lifecycle origin follow-up
+
+`tools/audit_z7_network_origins.py` passes 31 additional scoped checks.
+Main lifecycle notification `0x05020101` reaches the network owner's policy
+byte through `0x1005CEC4`. The stop decision depends on the owner state.
+The auxiliary terminal-notification field is a latch, not a restart counter.
+Its value cannot establish uninterrupted auxiliary retention.
+
+The private observation plan extends the existing main-only logger in design
+only. It includes Connect to PC, standby and a stock transfer interrupted by
+the power switch. It separates observed service-state timing from socket-drain
+latency. Physical action origins, complete cancellation, runtime mappings and
+general cache/bus visibility remain uncertified. A main-only polled log cannot
+settle all of those questions, even when a stock file transfer succeeds.

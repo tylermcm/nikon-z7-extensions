@@ -72,6 +72,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     for name in ('host', 'module', 'output'):
         p.add_argument('--' + name, type=Path, required=True)
+    p.add_argument('--reference-calibration-cases',action='store_true')
     p.add_argument('--manual-lens-cases',action='store_true')
     p.add_argument('--expect-bug', action='store_true')
     p.add_argument('--diagnostic-cases',action='store_true',help='Inject stop conditions during settling and verify decoded snapshots')
@@ -207,6 +208,22 @@ def main():
         f.write(0x114d68b4,0xa24e2604)
         arm();press();tick(3)
         check('manual-descriptor-mismatch-refuses-job',not f.fires and not word('z7_pn_job_active'))
+    if a.reference_calibration_cases:
+        targets=m['configuration']['reference_calibration_targets']
+        expected=[[0,0],[20,0],[0,0],[0,18],[0,0],[10,0],[0,0],[0,9],[0,0],[20,18],[0,0],[10,9],[0,0],[20,0],[0,0],[0,0]]
+        check('reference-pattern-is-explicit-and-bounded',targets==expected)
+        for cancel_after in (None,8):
+            restore();lens(0,0)
+            f.write(f.base+f.symbols['z7_pm_count_index'],2)
+            arm();f.touch_after=cancel_after;press();tick(3)
+            saved=decode(f.sound_files['A:'+chr(92)+'Z7PIX.DAT'])
+            limit=16 if cancel_after is None else cancel_after
+            check(f'reference-{limit}-capture-count',len(f.fires)==limit and saved['frames']==limit)
+            check(f'reference-{limit}-fires-only-at-planned-held-positions',[(r['state'],r['target']) for r in f.fires]==[(0x40,[-4*x,-4*y,-4*y]) for x,y in targets[:limit]])
+            moves=[r['payload'] for r in f.requests if r['opcode']==0xf1f1]
+            check(f'reference-{limit}-approach-and-target-order',all(tuple(struct.unpack('<2h',moves[2*i][1:5]))==(x,y+36) and tuple(struct.unpack('<2h',moves[2*i+1][1:5]))==(x,y) for i,(x,y) in enumerate(targets[:limit])))
+            check(f'reference-{limit}-recentres-and-restores-settings',struct.unpack('<2h',moves[-1][1:5])==(0,0) and not saved['exposure']['restore_pending'] and f.properties[0x208]==1 and word('z7_pn_mode')==0)
+            check(f'reference-{limit}-completion-status',('series_complete' in saved['flags'])==(cancel_after is None))
     result = dict(passed=True, count=len(checks), checks=checks, reproduces_word_guard_bug=a.expect_bug,
         module_sha256=m['module_sha256'], host_main_sha256=h['main_payload_sha256'], camera_access=False,
         card_written=False, scope=__doc__)

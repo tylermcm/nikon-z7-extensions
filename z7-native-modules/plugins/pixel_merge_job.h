@@ -466,14 +466,89 @@ volatile uint32_t z7_pmg_measured,z7_pmg_plan_words[PMG_MAXN][5];
  * trusted for half-pixel work: on fine detail they are up to 5/16 px wrong
  * (Dec 4 harness), where a half step needs about 1/16 px. */
 static int32_t z7_pmg_pos16[PMG16_N][2];
+#ifdef Z7_PIXEL_MERGE16_LK
+#define ZLK_YIELD() z7_vm_sleep(1)
+#include "pixel_merge_lk.h"
+/* A:\PSL_nnnn.CSV after every 16-shot measure (nnnn: the first frame). Per
+ * frame: commanded, starting and measured positions and measured minus
+ * commanded (merge convention, 1/4096 px); windows textured or matched, how
+ * many agree, their spread, whether the frame counted; the position the
+ * merge used (1/16 px) and its brightness gain (1/1024); each window's
+ * status (O ok, F flat, R range, M mismatch, D diverged) and position.
+ * Best effort: a failed write never stops the merge. */
+enum { ZLK_LINE=512 };
+static _Alignas(64) char z7_zlk_text[(PMG16_N+2u)*ZLK_LINE];
+static char z7_zlk_path[20];
+volatile uint32_t z7_zlk_writes,z7_zlk_write_errors;
+static char *zlk_str(char *p,const char *s) { while (*s) *p++=*s++; return p; }
+static char *zlk_int(char *p,int32_t v)
+{
+    char t[11];uint32_t n=0,u=v<0 ? 0u-(uint32_t)v : (uint32_t)v;
+    if (v<0) *p++='-';
+    do { t[n++]=(char)('0'+u%10u);u/=10u; } while (u);
+    while (n) *p++=t[--n];
+    return p;
+}
+static char *zlk_field(char *p,int32_t v) { p=zlk_int(p,v);*p++=',';return p; }
+__attribute__((noinline)) static void zlk_write(const struct pmg_plan plan[PMG16_N],uint32_t error)
+{
+    char *p=zlk_str(z7_zlk_text,"frame,file,commanded_x,commanded_y,start_x,start_y,measured_x,measured_y,diff_x,diff_y,"
+                    "windows,agree,spread,counted,used_x16,used_y16,gain,status");
+    for (uint32_t t=1;t<=ZLK_TILES;++t) { p=zlk_str(p,",w");p=zlk_int(p,(int32_t)t);p=zlk_str(p,"_x,w");p=zlk_int(p,(int32_t)t);p=zlk_str(p,"_y"); }
+    p=zlk_str(p,"\r\n");
+    for (uint32_t k=0;k<PMG16_N;++k) {
+        const struct zlk_frame *r=&z7_zlk[k];uint32_t h=(k>>2)&3u;
+        int32_t cx=256*pmg16_table[k][0],cy=256*pmg16_table[k][1];
+        p=zlk_field(p,(int32_t)k+1);p=zlk_field(p,(int32_t)z7_pmg_number(z7_pmg_keys[k]));
+        p=zlk_field(p,cx);p=zlk_field(p,cy);p=zlk_field(p,-r->init_dx);p=zlk_field(p,-r->init_dy);
+        if (!k || r->valid>=ZLK_MIN_TILES) {
+            p=zlk_field(p,-r->dx);p=zlk_field(p,-r->dy);p=zlk_field(p,-r->dx-cx);p=zlk_field(p,-r->dy-cy);
+        } else { for (uint32_t i=0;i<4u;++i) *p++=','; }
+        p=zlk_field(p,r->valid);p=zlk_field(p,r->agree);p=zlk_field(p,r->spread);p=zlk_field(p,r->ok);
+        p=zlk_field(p,16*plan[k].ix+plan[k].fx-8*(int32_t)pmg_dx[h]);p=zlk_field(p,16*plan[k].iy+plan[k].fy-8*(int32_t)pmg_dy[h]);
+        p=zlk_field(p,(int32_t)plan[k].gain);
+        for (uint32_t t=0;t<ZLK_TILES;++t) *p++=r->ran ? "OFRMD?"[r->ts[t]<5u ? r->ts[t] : 5u] : '-';
+        for (uint32_t t=0;t<ZLK_TILES;++t) {
+            *p++=',';if (k && !r->ts[t] && r->ran) p=zlk_int(p,-r->tx[t]);
+            *p++=',';if (k && !r->ts[t] && r->ran) p=zlk_int(p,-r->ty[t]);
+        }
+        p=zlk_str(p,"\r\n");
+    }
+    p=zlk_str(p,"# z7 16-shot automatic placement v1: 1/4096 px (used 1/16 px), frame(p + offset) = frame 1(p); counted ");
+    p=zlk_int(p,(int32_t)z7_zlk_frames);p=zlk_str(p," of 15, measurement used ");p=zlk_int(p,(int32_t)z7_zlk_used);
+    p=zlk_str(p,", common ");p=zlk_int(p,z7_zlk_common[0]);*p++=' ';p=zlk_int(p,z7_zlk_common[1]);
+    p=zlk_str(p,", state ");p=zlk_int(p,(int32_t)z7_zlk_state);p=zlk_str(p,", plan error ");p=zlk_int(p,(int32_t)error);p=zlk_str(p,"\r\n");
+    uint32_t bytes=(uint32_t)(p-z7_zlk_text);
+    char *q=zlk_str(z7_zlk_path,"A:\\PSL_");q=z7_pmg_digits(q,z7_pmg_number(z7_pmg_keys[0]),4);q=zlk_str(q,".CSV");*q=0;
+    PMG_F(0x101e9f39u,void,const void *,uint32_t)(z7_zlk_text,bytes);
+    uint32_t fd=PMG_F(0x1027c0dbu,uint32_t,const char *,uint32_t)(z7_zlk_path,0),actual=0,r=fd;
+    if ((int32_t)fd>=0) {
+        r=PMG_F(0x1027c049u,uint32_t,uint32_t,const void *,uint32_t,uint32_t *)(fd,z7_zlk_text,bytes,&actual);
+        uint32_t closed=PMG_F(0x1027bfcdu,uint32_t,uint32_t)(fd);
+        if (!r && (closed || actual!=bytes)) r=1;
+    }
+    if (r) ++z7_zlk_write_errors; else ++z7_zlk_writes;
+}
+#endif
 __attribute__((noinline)) static uint32_t z7_pmg_plans16(struct pmg_plan plan[PMG16_N])
 {
     static uint32_t gain[PMG16_N];
     for (uint32_t k=0;k<PMG16_N;++k) gain[k]=k ? plan[k].gain : 1024u;
     z7_pmg_pos16[0][0]=z7_pmg_pos16[0][1]=0;
     pmg16_nominal_table();
+#ifdef Z7_PIXEL_MERGE16_LK
+    /* Measured positions when enough frames counted, else the earlier plan. */
+    zlk_decide(z7_pmg_pos16);
+    uint32_t e=pmg16_plans(plan,(const int32_t (*)[2])z7_pmg_pos16,z7_zlk_used ? 0xffffu : z7_pmg_measured,gain,
+                           z7_zlk_used ? PMG16_MEASURED : PMG16_COMMON);
+    zlk_write(plan,e);
+    return e;
+#else
     return pmg16_plans(plan,(const int32_t (*)[2])z7_pmg_pos16,z7_pmg_measured,gain,PMG16_COMMON);
+#endif
 }
+#elif defined(Z7_PIXEL_MERGE16_LK)
+#error "Z7_PIXEL_MERGE16_LK needs Z7_PIXEL_MERGE16"
 #endif
 __attribute__((noinline)) static uint32_t z7_pmg_measure(struct pmg_frame frame[PMG_MAXN],struct pmg_plan plan[PMG_MAXN])
 {
@@ -487,6 +562,10 @@ __attribute__((noinline)) static uint32_t z7_pmg_measure(struct pmg_frame frame[
     uint32_t e=header && packed && ring && probe0 && probek ? PMG_OK : PMG_E_MEMORY;
     z7_pmg_measured=0;
     plan[0]=pmg_nominal(0);
+#ifdef Z7_PIXEL_MERGE16_LK
+    void *zraw=0;struct zlk_job *zj=0;
+    if (!e && z7_pmg_count==PMG16_N) { zj=z7_pmg_alloc(sizeof(struct zlk_job),&zraw);zlk_start(zj); }
+#endif
     for (uint32_t k=0;!e && k<PMG_N;++k) {
         uint32_t fd=z7_pmg_open(z7_pmg_keys[k]),position=0;
         if ((int32_t)fd<0) { e=PMG_E_OPEN;break; }
@@ -502,11 +581,17 @@ __attribute__((noinline)) static uint32_t z7_pmg_measure(struct pmg_frame frame[
             for (uint32_t r=0;r<rows;++r) {
                 uint32_t n=j+r;   /* raw row PROBE_TOP-1+n */
                 pmg_unpack(ring+(n%3u)*PMG_RAW_W,packed+r*PMG_STRIDE);
+#ifdef Z7_PIXEL_MERGE16_LK
+                zlk_row(zj,k,ring+(n%3u)*PMG_RAW_W,PMG_PROBE_TOP-1u+n,&frame[k]);
+#endif
                 if (n>=2u) pmg_probe_row(probe,ring+((n-2u)%3u)*PMG_RAW_W,ring+((n-1u)%3u)*PMG_RAW_W,ring+(n%3u)*PMG_RAW_W,
                                          PMG_PROBE_TOP+n-2u);
             }
         }
         z7_pmg_close(&fd);
+#ifdef Z7_PIXEL_MERGE16_LK
+        if (!e) zlk_finish(zj,k);
+#endif
         if (!e && k) {
             uint32_t measured=0;int32_t shift16[2];
             e=pmg_align_frame(probe0,probek,PMG_CORNER(k),&plan[k],&measured,shift16,surface);
@@ -519,6 +604,9 @@ __attribute__((noinline)) static uint32_t z7_pmg_measure(struct pmg_frame frame[
         z7_vm_sleep(1);
     }
     for (uint32_t i=5u;i--;) z7_pmg_free(m[i]);
+#ifdef Z7_PIXEL_MERGE16_LK
+    z7_pmg_free(zraw);
+#endif
 #if Z7_PIXEL_MERGE16
     if (!e) e=z7_pmg_count==PMG16_N ? z7_pmg_plans16(plan) : PMG_PHASES(plan);
 #else

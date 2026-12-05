@@ -4,8 +4,8 @@ December 5, 2026. Independent original Nikon Z7 C 3.80 lab build.
 
 | | |
 | --- | --- |
-| Build | `--trap-a14`, `.private/builds/20261205-trap-a14-01` |
-| Module | 90,632 bytes, SHA-256 `f40100fe8f365bae828adf24f334b246d5f67b6dcbedfcc68a07f772e2ee3590` |
+| Build | `--trap-a14`, `.private/builds/20261205-trap-a14-02` |
+| Module | 90,184 bytes, SHA-256 `6e1e535fa981cd2b6733413a17d2456e76c8aee7213124f1b8efb37632173e57` |
 | Base | dry trap build `a99d4703` on the 1/8 px placement line (`aef3ba1d`) |
 | Source | `lcd_trap_a14_checkpoint.c` |
 
@@ -18,9 +18,10 @@ is Off at every power-on.
 - **Trap focus** is Custom Setting **a14**, at the end of group a (Autofocus).
   No Nikon body has trap focus, so it goes after a13, the last AF item.
   - OK switches it between OFF and ON, with Nikon's value images.
-  - The Z7 has no "a14" code image, so the code is drawn as text. It uses the
-    size and box of Nikon's "a12". ON shows "*a14", like Nikon's changed
-    settings.
+  - The code is Nikon's own "a14" image. The Z7 firmware holds it (id
+    `0xB2E`) but its list stops at a13. ON shows Nikon's "*a14" (`0xB2F`),
+    like its changed settings. The first build (`f40100fe`) drew the code as
+    text, which looked narrower and lighter than Nikon's codes.
 - **Pixel shift shooting** is a row in the Photo shooting menu, right after
   Focus shift shooting, as on the Z8 and Z6III. It shows Nikon's OFF/ON images.
 - **The Pixel shift shooting page:**
@@ -31,6 +32,12 @@ is Off at every power-on.
 Known limits of a14:
 - My Menu and Recent settings can't list it.
 - Reset custom settings leaves it alone.
+
+a13 (Manual focus ring in AF mode) is often missing above a14. That is Nikon's
+own behavior: on entering the list, the Z7 hides a13 unless three lens
+capability properties qualify. Stock firmware, Starlight alone and Starlight
+with a14 all hide it the same way in QEMU, and show it with a14 when those
+properties are set.
 
 ## Checks
 
@@ -45,10 +52,9 @@ Known limits of a14:
 - **Rebuilds:** 25 earlier builds are byte-identical, including `a99d4703`,
   `aef3ba1d`, `99f8c313` and `8dcee0e0`.
 - **Menus (QEMU UI probes, same menu code without the AF hooks):**
-  - a14 OFF draws in x 78 to 113, 36 px high, the same box as Nikon's "a12".
-  - "*a14" (ON) ends before the label and draws nothing left of the row.
-  - Nikon's list paint never re-pointed the a14 text widget. The stray
-    counter stayed 0 across toggles, a full scroll of the list and re-entry.
+  - The a14 code widget is an image, id `0xB2E` OFF and `0xB2F` ON, in group
+    a's color. It matches Nikon's "a12" glyph for glyph.
+  - It holds across toggles, a full scroll of the list and re-entry.
   - Earlier probes covered the Photo menu row and the Pixel shift page
     (row look and value images).
 
@@ -60,7 +66,8 @@ Staging needs the owner's own approval.
    - Photo shooting menu: Pixel shift shooting sits after Focus shift
      shooting, showing OFF.
    - Open it: the rows look like Nikon's, and In-camera merge is the last row.
-   - Custom Settings > a: a14 Trap focus sits after a13, showing OFF.
+   - Custom Settings > a: a14 Trap focus comes after a13 (or after a12 when
+     the lens hides a13), showing OFF in Nikon's code style.
 2. Turn pixel shift Off and set focus mode to MF.
 3. Set a14 Trap focus to ON (the code becomes "*a14") and leave the menu.
 4. Aim at something with contrast about 2 m away. Hold the shutter button
@@ -79,9 +86,11 @@ shooting works. Decode the log with `tools/decode_z7_trap_log.py`.
 
 ## Review and restore
 
-- Frozen review: `.private/review/20261205-trap-a14-01`.
-- Stage script: `.private/stage-lcd-trap-a14-01.py`. It accepts the active
-  `aef3ba1d` and parks it as `Z7APP.LCD-MERGE16-LK2-01.disabled`.
-- Restore script: `.private/restore-after-lcd-trap-a14-01.py`. It copies
+- Frozen review: `.private/review/20261205-trap-a14-02`.
+- Stage script: `.private/stage-lcd-trap-a14-02.py`. It accepts the first a14
+  build `f40100fe` (staged December 5) and parks it as
+  `Z7APP.LCD-TRAP-A14-01.disabled`. It backs up every root file first,
+  including `Z7TRAP.DAT`.
+- Restore script: `.private/restore-after-lcd-trap-a14-02.py`. It copies
   `Z7TRAP.DAT` and the other logs first, then puts everyday `8dcee0e0` back.
 - No firmware update is needed.

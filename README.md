@@ -29,7 +29,19 @@ This is not an official Nikon or Wonder Lantern release. Component licenses,
 credits and notices are preserved; see [CREDITS.md](CREDITS.md) and
 [UPSTREAMS.json](UPSTREAMS.json).
 
-## News: Starlight view on the original Nikon Z7 (December 4, 2026)
+## News: every menu picture in the original Nikon Z7 (December 5, 2026)
+
+A new tool, `tools/extract_z7_menu_images.py`, pulls all 5,381 menu
+images out of your own copy of Nikon's C 3.80 update: icons, Custom
+Setting codes, OFF and ON values, badges. With them a module can put
+Nikon's own pictures on new menu rows; Trap focus as Custom Setting a14
+already uses Nikon's "a14" code image. No Nikon image is in this
+repository. Read the
+**[menu images release note](notes/RELEASE_NOTES_2026-12-05_MENU_IMAGES.md)**,
+which also covers the 16-shot in-camera merge, automatic placement and a
+first, dry trap focus.
+
+## Earlier: Starlight view on the original Nikon Z7 (December 4, 2026)
 
 The original Z7 now has **Starlight view (photo Lv)**, the Custom Setting
 Nikon's newer bodies use to brighten live view in the dark: **MENU → Custom

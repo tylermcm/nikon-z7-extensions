@@ -56,6 +56,9 @@ static void z7_pn_input_dispatch(uint32_t flags)
 #ifdef Z7_TRAP_LOG
         if (i<6u) z7_tl_record(1u,i,0);
 #endif
+#ifdef Z7_TRAP_FIRE
+        if (z7_tf_edge(i)) continue;
+#endif
 #ifdef Z7_PCP_OWNED
         if ((callback==0x10062a53u || callback==0x100609d9u) && z7_pcp_owned_half(callback)) continue;
 #endif
@@ -83,6 +86,9 @@ static void z7_pn_input_dispatch(uint32_t flags)
         if (!consume) VM_F(PN_INPUT_NATIVE,void,uint32_t)(1u<<i);
     }
     if (flags&0xffffc000u) VM_F(PN_INPUT_NATIVE,void,uint32_t)(flags&0xffffc000u);
+#ifdef Z7_TRAP_FIRE
+    z7_tf_input();
+#endif
 }
 static void z7_pn_input_publish(void)
 {

@@ -6,8 +6,9 @@
  * width) and measures each frame against frame 0 with pixel_cal_lk.h: one
  * grey image from a neutral target, cubic-spline Lucas-Kanade, about 1/200 px
  * on a simulated printed page. A frame counts when at least four windows are
- * textured and at least two thirds of them agree within 1/16 px (the merge's
- * placement step); the merge then places it where it was measured instead of
+ * textured and at least two thirds of them agree within ZLK_AGREE (1/16 px,
+ * the merge's placement step; 1/8 px in the --merge16-lk2 build); the merge
+ * then places it where it was measured instead of
  * where the series commanded it. Frames that don't count get the commanded
  * position plus the counted frames' median offset. With fewer than eight
  * counted frames the merge keeps its earlier plan (PMG16_COMMON).
@@ -25,8 +26,15 @@
 #define ZLK_YIELD() ((void)0)
 #endif
 
+#ifndef Z7_ZLK_AGREE
+#define Z7_ZLK_AGREE 256   /* windows agree within this, 1/4096 px */
+#endif
+#ifndef Z7_ZLK_TAG
+#define Z7_ZLK_TAG "v1"    /* PSL_nnnn.CSV summary version */
+#endif
 enum { ZLK_TILES=12, ZLK_TOP=2696, ZLK_LEFT=PMG_LEFT+64, ZLK_STEP=728,
-       ZLK_MIN_TILES=4, ZLK_AGREE=256, ZLK_MIN_FRAMES=8 };
+       ZLK_MIN_TILES=4, ZLK_AGREE=Z7_ZLK_AGREE, ZLK_MIN_FRAMES=8 };
+_Static_assert((int)ZLK_AGREE>0 && (int)ZLK_AGREE<=1024,"agreement between 1/4096 and 1/4 px");
 _Static_assert((int)ZLK_TOP>=(int)PMG_PROBE_TOP && (int)ZLK_TOP+(int)PLK_W<=(int)PMG_PROBE_TOP+(int)PMG_PROBE_ROWS && !(ZLK_TOP&1),"windows inside the probe band, even row");
 _Static_assert((int)ZLK_LEFT+(ZLK_TILES-1)*ZLK_STEP+(int)PLK_W<=(int)PMG_RAW_W && !(ZLK_LEFT&1) && !(ZLK_STEP&1),"windows inside the row, even column");
 

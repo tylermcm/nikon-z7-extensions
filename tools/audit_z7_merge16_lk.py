@@ -7,7 +7,8 @@ two cases the placement windows (raw rows 2696-2815) are overwritten in the
 packed data with synthetic printed-page or blank-paper windows at known
 positions (tools/z7_print_synth.py). The PC harness
 (tools/z7_pixel_merge16_lk_host.c, same pixel_merge_lk.h) gives the expected
-measurement. No camera or card.
+measurement, built with the module's agreement tolerance (configuration
+merge16_lk_agree, 256 = 1/16 px unless set). No camera or card.
 
 Checks:
 - print: the module's measurement equals the PC harness's exactly (every
@@ -84,6 +85,8 @@ def main():
         assert ok, n; checks.append(n); print('PASS', n, flush=True)
     check('packet-matches-module-json', hashlib.sha256(packet).hexdigest() == m['module_sha256'])
     c = m['configuration']
+    agree = c.get('merge16_lk_agree', 256); info['agree'] = agree
+    tag = '# z7 16-shot automatic placement ' + ('v1' if agree == 256 else 'v2 (agree %d)' % agree) + ':'
     check('configuration-merge16-lk-on-merge16-line', all(c.get(k) for k in ('merge16_lk', 'merge16', 'merge_awake', 'starlight')))
     need = ('z7_pmg_measure', 'z7_pmg_plans16', 'z7_pmg_frames', 'z7_pmg_plans', 'z7_pmg_pos16', 'z7_pmg_keys', 'z7_pmg_count',
             'z7_pmg_measured', 'z7_zlk', 'z7_zlk_used', 'z7_zlk_frames', 'z7_zlk_state', 'z7_zlk_common.0', 'z7_zlk_common.1',
@@ -91,7 +94,7 @@ def main():
     check('placement-symbols-present', all(n in m['symbols'] for n in need))
 
     exe = work / 'lk_host.exe'
-    subprocess.run(['gcc', '-O2', '-std=c11', '-DZ7_PIXEL_MERGE16=1', '-I', str(root / 'z7-native-modules/plugins'),
+    subprocess.run(['gcc', '-O2', '-std=c11', '-DZ7_PIXEL_MERGE16=1', '-DZ7_ZLK_AGREE=%d' % agree, '-I', str(root / 'z7-native-modules/plugins'),
                     str(root / 'tools/z7_pixel_merge16_lk_host.c'), '-o', str(exe)], check=True)
     nefs = [a.nefs / ('DSC_%04d.NEF' % (m16.FIRST + k)) for k in range(16)]
     strips = [m16.nef_strip(x) for x in nefs]
@@ -162,7 +165,7 @@ def main():
                 ok &= (row['w%d_x' % (t + 1)], row['w%d_y' % (t + 1)]) == ((str(-z['tx'][t]), str(-z['ty'][t])) if v else ('', ''))
         want = 'counted %d of 15, measurement used %d, common %d %d, state %d, plan error %d' % (
             r['counted'], r['used'], r['common'][0], r['common'][1], r['state'], r['error'])
-        return ok and summary.startswith('# z7 16-shot automatic placement v1') and summary.endswith(want)
+        return ok and summary.startswith(tag) and summary.endswith(want)
 
     # ---- Synthetic print at known positions ----
     pages = [ps.Scene(100 + t) for t in range(TILES)]; truth = ps.truths(7); rng = np.random.default_rng(21)

@@ -6,7 +6,8 @@ and a 0.3 px drift. Runs the module's own measurement and decision
 (pixel_merge_lk.h) through tools/z7_pixel_merge16_lk_host.c. Cases: print in
 all twelve windows; brightness steps; half the windows blank; blank paper;
 one frame of a different page; too few matching frames; 14-bit packing round
-trip. Writes result.json to a new .private folder.
+trip. --agree sets the window agreement (1/4096 px, default 256 = 1/16 px;
+512 for the --merge16-lk2 build). Writes result.json to a new .private folder.
 """
 import argparse, json, subprocess
 from pathlib import Path
@@ -43,9 +44,10 @@ def tdiv2(v): return v // 2 if v >= 0 else -((-v) // 2)   # C division
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--output', type=Path, required=True)
+    p.add_argument('--agree', type=int, default=256)
     a = p.parse_args(); out = require_private_output(a.output); out.mkdir(parents=True, exist_ok=False)
     root = Path(__file__).resolve().parents[1]; exe = out / 'lk_host.exe'
-    subprocess.run(['gcc', '-O2', '-std=c11', '-Wall', '-Wextra', '-Werror', '-Wno-unused-function', '-DZ7_PIXEL_MERGE16=1', '-I', str(root / 'z7-native-modules/plugins'),
+    subprocess.run(['gcc', '-O2', '-std=c11', '-Wall', '-Wextra', '-Werror', '-Wno-unused-function', '-DZ7_PIXEL_MERGE16=1', '-DZ7_ZLK_AGREE=%d' % a.agree, '-I', str(root / 'z7-native-modules/plugins'),
                     str(root / 'tools/z7_pixel_merge16_lk_host.c'), '-o', str(exe)], check=True)
     checks, info = [], {}
     def check(n, ok):
@@ -108,7 +110,7 @@ def main():
     check('seven-counted-frames-not-used', r['counted'] == 7 and r['used'] == 0 and r['pos'] == [[0, 0]] * 16)
 
     rows.unlink(); exe.unlink()
-    (out / 'result.json').write_text(json.dumps(dict(checks=checks, info=info), indent=1))
+    (out / 'result.json').write_text(json.dumps(dict(agree=a.agree, checks=checks, info=info), indent=1))
     print('ALL PASS', len(checks), flush=True)
 
 

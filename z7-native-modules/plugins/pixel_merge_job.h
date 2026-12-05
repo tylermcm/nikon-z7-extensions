@@ -514,7 +514,7 @@ __attribute__((noinline)) static void zlk_write(const struct pmg_plan plan[PMG16
         }
         p=zlk_str(p,"\r\n");
     }
-    p=zlk_str(p,"# z7 16-shot automatic placement v1: 1/4096 px (used 1/16 px), frame(p + offset) = frame 1(p); counted ");
+    p=zlk_str(p,"# z7 16-shot automatic placement " Z7_ZLK_TAG ": 1/4096 px (used 1/16 px), frame(p + offset) = frame 1(p); counted ");
     p=zlk_int(p,(int32_t)z7_zlk_frames);p=zlk_str(p," of 15, measurement used ");p=zlk_int(p,(int32_t)z7_zlk_used);
     p=zlk_str(p,", common ");p=zlk_int(p,z7_zlk_common[0]);*p++=' ';p=zlk_int(p,z7_zlk_common[1]);
     p=zlk_str(p,", state ");p=zlk_int(p,(int32_t)z7_zlk_state);p=zlk_str(p,", plan error ");p=zlk_int(p,(int32_t)error);p=zlk_str(p,"\r\n");

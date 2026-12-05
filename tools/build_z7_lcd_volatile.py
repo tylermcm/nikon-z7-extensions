@@ -30,6 +30,7 @@ def main():
     p.add_argument('--net-log',action='store_true',help='Read-only main-CPU network state logger on the NEFX line')
     p.add_argument('--net-observe',action='store_true',help='Twelve-field worker-only network observation logger with bounded session slots')
     p.add_argument('--movie-shutter-log',action='store_true',help='Read-only movie Tv, sensor timing and recorder logger (Z7MSS.DAT) on the NEFX line')
+    p.add_argument('--movie-slow-range',action='store_true',help='EXPERIMENTAL: NEFX line plus movie mode M 1/15, 1/8 and 1/4 s, with recording refused at those speeds (Z7MSR.DAT)')
     p.add_argument('--playback-shadow-log',action='store_true',help='Offline NEFX playback copy with log-only hooks; requires passed step-1 camera log before staging')
     p.add_argument('--comp-ref',action='store_true',help='NEFX line plus the display-only composition reference: Z7REF1.RFG at a fixed 50%% stipple over rear-LCD photo live view')
     p.add_argument('--playback-log',action='store_true',help='Read-only playback slot, RAM handler and mode logger on the NEFX line')
@@ -93,6 +94,9 @@ def main():
     a=p.parse_args();out=require_private_output(a.output)
     if a.movie_shutter_log:
         assert not any(v for k,v in vars(a).items() if k not in ('movie_shutter_log','pixel_merge_nefx','output')), 'movie-shutter-log builds on the NEFX line only'
+        a.pixel_merge_nefx=True
+    if a.movie_slow_range:
+        assert not any(v for k,v in vars(a).items() if k not in ('movie_slow_range','pixel_merge_nefx','output')), 'movie-slow-range builds on the NEFX line only'
         a.pixel_merge_nefx=True
     if a.net_observe:
         assert not any(v for k,v in vars(a).items() if k not in ('net_observe','net_log','pixel_merge_nefx','output')), 'net-observe builds on the net logger NEFX line only'
@@ -239,6 +243,8 @@ def main():
         source=ROOT/'z7-native-modules/plugins/lcd_net_observe_checkpoint.c'
     if a.movie_shutter_log:
         source=ROOT/'z7-native-modules/plugins/lcd_movie_shutter_log_checkpoint.c'
+    if a.movie_slow_range:
+        source=ROOT/'z7-native-modules/plugins/lcd_movie_slow_range_checkpoint.c'
     if a.playback_shadow_log:
         source=ROOT/'z7-native-modules/plugins/lcd_playback_shadow_log_checkpoint.c'
     packet,meta=build(source,zig=ZIG.resolve(),function_details=functions)
@@ -272,6 +278,8 @@ def main():
         meta['configuration']['net_observe']=True
     if a.movie_shutter_log:
         meta['configuration']['movie_shutter_log']=True
+    if a.movie_slow_range:
+        meta['configuration']['movie_slow_range']=True
     if a.playback_shadow_log:
         meta['configuration']['playback_shadow_log']=True
     if a.playback_log:

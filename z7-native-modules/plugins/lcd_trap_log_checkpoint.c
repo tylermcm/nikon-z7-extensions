@@ -7,7 +7,9 @@ static void z7_tl_combined_worker(void);
 static void persistence_worker(void) __attribute__((noinline,used));
 /* The SDK type is already parsed. Redirect only the base's registration call. */
 #define register_worker(callback) register_worker(z7_tl_combined_worker)
-#ifdef Z7_TRAP_NEFX
+#if defined(Z7_TRAP_LK2)
+#include "lcd_merge16_lk2_checkpoint.c"
+#elif defined(Z7_TRAP_NEFX)
 #include "lcd_pixel_merge_nefx_checkpoint.c"
 #else
 #include "lcd_pixel_nikon_checkpoint.c"

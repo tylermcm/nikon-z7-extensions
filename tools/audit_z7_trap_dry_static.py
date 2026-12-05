@@ -107,11 +107,16 @@ def main():
     assert signature(current)==signature(prior),(current,prior)
     logger,lb=load(a.logger_baseline);logger_sites=inventory(logger,lb)
     exact_sites=lambda xs:sorted((r['function'],r['target'],r['offset']) for r in xs)
-    assert exact_sites(current)==exact_sites(logger_sites)
+    # Sites in functions the logger does not have belong to the baseline line
+    # (e.g. the merge16 worker); they must sit unchanged at the baseline offsets.
+    logged={r['function'] for r in logger_sites}
+    base_only=lambda xs:[r for r in xs if r['function'] not in logged]
+    assert exact_sites([r for r in current if r['function'] in logged])==exact_sites(logger_sites)
+    assert exact_sites(base_only(current))==exact_sites(base_only(prior))
     # Also reject a newly embedded absolute pointer, rather than only calls
     # assembled through movw/movt.
     literals=lambda image:{hex(t):image.count(struct.pack('<I',t)) for t in (0x101ecfb0,0x101ecfb1,0x1005f756,0x1005f757)}
-    assert literals(b)==literals(ob)==literals(lb)
+    assert literals(b)==literals(ob) and (base_only(current) or literals(ob)==literals(lb))
     assert not any(r['function'] in closure for r in current)
     result=dict(passed=True,module_sha256=m['module_sha256'],baseline_sha256=old['module_sha256'],
         roots=roots,closure=closure,external_boundaries=[hex(x) for x in sorted(external)],

@@ -15,6 +15,45 @@ volatile uint32_t z7_pn_job_active,z7_pn_job_total,z7_pn_job_groups,z7_pn_job_sh
 volatile uint32_t z7_pn_exposure_owned;
 static const uint16_t z7_pn_exp_keys[]={1,0x508,0x207,0x205,0x20d,0x204};
 static uint32_t z7_pn_exp_saved[6],z7_pn_exp_applied[6];
+#ifdef Z7_PIXEL_GUARD_DIAGNOSTICS
+struct z7_pn_effective_trace { uint32_t key,stage,raw0,raw1,converted,after0,after1,rounded; };
+static struct z7_pn_effective_trace z7_pn_effective_trace[3];
+static uint32_t z7_pn_exp_check_stage,z7_pn_exp_bad_index;
+static uint32_t z7_pn_group_stage,z7_pn_group_requested,z7_pn_group_target;
+#endif
+#ifdef Z7_PIXEL_MANUAL_LENS
+#ifndef Z7_PIXEL_GUARD_DIAGNOSTICS
+#error Manual lens policy requires diagnostic exposure checks
+#endif
+static uint32_t z7_pn_lens_type,z7_pn_lens_context,z7_pn_manual_aperture;
+/* Original C 3.80 property 1C14 descriptor and focal-producer context.
+ * Types 1/3 have electronic aperture/focal reports; 0/2 do not.
+ * Require both independent native publications, and keep them stable. */
+static uint32_t z7_pn_lens_binding(void)
+{
+    return VM_W(0x114d68acu)==7u && VM_W(0x114d68b0u)==4u &&
+        VM_W(0x114d68b4u)==0xa24e2600u && VM_W(0x114d68b8u)==0x114da018u &&
+        VM_W(0x101634ecu)==0xa18d3e90u;
+}
+static uint32_t z7_pn_lens_context_read(void)
+{ return *(volatile uint8_t *)(uintptr_t)0xa18d3e96u; }
+static uint32_t z7_pn_lens_unchanged(void)
+{
+    return z7_pn_lens_binding() && VM_W(0xa24e2600u)==z7_pn_lens_type &&
+        z7_pn_lens_context_read()==z7_pn_lens_context;
+}
+static uint32_t z7_pn_lens_prepare(void)
+{
+    z7_pn_manual_aperture=0;
+    if (!z7_pn_lens_binding()) return 0;
+    z7_pn_lens_type=VM_W(0xa24e2600u);z7_pn_lens_context=z7_pn_lens_context_read();
+    if (!z7_pn_lens_unchanged()) return 0;
+    z7_pn_manual_aperture=(z7_pn_lens_type==0u &&
+        (z7_pn_lens_context==0u || z7_pn_lens_context==4u)) ||
+        (z7_pn_lens_type==2u && z7_pn_lens_context==2u);
+    return 1;
+}
+#endif
 static int32_t z7_pn_base_tv,z7_pn_base_av,z7_pn_job_ev[9];
 static const uint8_t z7_pn_ae_sizes[]={2,2,3,3,1,3,5,7,9};
 static const uint8_t z7_pn_ae_sixths[]={2,3,4,6,8,9,10,12,14,15,16,18};
@@ -86,21 +125,73 @@ static uint32_t z7_pn_effective(uint32_t key,int32_t *value)
 {
     int32_t pair[2]={0,0};
     VM_F(0x103fe8d9u,void,uint32_t,void *,uint32_t)(key,pair,8u);
+#ifdef Z7_PIXEL_GUARD_DIAGNOSTICS
+    struct z7_pn_effective_trace *trace=&z7_pn_effective_trace[key==0x1308u ? 0u : key==0x1303u ? 1u : 2u];
+    trace->key=key;trace->stage=1;trace->raw0=(uint32_t)pair[0];trace->raw1=(uint32_t)pair[1];
+    trace->converted=trace->after0=trace->after1=trace->rounded=0;
+#endif
     int32_t denominator=(int16_t)pair[0],numerator=pair[1];
-    if (denominator<=0 || denominator>1024 || numerator < -65536 || numerator>65536) return 0;
+    if (denominator<=0 || denominator>1024 || numerator < -65536 || numerator>65536) {
+#ifdef Z7_PIXEL_GUARD_DIAGNOSTICS
+        trace->stage=2;
+#endif
+        return 0;
+    }
+#ifdef Z7_PIXEL_GUARD_DIAGNOSTICS
+    uint32_t converted=VM_F(0x101c22ddu,uint32_t,uint32_t,void *)(24u,pair);
+    trace->converted=converted;trace->after0=(uint32_t)pair[0];trace->after1=(uint32_t)pair[1];
+    if (!converted) { trace->stage=3;return 0; }
+#else
     if (!VM_F(0x101c22ddu,uint32_t,uint32_t,void *)(24u,pair)) return 0;
+#endif
     int32_t scaled=pair[1];
     /* Native shutter/aperture values are in 24ths EV on a 1/6-EV grid. */
     *value=(scaled>=0 ? (scaled+2)/4 : (scaled-2)/4)*4;
+#ifdef Z7_PIXEL_GUARD_DIAGNOSTICS
+    trace->stage=4;trace->rounded=(uint32_t)*value;
+#endif
     return 1;
 }
 static uint32_t z7_pn_exposure_matches(void)
 {
+#ifdef Z7_PIXEL_GUARD_DIAGNOSTICS
+    z7_pn_exp_check_stage=0;z7_pn_exp_bad_index=0;
+    for (uint32_t i=0;i<3u;++i) z7_pn_effective_trace[i].stage=0;
+#endif
     if (!z7_pn_job_active) return 1;
+#ifdef Z7_PIXEL_GUARD_DIAGNOSTICS
+    z7_pn_exp_check_stage=1;
+#ifdef Z7_PIXEL_MANUAL_LENS
+    if (!z7_pn_lens_unchanged()) { z7_pn_exp_check_stage=6;return 0; }
+#endif
+    for (uint32_t i=0;i<6u;++i) if (z7_pn_exp_read(i)!=z7_pn_exp_applied[i]) {
+        z7_pn_exp_check_stage=2;z7_pn_exp_bad_index=i;return 0;
+    }
+    int32_t value;static const uint32_t keys[3]={0x1308u,0x1303u,0x1309u},indices[3]={5,3,2};
+    for (uint32_t i=0;i<3u;++i) {
+#ifdef Z7_PIXEL_MANUAL_LENS
+        if (i==1u && z7_pn_manual_aperture) {
+            struct z7_pn_effective_trace *trace=&z7_pn_effective_trace[i];
+            trace->key=keys[i];trace->stage=5;
+            trace->raw0=trace->raw1=trace->converted=trace->after0=trace->after1=trace->rounded=0;
+            continue; /* No reported aperture: do not invent a measurement. */
+        }
+#endif
+        if (!z7_pn_effective(keys[i],&value)) {
+            z7_pn_exp_check_stage=3;z7_pn_exp_bad_index=i;return 0;
+        }
+    }
+    for (uint32_t i=0;i<3u;++i) if (z7_pn_effective_trace[i].stage!=5u &&
+        z7_pn_effective_trace[i].rounded!=z7_pn_exp_applied[indices[i]]) {
+        z7_pn_exp_check_stage=4;z7_pn_exp_bad_index=i;return 0;
+    }
+    z7_pn_exp_check_stage=5;
+#else
     for (uint32_t i=0;i<6u;++i) if (z7_pn_exp_read(i)!=z7_pn_exp_applied[i]) return 0;
     int32_t tv,av,sv;
     if (!z7_pn_effective(0x1308u,&tv) || !z7_pn_effective(0x1303u,&av) || !z7_pn_effective(0x1309u,&sv)) return 0;
     if (tv!=(int32_t)z7_pn_exp_applied[5] || av!=(int32_t)z7_pn_exp_applied[3] || sv!=(int32_t)z7_pn_exp_applied[2]) return 0;
+#endif
     return 1;
 }
 static void z7_pn_log_exposure(void)
@@ -115,6 +206,9 @@ static uint32_t z7_pn_job_prepare(void)
 {
     if (z7_pn_job_active || z7_pn_exposure_owned || !z7_pn_exposure_native()) return 0;
     z7_pn_job_error=0;
+#ifdef Z7_PIXEL_MANUAL_LENS
+    if (!z7_pn_lens_prepare()) { z7_pn_job_error=7;return 0; }
+#endif
     for (uint32_t i=0;i<6u;++i) z7_pn_exp_saved[i]=z7_pn_exp_applied[i]=z7_pn_exp_read(i);
     uint32_t mode=z7_pn_exp_saved[0],automatic=z7_pn_exp_saved[1];
     if (mode!=3u) { z7_pn_job_error=6u;return 0; }   /* dial not on M: nothing written */
@@ -153,8 +247,17 @@ static uint32_t z7_pn_job_prepare(void)
 }
 static uint32_t z7_pn_group_exposure(uint32_t group)
 {
+#ifdef Z7_PIXEL_GUARD_DIAGNOSTICS
+    z7_pn_group_requested=group;z7_pn_group_stage=1;z7_pn_group_target=0;
+    if (!z7_pn_exposure_matches()) { z7_pn_group_stage=2;return 0; }
+    if (group>=z7_pn_job_groups) { z7_pn_group_stage=3;return 0; }
+    z7_pn_group_target=(uint32_t)(z7_pn_base_tv-z7_pn_job_ev[group]*4);
+    uint32_t result=z7_pn_exp_apply(5,z7_pn_group_target);
+    z7_pn_group_stage=result ? 5u : 6u;return result;
+#else
     if (!z7_pn_exposure_matches() || group>=z7_pn_job_groups) return 0;
     return z7_pn_exp_apply(5,(uint32_t)(z7_pn_base_tv-z7_pn_job_ev[group]*4));
+#endif
 }
 static void z7_pn_job_finish(void)
 {

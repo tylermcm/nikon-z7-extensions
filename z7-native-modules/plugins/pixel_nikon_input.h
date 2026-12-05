@@ -25,7 +25,7 @@ static uint32_t z7_pn_gui_key(uint32_t key,uint32_t a,uint32_t b,uint32_t c)
      * Latch in the native key callback so a short J press survives worker sleeps.
      * Menus and ordinary shooting retain the original four-argument callback. */
     if ((z7_pm_running || z7_pn_job_active || z7_pn_full_pending) &&
-        VM_W(0xa201d510u)==0u && !sm_menu_visible() && (VM_W(0xa1f90ab8u)&1u)) {
+        Z7_PM_PHOTO_MODE() && !sm_menu_visible() && (VM_W(0xa1f90ab8u)&1u)) {
         __atomic_store_n(&z7_pm_cancel,1u,__ATOMIC_RELEASE);++z7_pn_j_cancels;return 0;
     }
     return VM_F(0x1030da57u,uint32_t,uint32_t,uint32_t,uint32_t,uint32_t)(key,a,b,c);
@@ -73,7 +73,7 @@ static void z7_pn_input_dispatch(uint32_t flags)
             if (z7_pcp_full_down()) continue;   /* consumed: Nikon never sees it */
 #endif
             consume=z7_pn_full_owned || z7_pn_busy();
-            if (!consume && z7_pn_mode && VM_W(0xa201d510u)==0u &&
+            if (!consume && z7_pn_mode && Z7_PM_PHOTO_MODE() &&
                 !*(volatile uint8_t *)(uintptr_t)0xa18237c6u && !sm_menu_visible()) consume=1;
             if (consume && !__atomic_exchange_n(&z7_pn_full_owned,1u,__ATOMIC_ACQ_REL) && !z7_pn_busy()) {
                 if (z7_pm_capture_context()) {

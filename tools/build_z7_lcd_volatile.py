@@ -34,6 +34,7 @@ def main():
     p.add_argument('--playback-log',action='store_true',help='Read-only playback slot, RAM handler and mode logger on the NEFX line')
     p.add_argument('--video-rotation',action='store_true',help='API44 NEFX line with per-file movie orientation and idle-only Z7VROT.DAT log')
     p.add_argument('--trap-log',action='store_true',help='Read-only AF logger; may be combined with --pixel-merge-nefx')
+    p.add_argument('--trap-dry',action='store_true',help='NEFX AF logger plus volatile dry trap; never releases the shutter')
     p.add_argument('--starlight',action='store_true',help='--lv-boost plus Custom Setting d9 Starlight view (photo Lv): ON boosts photo live view, saved in Z7SLV.DAT')
     p.add_argument('--merge-awake',action='store_true',help='--starlight plus keep-awake: the camera stays on while an in-camera merge runs')
     p.add_argument('--lv-boost',action='store_true',help='EXPERIMENTAL: --pixel-merge-nefx plus the live-view boost probe (lv_boost.h: every other live color upload gets +2 EV, log Z7LVB.DAT on the card)')
@@ -105,6 +106,9 @@ def main():
         a.pixel_merge_nefx=True
     if a.video_rotation:
         assert not any(v for k,v in vars(a).items() if k not in ('video_rotation','pixel_merge_nefx','output')), 'video-rotation builds on the NEFX line only'
+        a.pixel_merge_nefx=True
+    if a.trap_dry:
+        assert not any(v for k,v in vars(a).items() if k not in ('trap_dry','pixel_merge_nefx','output')), 'trap-dry builds on the NEFX line only'
         a.pixel_merge_nefx=True
     if a.trap_log:
         assert not any(v for k,v in vars(a).items() if k not in ('trap_log','pixel_merge_nefx','output')), 'trap-log supports only the NEFX overlay'
@@ -205,6 +209,8 @@ def main():
         source=ROOT/'z7-native-modules/plugins/lcd_color_probe_checkpoint.c'
     if a.trap_log:
         source=ROOT/'z7-native-modules/plugins'/('lcd_trap_log_nefx_checkpoint.c' if a.pixel_merge_nefx else 'lcd_trap_log_checkpoint.c')
+    if a.trap_dry:
+        source=ROOT/'z7-native-modules/plugins/lcd_trap_dry_checkpoint.c'
     if a.lv_boost:
         source=ROOT/'z7-native-modules/plugins/lcd_lv_boost_checkpoint.c'
     if a.starlight:
@@ -262,6 +268,8 @@ def main():
         meta['configuration']['video_rotation']=True
     if a.trap_log:
         meta['configuration']['trap_log']=True
+    if a.trap_dry:
+        meta['configuration'].update(trap_log=True,trap_dry=True)
     if a.lv_boost:
         meta['configuration']['lv_boost']=True
     if a.starlight:

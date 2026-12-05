@@ -109,6 +109,9 @@ static uint32_t z7_ip_still(uint32_t event, uint32_t packet, uint32_t a2, uint32
         uint32_t key=IP_W(packet)&IP_KEY;
         if (key && key!=z7_ip_last_key) {
             z7_ip_last_key=key;
+#ifdef Z7_TRAP_FIRE
+            z7_tf_still(key);
+#endif
 #ifdef Z7_STILL_KEY_HOOK
             Z7_STILL_KEY_HOOK(key);
 #endif

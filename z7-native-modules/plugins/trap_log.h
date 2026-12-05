@@ -59,7 +59,11 @@ __attribute__((noinline,used)) static void z7_tl_record(uint32_t kind,uint32_t e
 __attribute__((noinline,used)) static uint32_t z7_tl_af(uint32_t event,const uint8_t *report)
 {
     uint32_t result=VM_F(TL_NATIVE,uint32_t,uint32_t,const uint8_t *)(event,report);
-    z7_tl_record(0u,event,report);return result;
+    z7_tl_record(0u,event,report);
+#ifdef Z7_TRAP_FIRE
+    z7_tf_af(event,report);
+#endif
+    return result;
 }
 __attribute__((noinline,used)) static void z7_tl_install(void)
 {
@@ -91,6 +95,9 @@ __attribute__((noinline,used)) static void z7_tl_worker(void)
         if ((versions[i]&1u) || now-z7_tl_stream[i].last_ms<3000u) return;
         if (counts[i]!=z7_tl_written[i]) dirty=1;
     }
+#ifdef Z7_TRAP_FIRE
+    if (z7_tf_dirty(now)) dirty=1;
+#endif
     if (!dirty || (z7_tl_saves+z7_tl_errors && now-z7_tl_save_ms<10000u) || z7_tl_saves+z7_tl_errors>=40u) return;
     /* Copy to a worker-owned buffer; never hold a callback off during file I/O.
      * Discard a copy if either producer changed, including ring overwrite. */
@@ -112,6 +119,9 @@ __attribute__((noinline,used)) static void z7_tl_worker(void)
     uint32_t bytes=sizeof(z7_tl_snapshot),actual=0;
 #ifdef Z7_TRAP_DRY
     const void *data=z7_td_pack(&z7_tl_snapshot,&bytes);
+#ifdef Z7_TRAP_FIRE
+    if (!data) return;
+#endif
     VM_F(0x101e9f39u,void,const void *,uint32_t)(data,bytes);
 #else
     VM_F(0x101e9f39u,void,const void *,uint32_t)(&z7_tl_snapshot,bytes);
@@ -128,5 +138,8 @@ __attribute__((noinline,used)) static void z7_tl_worker(void)
     }
     if (r) { ++z7_tl_errors;for (uint32_t i=0;i<3u;++i) z7_tl_written[i]=0; }
     else ++z7_tl_saves;
+#ifdef Z7_TRAP_FIRE
+    z7_tf_saved(r);
+#endif
 }
 #endif

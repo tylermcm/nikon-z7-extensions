@@ -106,7 +106,7 @@ static const char *z7_pn_title(uint32_t view)
     if (view==15u) return "AE bracketing";
     if (view==16u) return "Number of shots";
     if (view==17u) return "Increment";
-#ifdef Z7_TRAP_DRY
+#if defined(Z7_TRAP_DRY) && !defined(Z7_TRAP_A14)
     if (view==18u) return "Pixel shift shooting";
 #else
     if (view==18u) return "In-camera merge";
@@ -127,7 +127,7 @@ static const char *z7_pn_label(uint32_t view,uint32_t row)
     static const char *const mode[]={"On (series)","On (single photo)","Off"};
     static const char *const counts[]={"4","8","16","32"};
     static const char *const delays[]={"10 s","5 s","3 s","2 s","1 s","Off"};
-#ifdef Z7_TRAP_DRY
+#if defined(Z7_TRAP_DRY) && !defined(Z7_TRAP_A14)
     if (view==7u && row==6u) return "More";
     if (view==18u && row==1u) return "Trap focus";
 #endif
@@ -148,7 +148,7 @@ static const char *z7_pn_label(uint32_t view,uint32_t row)
 }
 static const char *z7_pn_value(uint32_t view,uint32_t row)
 {
-#ifdef Z7_TRAP_DRY
+#if defined(Z7_TRAP_DRY) && !defined(Z7_TRAP_A14)
     if (view==7u && row==6u) return "";
     if (view==18u && row==1u) return z7_td_enabled ? "On" : "Off";
 #endif
@@ -185,7 +185,7 @@ static const char *z7_pn_value(uint32_t view,uint32_t row)
 static uint32_t z7_pn_action(uint32_t *view,uint32_t row)
 {
     uint32_t old=*view;
-#ifdef Z7_TRAP_DRY
+#if defined(Z7_TRAP_DRY) && !defined(Z7_TRAP_A14)
     if (old==18u && row==1u) { z7_td_set(!z7_td_enabled);return 1u; }
 #endif
     if (old==7u) { if (row<6u) { *view=8u+row;if (row==3u) z7_pn_interval_draft=z7_pn_interval_index; } else *view=18u; return 2u; }

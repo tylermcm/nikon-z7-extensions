@@ -70,6 +70,9 @@ static const char *z7_pn_seconds_text(uint32_t value) {
 static const char *z7_pn_interval_text(void) { return z7_pn_seconds_text(z7_pn_interval_index); }
 static void z7_pn_set_mode(uint32_t mode)
 {
+#ifdef Z7_TRAP_FIRE
+    if (mode && z7_tf_busy()) return;
+#endif
 #ifdef Z7_TRAP_DRY
     if (mode && z7_td_enabled) return;
 #endif

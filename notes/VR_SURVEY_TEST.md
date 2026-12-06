@@ -1,7 +1,8 @@
 # VR survey (read-only): camera test
 
-Status: **survey 2 built, not yet staged or camera-run.** Survey 1
-(`fb373957`) ran on the camera on December 5; its result is at the end.
+Status: **survey 2 staged on December 5** with the owner's "stage it when its
+fready and tell me what to do"; not yet camera-run. Survey 1 (`fb373957`)
+ran on the camera on December 5; its result is at the end.
 
 Module `b8245906…` (98,504 bytes). It is your current combined build
 (trap focus a14 plus pixel shift with the release-key fix, `a194c556`) with

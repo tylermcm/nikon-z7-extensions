@@ -1,13 +1,15 @@
 # Trap focus: first real trap build
 
-Build `--trap-fire`. Three camera tries so far; see
+Build `--trap-fire`. Four camera tries so far; see
 [Camera results](#camera-results-december-5). The first (`3271b623`) couldn't
 turn a14 ON. The second (`6eb9b12b`) turned ON and armed but never took a photo,
 and its log stopped saving partway through the test. The third (`4fb6f5b0`)
 logged every step: the trap saw focus and tried to press five times, but one of
 its own checks refused every time. That check read a copy of exposure
-compensation as if it were the self-timer. The current build reads single frame
-and the self-timer from the settings Nikon's own release-mode list writes.
+compensation as if it were the self-timer. The fourth (`d46a1521`, the current
+build) reads single frame and the self-timer from the settings Nikon's own
+release-mode list writes, and it works: in its first test it took six photos,
+one per half-press.
 
 This is the first build in which a module on this original Z7 presses the
 shutter itself. It uses Nikon's own full-press path, the one the shutter button
@@ -140,6 +142,35 @@ the shutter, it stores Nikon's handler, the same one the button task would
 store. The emulator now starts from empty handlers and shows a14 staying ON and
 firing; on `3271b623` the same check shows a14 switching itself off.
 
+### Build `6eb9b12b`: armed, never took a photo, log stopped
+
+The owner turned a14 ON, half-pressed in MF and turned through focus several
+times over a minute or two. The focus square flashed green at focus. No photo
+was taken, and the camera didn't freeze. The card has no photo at all from that
+power-on.
+
+The log covers only the first 16 s: a14 ON, every readiness check passing, the
+release alarm created, and three half-presses. The last half-press started at
+11.1 s and was still held when the log last saved. No in-focus report had
+arrived yet; in the earlier dry-trap test the first one came 4 s into a
+half-press. Nothing after 16 s was ever saved, although the camera stayed on
+and idle for more than a minute.
+
+The trap wrote its attempt record and called Nikon's full press inside the same
+guarded section. If that Nikon call never returned, the section stayed open and
+every later save was refused, which matches the log's symptom. The `4fb6f5b0`
+test later showed the trap never reached that call (see below). A stuck call
+would likely also leave the shutter button dead for the rest of that power-on, while
+live view, focus display and menus kept working. The emulator can't show what
+Nikon does next: its model stops at the point where Nikon hands the full press
+to its listeners.
+
+The emulator does reproduce the log side. With Nikon's full press made to never
+return, `6eb9b12b` never saves again; the current build saves at its next
+quiet pass and the file shows the trap waiting on Nikon's full press. With the focus report
+stream never quiet for 3 s, `6eb9b12b` never saves in 60 s; the current build
+saves three times.
+
 ### Build `4fb6f5b0`: tried five times, refused by its own check
 
 The owner took a normal photo, turned a14 ON, half-pressed in MF and turned
@@ -170,34 +201,26 @@ presses in the camera's exact logged state and refuses in continuous low, high,
 high extended and the self-timer; build `4fb6f5b0` does the opposite in each
 case.
 
-### Build `6eb9b12b`: armed, never took a photo, log stopped
+### Build `d46a1521`: works
 
-The owner turned a14 ON, half-pressed in MF and turned through focus several
-times over a minute or two. The focus square flashed green at focus. No photo
-was taken, and the camera didn't freeze. The card has no photo at all from that
-power-on.
+The owner turned a14 ON, half-pressed in MF and turned the focus ring through
+focus several times: "it worked that time". The log has six trap presses, each
+in its own half-press and each on the first in-focus report of that half-press.
+Nikon's full press came back every time, and Nikon finished a still file 1.40
+to 1.46 s after each press. Half-presses held for up to 9 s after a trap photo
+took no more photos.
 
-The log covers only the first 16 s: a14 ON, every readiness check passing, the
-release alarm created, and three half-presses. The last half-press started at
-11.1 s and was still held when the log last saved. No in-focus report had
-arrived yet; in the earlier dry-trap test the first one came 4 s into a
-half-press. Nothing after 16 s was ever saved, although the camera stayed on
-and idle for more than a minute.
-
-The trap wrote its attempt record and called Nikon's full press inside the same
-guarded section. If that Nikon call never returned, the section stayed open and
-every later save was refused, which matches the log's symptom. The `4fb6f5b0`
-test later showed the trap never reached that call (see above). A stuck call
-would likely also leave the shutter button dead for the rest of that power-on, while
-live view, focus display and menus kept working. The emulator can't show what
-Nikon does next: its model stops at the point where Nikon hands the full press
-to its listeners.
-
-The emulator does reproduce the log side. With Nikon's full press made to never
-return, `6eb9b12b` never saves again; the current build saves at its next
-quiet pass and the file shows the trap waiting on Nikon's full press. With the focus report
-stream never quiet for 3 s, `6eb9b12b` never saves in 60 s; the current build
-saves three times.
+- Five presses were let go by the 200 ms timer. In the sixth the lens was
+  already in focus at the half-press, the trap pressed 25 ms later, and the
+  owner pressed fully 13 ms after that. The owner's press took over and Nikon
+  took one photo, as designed.
+- With the three button-only photos that makes nine files, DSC_9184 to 9192.
+  DSC_9188 to 9192 are on the card, and their time gaps match the log to within
+  0.1 s, so DSC_9189, 9190 and 9191 are trap photos. DSC_9184 to 9187 had been
+  removed from the card before it was read; Nikon's file numbers and the log's
+  still keys show they were written.
+- Every press read single frame and no self-timer, the shooting view's menu and
+  playback state 4, and zero in both native capture words.
 
 ## Offline checks
 
@@ -227,17 +250,10 @@ QEMU menu walk was run.
 
 ## Still unproved
 
-- Whether Nikon accepts the trap's full press at all. The trap gives Nikon the
-  same event a real full press does, but the physical button state still reads
-  "not pressed". The current build is the first that should reach that call on
-  the camera; its log shows whether the call returns.
 - The names of Nikon's four busy conditions.
-- That the shooting view reads menu and playback state 4, and zero in the two
-  native capture-state words. These come from reading Nikon's code, not from
-  the camera. If either is wrong, the trap refuses every time and the log shows
-  which check.
-- Exposure timing: when Nikon accepts the press, and whether 200 ms is enough
-  on every lens and setting.
+- Exposure timing on other lenses and settings. The 200 ms press was enough
+  in the `d46a1521` test (one lens, 1/30 s or faster); long exposures, other
+  lenses and Exposure delay mode aren't tested.
 - Buffer-full and card-full behavior. Nikon should treat the press like a quick
   button press.
 - One camera: the owner's original Z7 at C 3.80.

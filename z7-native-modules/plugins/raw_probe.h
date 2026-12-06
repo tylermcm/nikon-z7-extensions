@@ -13,18 +13,20 @@
  *    from the sensor frame slot region (0x44C00000 + k*0x220D000, a DMA read
  *    of RAM only, no CPU access): 30 calls of 3,641,344 B (1080p frame
  *    record) and 8 calls of 12,398,592 B (4K frame record). Files
- *    A:\Z7RVB1..9.DAT, each deleted after its phase; at most 256 MiB on the
- *    card at a time. Any error, short write, call over 2 s or close/delete
- *    error ends the benchmark (file closed and deleted). A press, capture,
- *    movie mode or recording before any call ends the attempt the same way
- *    (up to 3 attempts per power-on; the trigger file stays).
+ *    A:\Z7RVB1..9.DAT, each closed after its phase and deleted if nothing is
+ *    pressed, capturing or recording at that moment (else left for the next
+ *    attempt or the restore script). Any error, short write, call that took
+ *    over 2 s or close/delete error ends the benchmark. A press, capture,
+ *    movie mode or recording before any call ends the attempt (up to 3
+ *    attempts per power-on; the trigger file stays).
  * 2. Recording probe, read only. From the worker tick that sees the encoder
  *    phase byte 0xA18152DC == 1 in movie mode until it is back to 0: every
  *    1 ms the PREVIEW channel bank index (0x20069A74) is read; each change is
  *    logged (with the bank address, cursor and status registers). Samples of
  *    the frame source registers, recorder words and mask words every 20 ms
  *    for 48 samples, then every 500 ms. MMIO is read only while the phase
- *    byte is 1 and only if the page table maps section 0x200. RAM snapshots
+ *    byte is 1 in movie mode, checked with IRQs off right before each group
+ *    of reads, and only if the page table maps section 0x200. RAM snapshots
  *    (page table entries, pools, heaps, vector slot, config structs, fps
  *    candidates) at load, on movie-mode entry and at clip start and end.
  * 3. Frame bytes. When the index moves from a to b and the frame source
@@ -36,7 +38,8 @@
  *    (2 s or more into it) a center crop of up to 640 x 360 pixels of bank a
  *    is copied to a buffer in this module's memory after invalidating its
  *    rows (in 256 KiB pieces, never the whole-cache path). It is kept only if
- *    the copy took less than 25 ms and the index moved by at most one step. The crop is written
+ *    the index moved by at most one step and less than 20 ms passed from
+ *    seeing the index change to the end of the copy. The crop is written
  *    to A:\Z7RC<log digit><n>.RAW after recording, never during it (no
  *    .BIN names: the card root keeps Z7APP.BIN as its only .BIN file).
  *
@@ -47,10 +50,10 @@
  * capture or recording, 5 s or more after recording, no pixel-shift or
  * merge job running and the other loggers quiet; outside the benchmark,
  * every create and write call is preceded by a fresh check for a press,
- * capture or recording, which stops the file there (closing it). A
- * benchmark cut short by a press or mode change closes its file and deletes
- * it only if nothing is pressed, capturing or recording; the trigger file is
- * deleted the same way, else later when the card is free.
+ * capture or recording, which stops the file there (closing it; a crop
+ * stopped before create is tried again, up to 3 times). Benchmark files are
+ * deleted only if nothing is pressed, capturing or recording at that moment;
+ * the trigger file the same way, else later when the card is free.
  * Firmware check first: FNV-1a hashes of 23 code ranges and 18 literal
  * values; a mismatch turns the module off before any Nikon RAM read, MMIO
  * access or native call other than the module's own clock.
@@ -72,6 +75,19 @@
 #define RVP_B(a) (*(volatile uint8_t *)(uintptr_t)(a))
 #define RVP_F(a,r,...) ((r (*)(__VA_ARGS__))(uintptr_t)(a))
 #define RVP_DMB() __asm__ volatile("dmb sy" ::: "memory")
+/* IRQs off (this core) for a recording check and the few register reads that
+ * follow it, so no task switch can come between them. No calls inside; at
+ * most about 70 reads. Restored only if they were on before. */
+static inline uint32_t z7_rvp_irq_off(void)
+{
+    uint32_t s;
+    __asm__ volatile("mrs %0, cpsr\n cpsid i" : "=r"(s) :: "memory");
+    return s;
+}
+static inline void z7_rvp_irq_on(uint32_t s)
+{
+    if (!(s&0x80u)) __asm__ volatile("cpsie i" ::: "memory");
+}
 enum {
     /* Camera state (RAM, read only), as the motion logger. */
     RVP_HALF=0xa18b89e0u, RVP_FULL=0xa18b89e4u, RVP_CAPTURE=0xa18b83c0u, RVP_CAPTURE_SLOT=0xa238bb28u,
@@ -96,7 +112,7 @@ enum {
     RVP_BOOT_MS=5000u, RVP_QUIET_MS=3000u, RVP_REC_QUIET_MS=5000u, RVP_SAVE_GAP_MS=15000u, RVP_MAX_SAVES=60u,
     RVP_YIELD_MS=1000u, RVP_FAST_MS=20u, RVP_FAST_N=48u, RVP_SLOW_MS=500u, RVP_CLIP_MAX_MS=1800000u,
     RVP_CLIP_SAMPLES=400u, RVP_CLIP_INDEX=1500u, RVP_CLIP_BYTES=96u, RVP_BYTES_EVERY=64u,
-    RVP_CROP_AFTER_MS=2000u, RVP_CROP_TRIES=20u, RVP_CROP_MAX_US=25000u, RVP_MAX_CROPS=4u, RVP_MAX_SNAPS=24u,
+    RVP_CROP_AFTER_MS=2000u, RVP_CROP_TRIES=20u, RVP_CROP_MAX_US=20000u, RVP_MAX_CROPS=4u, RVP_MAX_SNAPS=24u,
     RVP_CROP_W=640u, RVP_CROP_H=360u, RVP_CROP_ROW=RVP_CROP_W*3u/2u, RVP_CROP_HEAD=4096u,
     RVP_CROP_BYTES=RVP_CROP_HEAD+RVP_CROP_ROW*RVP_CROP_H,
     RVP_BENCH_BOOT_MS=12000u, RVP_BENCH_IDLE_MS=6000u, RVP_BENCH_TRIES=3u, RVP_BENCH_BUF=0x200000u,
@@ -110,7 +126,7 @@ enum { RVP_T_SNAP=1u, RVP_T_SAMPLE=2u };
 enum { RVP_SNAP_LOAD=1u, RVP_SNAP_MOVIE=2u, RVP_SNAP_REC_START=3u, RVP_SNAP_REC_END=4u, RVP_SNAP_BENCH=5u };
 enum { RVP_E_TRIGGER=1u, RVP_E_BENCH_START=2u, RVP_E_BENCH_END=3u, RVP_E_TRIGGER_DELETE=4u, RVP_E_MOVIE=5u,
        RVP_E_REC_START=6u, RVP_E_REC_END=7u, RVP_E_NO_MMIO=8u, RVP_E_CROP_FILE=9u, RVP_E_CROP_SKIP=10u,
-       RVP_E_LEFTOVER=11u, RVP_E_GATED=12u };
+       RVP_E_LEFTOVER=11u, RVP_E_GATED=12u, RVP_E_CROP_WAIT=13u };
 enum { RVP_END_IDLE=1u, RVP_END_MOVIE=2u, RVP_END_GATE=3u, RVP_END_LONG=4u };
 /* Benchmark results (header bench_result, BENCH_END event). */
 enum { RVP_B_NONE=0u, RVP_B_PASS=1u, RVP_B_MEM=2u, RVP_B_CREATE=3u, RVP_B_WRITE=4u, RVP_B_SHORT=5u,
@@ -185,7 +201,7 @@ static _Alignas(64) uint8_t z7_rvp_crop[RVP_CROP_BYTES];
 static char z7_rvp_path[20];
 static uint32_t z7_rvp_started, z7_rvp_off, z7_rvp_named, z7_rvp_marker, z7_rvp_dirty, z7_rvp_latch, z7_rvp_movie;
 static uint32_t z7_rvp_rec_ms, z7_rvp_busy_ms, z7_rvp_armed, z7_rvp_announced, z7_rvp_crop_pending, z7_rvp_full;
-static uint32_t z7_rvp_trigger_due;
+static uint32_t z7_rvp_trigger_due, z7_rvp_crop_waits;
 static uint32_t z7_rvp_row=3u-97u;   /* the first sample reads row 3 */
 static uint32_t z7_rvp_snap_addr[384], z7_rvp_snap_n, z7_rvp_sample_addr[64], z7_rvp_sample_n;
 
@@ -369,16 +385,18 @@ static uint32_t z7_rvp_identity(uint32_t a, uint32_t n)
  * a bank: status 3, format 2, control 2, w and h in the high halves, the
  * stride formula, four banks repeated in the eight registers, each inside the
  * slot region and its page table sections identity normal memory. */
-/* Recording in movie mode right now: checked again right before each group
- * of MMIO reads. */
+/* Recording in movie mode right now: checked again, with IRQs off, right
+ * before each group of MMIO reads. */
 static uint32_t z7_rvp_live(void) { return RVP_B(RVP_PHASE)==1u && RVP_B(RVP_MOVIE)!=0u; }
 static uint32_t z7_rvp_geom(struct z7_rvp_geom *g)
 {
-    if (!z7_rvp_live()) return 0;
+    uint32_t irq=z7_rvp_irq_off();
+    if (!z7_rvp_live()) { z7_rvp_irq_on(irq); return 0; }
     g->format=RVP_W(RVP_GEOM+0x14u); g->w=RVP_W(RVP_GEOM+0x18u); g->h=RVP_W(RVP_GEOM+0x1cu);
     g->control=RVP_W(RVP_GEOM+0x2cu); g->stride=RVP_W(RVP_PREV+0x08u);
     g->status=RVP_W(RVP_PREV+0x70u); g->index=RVP_W(RVP_PREV+0x74u);
     for (uint32_t i=0;i<8u;++i) g->banks[i]=RVP_W(RVP_PREV+0x50u+4u*i);
+    z7_rvp_irq_on(irq);
     if (g->format!=2u || g->control!=2u || g->status!=3u || g->index>=RVP_SLOTS) return 0;
     if ((g->w&0xffffu) || (g->h&0xffffu)) return 0;
     uint32_t w=g->w>>16, h=g->h>>16;
@@ -416,7 +434,9 @@ static void z7_rvp_sample(uint32_t clip)
     if (!w) return;
     ++RVP_H.samples;
     w[2]=(uint32_t)z7_rvp_us(); w[3]=clip;
-    for (uint32_t i=0;i<z7_rvp_sample_n;++i) w[4u+i]=RVP_W(z7_rvp_sample_addr[i]);
+    uint32_t irq=z7_rvp_irq_off(), live=z7_rvp_live();   /* recording ended since the check above: all ones */
+    for (uint32_t i=0;i<z7_rvp_sample_n;++i) w[4u+i]=live ? RVP_W(z7_rvp_sample_addr[i]) : 0xffffffffu;
+    z7_rvp_irq_on(irq);
 }
 /* 64 bytes of completed bank b, a fresh row each time, lines invalidated
  * first (bank memory is written by the sensor DMA only). */
@@ -437,8 +457,11 @@ static void z7_rvp_bytes(const struct z7_rvp_geom *g, uint32_t b)
 }
 /* The crop: up to 640 x 360 pixels (upstream's first crop size) from the center of completed bank b,
  * rows invalidated first, kept if the index moved at most one step (the
- * next writes go to banks b+1, b+2; bank b is rewritten three steps on). */
-static void z7_rvp_grab(const struct z7_rvp_geom *g, uint32_t b, uint32_t next, uint32_t clip, uint32_t tries)
+ * next writes go to banks b+1, b+2; bank b is rewritten three steps on) and
+ * less than 20 ms passed from seeing the index change (seen) to the end of
+ * the copy: a wrap of all four banks takes three more frame times, 25 ms at
+ * 120p, so the index cannot have come round to look unmoved. */
+static void z7_rvp_grab(const struct z7_rvp_geom *g, uint32_t b, uint32_t next, uint32_t clip, uint32_t tries, uint64_t seen)
 {
     uint32_t w=g->w>>16, h=g->h>>16, cw=w<RVP_CROP_W ? (w&~7u) : RVP_CROP_W, ch=h<RVP_CROP_H ? (h&~1u) : RVP_CROP_H;
     uint32_t x0=((w-cw)/2u)&~7u, y0=((h-ch)/2u)&~1u, row=cw*3u/2u;
@@ -454,12 +477,12 @@ static void z7_rvp_grab(const struct z7_rvp_geom *g, uint32_t b, uint32_t next, 
     }
     RVP_DMB();
     uint64_t t1=z7_rvp_us();
-    uint32_t live=z7_rvp_live(), after=0xffffffffu, bank_now=0, stride_now=0;
+    uint32_t irq=z7_rvp_irq_off(), live=z7_rvp_live(), after=0xffffffffu, bank_now=0, stride_now=0;
     if (live) { after=RVP_W(RVP_PREV+0x74u); bank_now=RVP_W(RVP_PREV+0x50u+4u*b); stride_now=RVP_W(RVP_PREV+0x08u); }
+    z7_rvp_irq_on(irq);
     uint32_t moved=(after+RVP_SLOTS-next)%RVP_SLOTS;
-    /* The index alone repeats every four frames: a copy that took 25 ms or
-     * more is not kept whatever the index says. */
-    uint32_t result=!live ? RVP_C_CHANGED : t1-t0>=RVP_CROP_MAX_US ? RVP_C_SLOW :
+    uint64_t span=t1-seen;
+    uint32_t result=!live ? RVP_C_CHANGED : span>=RVP_CROP_MAX_US ? RVP_C_SLOW :
         after>=RVP_SLOTS || moved>1u ? RVP_C_MOVED :
         (bank_now!=g->banks[b] || stride_now!=g->stride) ? RVP_C_CHANGED : RVP_C_KEPT;
     for (uint32_t i=0;i<RVP_CROP_HEAD/4u;++i) ((uint32_t *)(void *)c)[i]=0;
@@ -471,13 +494,16 @@ static void z7_rvp_grab(const struct z7_rvp_geom *g, uint32_t b, uint32_t next, 
     c->copy_us=(uint32_t)(t1-t0); c->index_before=next; c->index_after=after; c->tries=tries;
     c->geom_control=g->control; c->sensor_mode=RVP_W(RVP_SENSOR); c->type_word=RVP_W(RVP_TYPE); c->progress_ms=RVP_W(RVP_PROGRESS);
     for (uint32_t i=0;i<8u;++i) c->banks[i]=g->banks[i];
+    irq=z7_rvp_irq_off();
     if (live && z7_rvp_live()) for (uint32_t i=0;i<z7_rvp_sample_n && i<64u;++i) c->sample[i]=RVP_W(z7_rvp_sample_addr[i]);
+    z7_rvp_irq_on(irq);
     c->log_index=RVP_H.file_index; c->crop_number=RVP_H.crops+1u;
     uint32_t *e=z7_rvp_alloc(RVP_R_CROP,8u+4u*24u);
     if (e) {
         e[2]=result; e[3]=clip; e[4]=tries; e[5]=b; e[6]=g->banks[b]; e[7]=w; e[8]=h; e[9]=g->stride;
         e[10]=x0; e[11]=y0; e[12]=cw; e[13]=ch; e[14]=c->copy_us; e[15]=next; e[16]=after; e[17]=bank_now;
         e[18]=stride_now; e[19]=c->sensor_mode; e[20]=c->type_word; e[21]=c->progress_ms;
+        e[22]=span>0xffffffffu ? 0xffffffffu : (uint32_t)span;
     }
     if (result==RVP_C_KEPT) { z7_rvp_crop_pending=1; ++RVP_H.crops; }
 }
@@ -503,9 +529,15 @@ static void z7_rvp_clip(uint32_t st)
         if (z7_rvp_gates()) { reason=RVP_END_GATE; break; }
         if (t-start>=RVP_CLIP_MAX_MS) { reason=RVP_END_LONG; break; }
         z7_rvp_rec_ms=t;
-        if (ph==1u && mmio && z7_rvp_live()) {
-            uint32_t cur=RVP_W(RVP_PREV+0x74u);
+        uint32_t irq=z7_rvp_irq_off(), live=ph==1u && mmio && z7_rvp_live(), cur=live ? RVP_W(RVP_PREV+0x74u) : 0u;
+        z7_rvp_irq_on(irq);
+        if (live) {
             if (cur!=idx) {
+                uint64_t seen=z7_rvp_us();
+                uint32_t prim=0, addr=0, cursor=0, status=0;
+                irq=z7_rvp_irq_off();
+                if (z7_rvp_live()) { prim=RVP_W(RVP_PRIM+0x74u); addr=RVP_W(RVP_PREV+0x78u); cursor=RVP_W(RVP_PREV+0x7cu); status=RVP_W(RVP_PREV+0x70u); }
+                z7_rvp_irq_on(irq);
                 uint32_t prev=idx; idx=cur; ++changes; ++RVP_H.index_events;
                 uint32_t skip=prev<RVP_SLOTS && cur<RVP_SLOTS && cur!=(prev+1u)%RVP_SLOTS;
                 if (skip) ++RVP_H.index_skips;
@@ -513,16 +545,16 @@ static void z7_rvp_clip(uint32_t st)
                     struct z7_rvp_index *e=z7_rvp_alloc(RVP_R_INDEX,sizeof(*e));
                     if (e) {
                         ++nindex;
-                        e->us=(uint32_t)z7_rvp_us(); e->prev=(uint8_t)prev; e->now=(uint8_t)cur;
-                        e->primary=(uint8_t)RVP_W(RVP_PRIM+0x74u); e->flags=(uint8_t)skip;
-                        e->address=RVP_W(RVP_PREV+0x78u); e->cursor=RVP_W(RVP_PREV+0x7cu); e->status=RVP_W(RVP_PREV+0x70u);
+                        e->us=(uint32_t)seen; e->prev=(uint8_t)prev; e->now=(uint8_t)cur;
+                        e->primary=(uint8_t)prim; e->flags=(uint8_t)skip;
+                        e->address=addr; e->cursor=cursor; e->status=status;
                     }
                 }
                 if (prev<RVP_SLOTS && !skip && z7_rvp_geom(&g) && g.index==cur) {
                     ++RVP_H.valid_frames;
                     if (nbytes<RVP_CLIP_BYTES && (changes<=32u || !(changes%RVP_BYTES_EVERY))) { ++nbytes; z7_rvp_bytes(&g,prev); }
                     if (!z7_rvp_crop_pending && RVP_H.crops<RVP_MAX_CROPS && tries<RVP_CROP_TRIES &&
-                        t-start>=RVP_CROP_AFTER_MS) z7_rvp_grab(&g,prev,cur,clip,++tries);
+                        t-start>=RVP_CROP_AFTER_MS) z7_rvp_grab(&g,prev,cur,clip,++tries,seen);
                 }
             }
             uint32_t every=samples<RVP_FAST_N ? RVP_FAST_MS : RVP_SLOW_MS;
@@ -559,9 +591,10 @@ static uint32_t z7_rvp_delete(const char *p) { return RVP_F(RVP_DELETE,uint32_t,
  * card call outside the benchmark). */
 static uint32_t z7_rvp_card_ok(void) { return !(z7_rvp_state()&RVP_S_ACTIVE); }
 /* create, write in 256 KiB calls (camera-proven size), close; 0 = written.
- * A press, capture or recording seen before a call stops the file there
- * (RVP_PUT_GATED); the file is still closed. */
-enum { RVP_PUT_GATED=0x52565047u /* "GPVR" */ };
+ * A press, capture or recording seen before create returns RVP_PUT_GATED
+ * (nothing made); seen before a later write, RVP_PUT_CUT (the file is closed
+ * short). */
+enum { RVP_PUT_GATED=0x52565047u /* "GPVR": nothing created */, RVP_PUT_CUT=0x54554356u /* "VCUT": file closed short */ };
 static uint32_t z7_rvp_put(const char *p, const void *buf, uint32_t bytes)
 {
     z7_rvp_clean(buf,bytes);
@@ -571,7 +604,7 @@ static uint32_t z7_rvp_put(const char *p, const void *buf, uint32_t bytes)
     const uint8_t *b=buf;
     for (uint32_t done=0;done<bytes && !r;) {
         uint32_t k=bytes-done>RVP_PIECE ? RVP_PIECE : bytes-done, actual=0;
-        if (!z7_rvp_card_ok()) { r=RVP_PUT_GATED; break; }
+        if (!z7_rvp_card_ok()) { r=RVP_PUT_CUT; break; }
         r=RVP_F(RVP_WRITE,uint32_t,uint32_t,const void *,uint32_t,uint32_t *)(fd,b+done,k,&actual);
         if (!r && actual!=k) r=1u;
         done+=k;
@@ -615,12 +648,16 @@ static void z7_rvp_crop_write(void)
 {
     char p[20];
     struct z7_rvp_crop_head *c=(struct z7_rvp_crop_head *)(void *)z7_rvp_crop;
-    z7_rvp_crop_pending=0;
     z7_rvp_name(p,"A:\\Z7RC",'0'+RVP_H.file_index,'0'+c->crop_number,"RAW");
-    if (z7_rvp_exists(p)) { z7_rvp_event(RVP_E_CROP_SKIP,c->crop_number,0,0,0); return; }
+    if (z7_rvp_exists(p)) { z7_rvp_crop_pending=0; z7_rvp_event(RVP_E_CROP_SKIP,c->crop_number,0,0,0); return; }
     uint64_t t0=z7_rvp_us();
     uint32_t r=z7_rvp_put(p,z7_rvp_crop,RVP_CROP_HEAD+c->data_bytes);
-    if (r) ++RVP_H.crop_errors; else ++RVP_H.crop_files;
+    if (r==RVP_PUT_GATED && ++z7_rvp_crop_waits<3u) {   /* nothing made: the worker tries again when the card is free */
+        z7_rvp_event(RVP_E_CROP_WAIT,c->crop_number,z7_rvp_crop_waits,0,0);
+        return;
+    }
+    z7_rvp_crop_pending=0; z7_rvp_crop_waits=0;
+    if (r) ++RVP_H.crop_errors; else ++RVP_H.crop_files;   /* RVP_PUT_CUT: a short file, given up */
     z7_rvp_event(RVP_E_CROP_FILE,c->crop_number,r,RVP_CROP_HEAD+c->data_bytes,(uint32_t)(z7_rvp_us()-t0));
 }
 /* Benchmark. */
@@ -676,9 +713,10 @@ static uint32_t z7_rvp_bench_phase(uint32_t p, const uint8_t *buf)
     e->close_us=(uint32_t)(z7_rvp_us()-t);
     if (!result && e->close_r) result=RVP_B_CLOSE;
     t=z7_rvp_us();
-    if (result==RVP_B_GATE && !z7_rvp_card_ok()) e->delete_r=0xfffffffeu;   /* left for the next attempt or the restore script */
+    if (!z7_rvp_card_ok()) e->delete_r=0xfffffffeu;   /* press, capture or recording now: left for the next attempt or the restore script */
     else e->delete_r=z7_rvp_delete(path);
     e->delete_us=(uint32_t)(z7_rvp_us()-t);
+    if (!result && e->delete_r==0xfffffffeu) result=RVP_B_GATE;
     if (!result && e->delete_r) result=RVP_B_DELETE;
     t=z7_rvp_us();
     e->end_us_lo=(uint32_t)t; e->end_us_hi=(uint32_t)(t>>32); e->end_ms=z7_pn_now();
@@ -699,7 +737,8 @@ static void z7_rvp_bench(void)
     for (uint32_t k=1;k<=RVP_BENCH_PHASES;++k) {   /* leftovers of an attempt cut short by power-off */
         char p[20];
         z7_rvp_name(p,"A:\\Z7RVB",'0'+k,0u,"DAT");
-        if (z7_rvp_exists(p)) z7_rvp_event(RVP_E_LEFTOVER,k,z7_rvp_delete(p),0,0);
+        if (!z7_rvp_card_ok() || !z7_rvp_exists(p)) continue;
+        z7_rvp_event(RVP_E_LEFTOVER,k,z7_rvp_card_ok() ? z7_rvp_delete(p) : 0xfffffffeu,0,0);
     }
     void *raw=RVP_F(RVP_ALLOC,void *,uint32_t,uint32_t)(RVP_BENCH_BUF+192u,0);
     if (!raw) result=RVP_B_MEM;

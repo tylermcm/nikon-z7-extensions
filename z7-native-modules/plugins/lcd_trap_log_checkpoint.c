@@ -15,4 +15,9 @@ static void persistence_worker(void) __attribute__((noinline,used));
 #include "lcd_pixel_nikon_checkpoint.c"
 #endif
 #undef register_worker
+#ifdef Z7_VR_SURVEY
+static void z7_vrs_worker(void);
+static void z7_tl_combined_worker(void) { z7_tl_worker();persistence_worker();z7_vrs_worker(); }
+#else
 static void z7_tl_combined_worker(void) { z7_tl_worker();persistence_worker(); }
+#endif

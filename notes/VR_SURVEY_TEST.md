@@ -1,8 +1,8 @@
 # VR survey (read-only): camera test
 
-Status: **survey 2 staged on December 5** with the owner's "stage it when its
-fready and tell me what to do"; not yet camera-run. Survey 1 (`fb373957`)
-ran on the camera on December 5; its result is at the end.
+Status: **survey 2 camera-run on December 5** (result below). Staged with
+the owner's "stage it when its fready and tell me what to do". Survey 1
+(`fb373957`) ran earlier the same day; its result is at the end.
 
 Module `b8245906…` (98,504 bytes). It is your current combined build
 (trap focus a14 plus pixel shift with the release-key fix, `a194c556`) with
@@ -116,6 +116,30 @@ per power-on.
     unchanged;
   - 190 unit tests pass, including 3 new decoder tests; the new decoder reads
     both December 5 files exactly as before.
+
+## Survey 2 camera result (December 5)
+
+Four survey files came back, one per power-on: a short extra power-on before
+step 1 (marker only), steps 1 to 7, step 8 and step 9.
+
+- Every power-on left a file, including the short one. The marker works.
+- 1,242 reads, all answered: no errors, no timeouts, about 5 ms each. The
+  survey never stopped.
+- No reads with Vibration reduction Off. The power-on that stayed Off (step 8)
+  sent nothing. During the Off part of step 7 the file was not saved again,
+  which means nothing was read (a read would have added a record and a save).
+  This version does not re-save just for a setting change, so that part is
+  shown indirectly.
+- After a power-on with Vibration reduction Off, switching to Normal (step 9)
+  worked: the chip answered every read.
+- The chip's two tables are byte-for-byte the same as in survey 1, and
+  nothing you did changed them: Normal, Sport, half-press, zoom, or Off.
+- New: zooming from 24 to 70 mm changes about 56 bytes in the chip's live
+  values and control area, with no new command in its log. That is a lead
+  for where the focal length reaches the stabilizer.
+- Confirmed in both directions: the camera tells the chip the mode with one
+  command (1 Normal, 4 Sport). With Vibration reduction Off at power-on that
+  command is not sent at all; a different one takes its place.
 
 ## Survey 1 camera result (December 5)
 

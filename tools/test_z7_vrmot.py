@@ -20,7 +20,7 @@ sys.path.insert(0, str(HERE))
 import decode_z7_vrmot as vd  # noqa: E402
 import z7_vrmot_to_gyroflow as gf  # noqa: E402
 
-__all__ = ['LayoutTests', 'DecodeTests', 'HeartbeatTests', 'ConverterTests']
+__all__ = ['LayoutTests', 'DecodeTests', 'HeartbeatTests', 'ConverterTests', 'Version2Tests']
 
 C_HEADER = HERE.parent / 'z7-native-modules' / 'plugins' / 'vr_motion_log.h'
 M = 0xffffffff
@@ -28,11 +28,11 @@ HFIELDS = '''magic version header_bytes data_offset file_bytes data_used data_si
     boot_us_hi now_ms ticks sessions batches polls accepted busy unstable overruns invalid snaps events saves
     save_errors last_save_ms file_index tick_count tick_bytes tick_offset max_poll_gap_ms gated_sessions yields
     marker_ms last_session_ms c_first c_last now_us_lo now_us_hi'''.split()          # words 0..39, addresses 40..55
-HTAIL = ('contradictions', 'count_revisions', 'early_ticks', 'reserved0')             # words 56..59 (0xE0)
+HTAIL = ('contradictions', 'count_revisions', 'early_ticks', 'stuck', 'stuck_ms')     # words 56..60 (0xE0)
 SESSION_COUNTERS = ('polls', 'accepted', 'busy', 'unstable', 'batches', 'overruns', 'invalid', 'c_start', 'c_end',
                     'max_dc', 'max_poll_gap_ms', 'snaps')
 VR_NORMAL, VR_OFF = 1 << 8, 0
-HALF, FULL, MOVIE, REC, SESSION = 1, 2, 16, 32, 128
+HALF, FULL, CAPTURE, SLOT, MOVIE, REC, PHASE, SESSION = 1, 2, 4, 8, 16, 32, 64, 128
 FIRST, INVALID, OVERRUN, REVISED, CONTRADICT = 1, 2, 4, 8, 16
 BATCH0 = 88 + 24        # data offset of the first batch after a SESSION record and its START event
 
@@ -143,17 +143,18 @@ def photo_log(ts, value=motion, revise=True, first=0, start_ms=12000, start_us=1
     return w
 
 
-def movie_log(rec_at_start=False, rec_on_ms=200, rec_off_ms=1200, end_ms=1700, first=3):
+def movie_log(rec_at_start=False, rec_on_ms=200, rec_off_ms=1200, end_ms=1700, first=3, rec=REC, version=1):
     w = LogWriter()
+    w.h['version'] = version
     start_ms, start_us = 12000, 17_000_000
     w.tick(11000, 16_000_000, 10, 10, 15_990_000, MOVIE | VR_NORMAL)
-    st = MOVIE | VR_NORMAL | (REC if rec_at_start else HALF)
+    st = MOVIE | VR_NORMAL | (rec if rec_at_start else HALF)
     w.session(start_ms, start_us, start_ms + end_ms, start_us + end_ms * 1000, st | SESSION, MOVIE | VR_NORMAL | SESSION)
     w.event(1, start_ms, start_us, st, 0)
     ts = [start_us - 64_000 + 32_000 * i for i in range((end_ms + 64) // 32)]
     emit_batches(w, ts, first=first)
     if not rec_at_start:
-        w.event(3, start_ms + rec_on_ms, start_us + rec_on_ms * 1000, MOVIE | REC | VR_NORMAL | SESSION, 6)
+        w.event(3, start_ms + rec_on_ms, start_us + rec_on_ms * 1000, MOVIE | rec | VR_NORMAL | SESSION, 6)
     w.event(3, start_ms + rec_off_ms, start_us + rec_off_ms * 1000, MOVIE | VR_NORMAL | SESSION, 37)
     w.event(2, start_ms + end_ms, start_us + end_ms * 1000, MOVIE | VR_NORMAL | SESSION, 53)
     return w, ts, start_us
@@ -202,7 +203,7 @@ class LayoutTests(unittest.TestCase):
     def test_writer_matches_decoder(self):
         self.assertEqual(len(LogWriter().build()), 0x7c00)
         names = [n for n, _, _ in vd.HEADER.offsets()]
-        self.assertEqual((names[:40], tuple(names[41:45])), (HFIELDS, HTAIL))
+        self.assertEqual((names[:40], tuple(names[41:46])), (HFIELDS, HTAIL))
         self.assertEqual(vd.HEADER.offsets()[41][1], 0xe0)
 
 
@@ -278,7 +279,7 @@ class DecodeTests(unittest.TestCase):
         w.tick(4000, 9_000_000, 2, 2, 2, VR_NORMAL)
         r = vd.decode(w.build(cut=0x400 + 40 + 5))
         self.assertTrue(any('only 1 of 2 heartbeat ticks' in p for p in r['problems']), r['problems'])
-        for broken in (data[:100], b'XXXX' + data[4:], data[:4] + struct.pack('<I', 2) + data[8:]):
+        for broken in (data[:100], b'XXXX' + data[4:], data[:4] + struct.pack('<I', 9) + data[8:]):
             with self.assertRaises(vd.VrmotError):
                 vd.decode(broken)
         with tempfile.TemporaryDirectory() as d:
@@ -510,6 +511,46 @@ class ConverterTests(unittest.TestCase):
                          ('session start', 25, 8000.0))
         with self.assertRaises(ValueError):
             gf.convert(r, 25, session=3)
+
+
+class Version2Tests(unittest.TestCase):
+    """Format version 2 (module be40e24f on): recording = phase byte, rec word logged only, stuck bits."""
+
+    def test_phase_byte_is_recording(self):
+        w, ts, start_us = movie_log(rec=PHASE, version=2)
+        r = vd.decode(w.build())
+        self.assertEqual(r['problems'], [])
+        self.assertEqual([(c['clip'], c['duration_s'], c['zero_source']) for c in r['clips']], [(1, 1.0, 'state event')])
+        self.assertEqual(r['clips'][0]['start_us'], start_us + 200_000)
+        self.assertIn('movie recording, VR Normal', r['rates']['session']['by_state'])
+        lines, info = gf.convert(r, 25, clip=1)
+        self.assertEqual(info['frames'], 25)
+
+    def test_rec_word_alone_is_not_recording(self):
+        w = movie_log(rec=REC, version=2)[0]
+        w.tick(14000, 19_000_000, 60, 60, 18_990_000, MOVIE | REC | VR_NORMAL)
+        r = vd.decode(w.build())
+        self.assertEqual((r['problems'], r['clips']), ([], []))
+        self.assertNotIn('movie recording, VR Normal', r['rates']['session']['by_state'])
+        rw = r['rec_word']
+        self.assertEqual((rw['ticks'], rw['ticks_without_phase'], rw['events'], rw['events_without_phase']), (1, 1, 1, 1))
+        self.assertTrue(any('recorder word was set without the phase byte' in n for n in r['notes']))
+        self.assertEqual(vd.decode(movie_log(rec=REC)[0].build())['rec_word'], None)    # version 1: not reported
+
+    def test_stuck_bits(self):
+        w = movie_log(rec=PHASE, version=2)[0]
+        r = vd.decode(w.build(stuck=SLOT, stuck_ms=2000 + 75_500))
+        self.assertEqual(r['problems'], [])
+        self.assertEqual((r['header']['stuck'], r['header']['stuck_ms']), (SLOT, 77_500))
+        self.assertTrue(any('capture slot as stuck' in n and '75.500 s' in n for n in r['notes']))
+        r = vd.decode(movie_log()[0].build(stuck=SLOT))
+        self.assertTrue(any('reserved but not zero' in x for x in r['problems']))
+
+    def test_versions(self):
+        for v in (1, 2):
+            self.assertEqual(vd.decode(movie_log(version=v)[0].build())['header']['version'], v)
+        with self.assertRaises(vd.VrmotError):
+            vd.decode(movie_log()[0].build(version=3))
 
 
 if __name__ == '__main__':

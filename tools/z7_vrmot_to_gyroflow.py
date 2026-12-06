@@ -36,7 +36,8 @@ The log's axis 0 is the chip's -X and axis 1 its -(Y1+Y2)/2, so with the
 default signs shiftXNm = axis0 * 54.4 and shiftYNm = axis1 * 60.4.
 
 Time zero: the recording start = the first STATE event of the session with
-bit 5 (recording) set, or the session start when the session began with
+the recording bit set (bit 5 in version 1 logs, bit 6, the recorder phase
+byte, from version 2), or the session start when the session began with
 recording already on (then the real start can be up to about 1 s earlier:
 the decoder prints the bound), plus --offset-ms (positive: the video starts
 later). The frame count is the recording length times --fps unless --frames.

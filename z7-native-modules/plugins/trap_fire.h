@@ -15,7 +15,7 @@ enum { TF_OK=0u,TF_REF_STALE=1u,TF_REF_OFF=2u,TF_REF_GATE=3u,TF_REF_BINDING=4u }
 enum { TF_UP_NONE=0u,TF_UP_STILL=1u,TF_UP_TIMER=2u,TF_UP_HALF=3u,
        TF_UP_WATCHDOG=4u,TF_UP_PHYSICAL=5u,TF_UP_DISABLED=6u };
 enum { TF_FOCUS,TF_HALF,TF_FULL,TF_AFON,TF_INHIBIT,TF_MOVIE,TF_MENU,TF_PLAY,
-       TF_OWN_MENU,TF_CAPTURE,TF_SLOT,TF_PIXEL,TF_RELEASE_MODE,TF_PROP_008,
+       TF_OWN_MENU,TF_CAPTURE,TF_SLOT,TF_PIXEL,TF_RELEASE_CONT,TF_SELF_TIMER,
        TF_BODY,TF_AF_MASK,TF_NATIVE_A,TF_NATIVE_B,TF_CONDITIONS,TF_PROPS,
        TF_SHUTTER,TF_NGATES };
 struct tf_record {
@@ -193,10 +193,11 @@ __attribute__((noinline,used)) static void z7_tf_still(uint32_t key)
     z7_tf_still_ms=z7_pn_now();z7_tf_still_key=key;z7_tf_still_epoch=epoch;
     __atomic_store_n(&z7_tf_still_pending,1u,__ATOMIC_RELEASE);z7_tf_wake();
 }
-/* Property 0x008 (word 0xA24E1B84) is recorded, not gated. It was taken for
- * the self-timer, but on the camera it read 6 in single-frame release with no
- * self-timer, and every press of build 4fb6f5b0 was refused on it. Release
- * mode 0x209 must still be single frame (0). */
+/* Single frame: Nikon's release-mode list (0x103DD6D6) writes 0x208 = 0 for
+ * single frame and 0x208 = 1 for continuous, with 0x209 picking the continuous
+ * speed (kept after leaving), and 0x007 = 1 for the self-timer. Builds up to
+ * 4fb6f5b0 read 0x209 and 0x008; 0x008 is a copy of 0x203 (exposure
+ * compensation, 1/6 EV) and read 6 on the camera, refusing every press. */
 __attribute__((noinline,used)) static uint32_t z7_tf_gates(uint32_t *g)
 {
     g[TF_FOCUS]=TL_W(0xa24e33f4u);g[TF_HALF]=TL_W(0xa18b89e0u);
@@ -211,7 +212,7 @@ __attribute__((noinline,used)) static uint32_t z7_tf_gates(uint32_t *g)
     g[TF_SLOT]=TL_W(0xa238bb28u);
     g[TF_PIXEL]=z7_pn_mode|z7_pm_running|z7_pm_requested|z7_pn_job_active|
         z7_pn_full_pending|z7_pn_full_owned|z7_pn_exposure_owned;
-    g[TF_RELEASE_MODE]=TL_W(0xa24e2e24u);g[TF_PROP_008]=TL_W(0xa24e1b84u);
+    g[TF_RELEASE_CONT]=TL_W(0xa24e2e20u);g[TF_SELF_TIMER]=TL_W(0xa24e1b80u);
     g[TF_BODY]=TL_W(0xa238c22cu);g[TF_AF_MASK]=TL_W(0xa238c284u);
     g[TF_NATIVE_A]=TL_W(0xa238b7c0u)|TL_B(0xa238b7c5u);
     g[TF_NATIVE_B]=TL_W(0xa238b878u)|TL_B(0xa238b87du);
@@ -219,7 +220,7 @@ __attribute__((noinline,used)) static uint32_t z7_tf_gates(uint32_t *g)
     g[TF_SHUTTER]=TL_W(TF_SHUTTER_FIELD);
     return g[TF_FOCUS] || !g[TF_HALF] || g[TF_FULL] || g[TF_INHIBIT] || g[TF_MOVIE] ||
         g[TF_MENU]!=4u || g[TF_PLAY]!=4u || g[TF_OWN_MENU] || g[TF_CAPTURE] ||
-        g[TF_SLOT] || g[TF_PIXEL] || g[TF_RELEASE_MODE] ||
+        g[TF_SLOT] || g[TF_PIXEL] || g[TF_RELEASE_CONT] || g[TF_SELF_TIMER] ||
         g[TF_BODY]!=1u || (g[TF_AF_MASK]&~4u) || g[TF_NATIVE_A] || g[TF_NATIVE_B] ||
         (g[TF_CONDITIONS]&TF_BUSY_CONDITIONS) || !g[TF_PROPS] || g[TF_SHUTTER]<=1u;
 }
@@ -304,9 +305,9 @@ __attribute__((noinline,used)) static void z7_td_worker(void)
         z7_tf_alarm_ready=(int32_t)z7_tf_alarm[0]>0;
     }
     if (!z7_tf_properties) {
-        uint32_t a=VM_F(0x104065a5u,uint32_t,uint32_t)(0x209u);
-        uint32_t b=VM_F(0x104065a5u,uint32_t,uint32_t)(0x008u);
-        z7_tf_properties=(a==TL_W(0xa24e2e24u) && b==TL_W(0xa24e1b84u));
+        uint32_t a=VM_F(0x104065a5u,uint32_t,uint32_t)(0x208u);
+        uint32_t b=VM_F(0x104065a5u,uint32_t,uint32_t)(0x007u);
+        z7_tf_properties=(a==TL_W(0xa24e2e20u) && b==TL_W(0xa24e1b80u));
     }
     if (!z7_tf_conditions_bound) {
         uint32_t bitmap=TL_W(TF_CONDITION_SET+4u);
@@ -356,7 +357,7 @@ __attribute__((noinline,used)) static const void *z7_td_pack(const struct tl_fil
     for (uint32_t i=0;i<sizeof(z7_tf_log)/4u;++i) d[i]=s[i];
     if (v!=__atomic_load_n(&z7_tf_version,__ATOMIC_ACQUIRE)) return z7_tf_refused();
     struct tf_trailer *h=&z7_tf_file.fire;
-    h->magic=0x4654375au;h->version=4;h->bytes=sizeof(*h);h->record_bytes=sizeof(struct tf_record);
+    h->magic=0x4654375au;h->version=5;h->bytes=sizeof(*h);h->record_bytes=sizeof(struct tf_record);
     h->stored=h->count<TF_RECORDS ? h->count : TF_RECORDS;h->enabled=z7_td_enabled;h->epoch=z7_tf_epoch;
     h->owe_up=z7_tf_owe_up;h->physical_owner=z7_tf_physical;h->bindings=z7_tf_ready;
     h->properties=z7_tf_properties;h->conditions_bound=z7_tf_conditions_bound;

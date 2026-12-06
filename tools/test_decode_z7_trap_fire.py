@@ -17,14 +17,19 @@ def fire2(count=1,version=2,parts=0):
         seq=i if count<=128 or i<16 else count-112+i-16
         struct.pack_into('<34I',b,41496+i*136,seq,4,100,7,120,3,0,0,0,0,0,0,0,*([0]*18),1<<9,1,1)
     return b
-def fire4(stage=3):
+def fire4(stage=3,version=4):
     b=legacy()+bytearray(17600)
-    struct.pack_into('<16I',b,41432,0x4654375a,4,17600,136,1,1,1,1,1,0,1,1,1,200,1500,0x7ff)
+    struct.pack_into('<16I',b,41432,0x4654375a,version,17600,136,1,1,1,1,1,0,1,1,1,200,1500,0x7ff)
     struct.pack_into('<34I',b,41496,0,4,100,7,120,0,120,0,0,0,0,0,0,*([0]*18),0,1,40)
     w=[0]*32;w[0]=stage;w[7]=0b10001;w[13]=1<<6|1<<3;w[16]=1;w[29]=0x10062a37
     struct.pack_into('<32I',b,41432+17472,*w)
     return b
 class DecoderTests(unittest.TestCase):
+    def test_fire_v5_release_gate_names(self):
+        g5=decode(fire4(version=5))['fire'];g4=decode(fire4())['fire']
+        self.assertEqual(g5['version'],5);self.assertIn('diag',g5)
+        self.assertIn('release_continuous',g5['attempts'][0]['gates']);self.assertIn('self_timer',g5['attempts'][0]['gates'])
+        self.assertIn('release_0x209',g4['attempts'][0]['gates']);self.assertIn('prop_0x008',g4['attempts'][0]['gates'])
     def test_fire_v4_diag(self):
         d=decode(fire4())['fire'];g=d['diag']
         self.assertEqual(d['version'],4);self.assertEqual(g['stage_name'],'calling Nikon full-down')

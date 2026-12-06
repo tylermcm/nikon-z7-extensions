@@ -72,7 +72,7 @@ class FireUnit(Admission):
             raise AssertionError('forbidden callback service '+hex(a))
         super().hook(u,a,size,c)
     def prepare(self):
-        for a in (0xa238c22c,0xa238c284,0xa238c238,0xa24e33f4,0xa238bb28,0xa24e2e24,0xa24e1b84,
+        for a in (0xa238c22c,0xa238c284,0xa238c238,0xa24e33f4,0xa238bb28,0xa24e2e24,0xa24e1b84,0xa24e2e20,0xa24e1b80,
                   0xa238b7c0,0xa238b878,0xa181f91c):self.write(a,0)
         for a in (0xa18b83c0,0xa201d510,0xa18237c6,0xa238b7c5,0xa238b87d):self.write(a&~3,0)
         self.write(0xa182ed2c,4);self.write(0xa183de04,4)
@@ -140,22 +140,34 @@ def audit(module,out):
     gates=[('MF',0xa24e33f4,1),('half',0xa18b89e0,0),('full',0xa18b89e4,1),
       ('inhibit',0xa238c238,1),('movie-byte',0xa201d510,1),('menu-state',0xa182ed2c,1),
       ('playback-state',0xa183de04,1),('SDK-capture',0xa18b83c0,1),('SDK-slot',0xa238bb28,1),
-      ('release-mode',0xa24e2e24,1),('BODY-source',0xa238c22c,3),
+      ('release-continuous',0xa24e2e20,1),('self-timer',0xa24e1b80,1),('BODY-source',0xa238c22c,3),
       ('AF-source',0xa238c284,5),('native-capture-A',0xa238b7c0,1),('native-capture-B',0xa238b878,1)]
     for n,a,v in gates:
         f=armed();f.write(a,v);f.focus();check('gate-'+n,f.down_entries==0 and f.record()[5]==3)
     for n in ('z7_pn_mode','z7_pm_running','z7_pm_requested','z7_pn_job_active','z7_pn_full_pending','z7_pn_full_owned','z7_pn_exposure_owned','z7_tf_properties'):
         f=armed();f.put(n,0 if n=='z7_tf_properties' else 1);f.focus();check('gate-'+n,f.down_entries==0 and f.record()[5]==3)
-    # Property 0x008 read 6 on the camera with no self-timer; it is recorded only.
-    f=armed();f.write(0xa24e1b84,6);f.focus();r=f.record()
-    check('property-008-recorded-not-gated',f.down_entries==1 and r[5]==0 and r[13+13]==6)
-    # Camera state at every 4fb6f5b0 refusal: MF, half held, single frame,
-    # property 0x008 = 6, BODY 1, AF mask 4, shutter field 42, no conditions.
-    f=fresh();f.put('z7_tf_properties',0);f.properties[8]=6;f.write(0xa24e1b84,6)
+    # 0x209 keeps the last continuous speed while single frame is selected, and
+    # 0x008 copies exposure compensation (it read 6 on the camera): neither refuses.
+    for n,a,v in (('continuous-speed-0x209-2',0xa24e2e24,2),('EV-copy-0x008-plus-1',0xa24e1b84,6),
+                  ('EV-copy-0x008-minus-1',0xa24e1b84,0xfffffffa)):
+        f=armed();f.write(a,v);f.focus();check(n+'-does-not-refuse',f.down_entries==1 and f.record()[5]==0)
+    # Camera state at every 4fb6f5b0 refusal: MF, half held, single frame
+    # (0x208 0, 0x007 0, 0x209 0), 0x008 = 6, BODY 1, AF mask 4, shutter field 42.
+    f=fresh();f.put('z7_tf_properties',0);f.write(0xa24e1b84,6)
     f.invoke('z7_td_worker',context='worker');ready=f.get('z7_tf_properties')==1
     f.invoke('z7_td_set',1,context='ui');f.edge(0);f.write(0xa201d4ec,42);f.focus();r=f.record()
     check('camera-4fb6f5b0-refused-state-now-fires',ready and f.down_entries==1 and r[5]==0 and
-          r[13:34]==(0,1,0,0,0,0,4,4,0,0,0,0,0,6,1,4,0,0,0,1,42))
+          r[13:34]==(0,1,0,0,0,0,4,4,0,0,0,0,0,0,1,4,0,0,0,1,42))
+    # Nikon's release list writes continuous as 0x208 1 plus a 0x209 speed and
+    # the self-timer as 0x007 1; each refuses.
+    for n,writes in (('CL',((0xa24e2e20,1),(0xa24e2e24,0))),('CH',((0xa24e2e20,1),(0xa24e2e24,1))),
+                     ('CH-extended',((0xa24e2e20,1),(0xa24e2e24,2))),('self-timer-key-7',((0xa24e1b80,1),))):
+        f=armed()
+        for a,v in writes:f.write(a,v)
+        f.focus();check('release-'+n+'-refuses',f.down_entries==0 and f.record()[5]==3)
+    # The readiness binding compares Nikon's getter for 0x208 and 0x007 with these words.
+    f=fresh();f.put('z7_tf_properties',0);f.properties[0x208]=1;f.invoke('z7_td_worker',context='worker')
+    check('release-binding-mismatch-not-ready',f.get('z7_tf_properties')==0 and 0x208 in f.property_reads and 7 in f.property_reads)
     f=armed();f.focus();r=f.record()
     check('plain-MF-single-frame-fires-without-injection',f.down_entries==1 and r[5]==0 and r[31]==0 and r[33]==40)
     for bit in (8,9,10,0x11):
@@ -238,7 +250,7 @@ def audit(module,out):
     f=armed();f.focus()
     for t in (5000,9000):f.clock=t;f.invoke('z7_tl_worker',context='worker')
     data=f.files['A:\\Z7TRAP.DAT'];decoded=decode(data)
-    check('worker-serializes-59032-bytes',len(data)==59032 and decoded['fire']['count']==1 and decoded['fire']['version']==4)
+    check('worker-serializes-59032-bytes',len(data)==59032 and decoded['fire']['count']==1 and decoded['fire']['version']==5)
     check('ready-parts-all-set',all(decoded['fire']['ready_parts'].values()) and decoded['fire']['alarm_id']==123)
     check('legacy-header-layout-preserved',struct.unpack_from('<4I',data)==(0x4c54375a,1,88,68))
     # A fire-only change must be saved even if all three logger counts are unchanged.
@@ -285,7 +297,7 @@ def audit(module,out):
     # Execute the actual original property getter and descriptor tables.
     from audit_splash_image import NativePNG
     native=NativePNG(raw);native.u.mem_map(0xa2400000,0x200000)
-    for key,addr in ((8,0xa24e1b84),(0x209,0xa24e2e24)):
+    for key,addr in ((7,0xa24e1b80),(8,0xa24e1b84),(0x208,0xa24e2e20),(0x209,0xa24e2e24)):
         for v in (0,1,2,0x12345678):
             native.u.mem_write(addr,struct.pack('<I',v))
             check('native-property-%x-%x'%(key,v),native.call(0x104065a4,key)==v)

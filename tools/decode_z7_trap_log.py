@@ -47,9 +47,11 @@ def decode(data):
     return result
 
 FIRE_GATES=('focus','half','full','af_on','inhibit','movie_byte','menu_state','playback_state',
-            'owned_menu','SDK_capture','SDK_slot','pixel_flags','release_mode','prop_008',
+            'owned_menu','SDK_capture','SDK_slot','pixel_flags','release_0x209','prop_0x008',
             'body','AF_mask','native_capture_A','native_capture_B','native_job_proof','properties_verified')
 FIRE_GATES_V2=FIRE_GATES[:18]+('native_conditions','properties_verified','shutter_display')
+# v5 reads Nikon's release keys: 0x208 single 0 / continuous 1, 0x007 self-timer.
+FIRE_GATES_V5=FIRE_GATES_V2[:12]+('release_continuous','self_timer')+FIRE_GATES_V2[14:]
 FIRE_RESULTS={0:'down attempted',1:'stale epoch or report',2:'disabled or changed settings',3:'gate refused',4:'binding changed'}
 FIRE_UP={0:'none',1:'still finalized',2:'timer',3:'half-up',4:'watchdog',5:'physical takeover',6:'disabled'}
 READY_PARTS=('alarm','properties','conditions','logger_guard','AF_slot','input_slot',
@@ -74,7 +76,7 @@ def decode_fire(data):
     if len(data)<64:raise ValueError('Truncated fire trailer')
     h=struct.unpack_from('<16I',data)
     layouts={1:(16960,132,33,FIRE_GATES),2:(17472,136,34,FIRE_GATES_V2),3:(17472,136,34,FIRE_GATES_V2),
-             4:(17600,136,34,FIRE_GATES_V2)}
+             4:(17600,136,34,FIRE_GATES_V2),5:(17600,136,34,FIRE_GATES_V5)}
     if h[0]!=0x4654375a or h[1] not in layouts:raise ValueError('Unknown fire trailer')
     size,record,words,gate_names=layouts[h[1]]
     if h[2:4]!=(size,record) or len(data)!=size or h[5]!=min(h[4],128):

@@ -47,7 +47,7 @@ def main():
     p.add_argument('--trap-fire',action='store_true',help='Experimental a14 trap: native input-task shutter path with fail-closed admission')
     p.add_argument('--vr-survey',action='store_true',help='--trap-fire plus a READ-ONLY VR chip RAM survey (F040 reads only, Z7VRMAP.DAT on the card)')
     p.add_argument('--vr-motion',action='store_true',help='--trap-fire plus the RAM-ONLY body-VR motion logger (copies Nikon\'s IBIS history from main RAM, sends nothing to the chip; Z7VRMOT.DAT on the card)')
-    p.add_argument('--raw-probe',action='store_true',help='--trap-fire plus the RAW video probe step 1: once-per-card write benchmark (only while Z7RVB.RUN is on the card), read-only frame source probe while recording, one center crop per clip written after recording (Z7RVP.DAT, Z7RCnn.BIN)')
+    p.add_argument('--raw-probe',action='store_true',help='--trap-fire plus the RAW video probe step 1: once-per-card write benchmark (only while Z7RVB.RUN is on the card), read-only frame source probe while recording, one center crop per clip written after recording (Z7RVP.DAT, Z7RCnn.RAW)')
     p.add_argument('--vr-write',action='store_true',help='--vr-survey plus VR write test 1: once per card, chip RAM 0x005E 100 -> 50 for 30 s and back via F041 (Z7VRWR.DAT)')
     p.add_argument('--lv-boost',action='store_true',help='EXPERIMENTAL: --pixel-merge-nefx plus the live-view boost probe (lv_boost.h: every other live color upload gets +2 EV, log Z7LVB.DAT on the card)')
     profiles.add_argument('--persistent',action='store_true',help='Build the v1 display-preference journal trial; grid layout stays in RAM')
@@ -374,7 +374,7 @@ def main():
     if a.vr_motion:
         meta['configuration'].update(vr_motion=True,vr_motion_file='Z7VRMOT.DAT',chip_writes=False,chip_commands=False)
     if a.raw_probe:
-        meta['configuration'].update(raw_probe=True,raw_probe_file='Z7RVP.DAT',raw_probe_trigger='Z7RVB.RUN',raw_probe_crop='Z7RCnn.BIN',
+        meta['configuration'].update(raw_probe=True,raw_probe_file='Z7RVP.DAT',raw_probe_trigger='Z7RVB.RUN',raw_probe_crop='Z7RCnn.RAW',
                                      chip_writes=False,chip_commands=False,mmio_writes=False,card_writes_while_recording=False)
     if a.vr_write:
         meta['configuration'].update(vr_write=True,chip_writes=True,vr_write_opcode=0xf041,vr_write_address=0x5e,vr_write_length=2,

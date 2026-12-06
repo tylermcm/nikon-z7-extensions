@@ -1,10 +1,13 @@
 # Trap focus: first real trap build
 
-Build `--trap-fire`. Two camera tries so far; see
+Build `--trap-fire`. Three camera tries so far; see
 [Camera results](#camera-results-december-5). The first (`3271b623`) couldn't
 turn a14 ON. The second (`6eb9b12b`) turned ON and armed but never took a photo,
-and its log stopped saving partway through the test. The current build adds
-diagnostics so the next try shows where it stops.
+and its log stopped saving partway through the test. The third (`4fb6f5b0`)
+logged every step: the trap saw focus and tried to press five times, but one of
+its own checks refused every time. That check read a copy of exposure
+compensation as if it were the self-timer. The current build reads single frame
+and the self-timer from the settings Nikon's own release-mode list writes.
 
 This is the first build in which a module on this original Z7 presses the
 shutter itself. It uses Nikon's own full-press path, the one the shutter button
@@ -38,7 +41,9 @@ fails, it takes no photo, logs the reason, and waits for the next half-press.
 - Focus mode isn't MF.
 - The shutter button isn't held halfway, is held fully, or AF-ON is the only
   thing holding it.
-- Release mode isn't single frame, or the self-timer is on.
+- Release mode is not single frame, or the self-timer is on. Nikon stores these
+  as two settings (single or continuous, and a self-timer flag); the trap reads
+  both.
 - The shutter speed is Bulb or Time.
 - Nikon has one of the four "busy" conditions set that its own release
   function refuses on. Their names aren't proved; interval timer, time-lapse,
@@ -54,8 +59,8 @@ fails, it takes no photo, logs the reason, and waits for the next half-press.
 
 - Interval timer, time-lapse movie and focus shift shooting. The busy check is
   meant to cover them, but which condition is which isn't proved.
-- Bulb and Time. They are refused, but leave the shutter speed at an ordinary
-  value such as 1/125 s.
+- Bulb and Time. They are refused. Any ordinary shutter speed of 1/30 s or
+  faster is fine; set the ISO to suit the light.
 - Exposure delay mode: set it to Off. It isn't checked. With it on, the photo
   should simply come later, as with the button.
 - Continuous release modes and the self-timer. They are refused.
@@ -64,8 +69,8 @@ fails, it takes no photo, logs the reason, and waits for the next half-press.
 
 ## Camera steps
 
-1. Card with nothing important on it. MF, single frame, self-timer off,
-   shutter speed about 1/125 s, Exposure delay mode Off. Start with a14 OFF.
+1. Card with nothing important on it. MF, single frame, shutter speed 1/30 s
+   or faster, Exposure delay mode Off. Start with a14 OFF.
 2. Take one normal photo with the shutter button, so the card has a photo from
    this power-on to compare against.
 3. Set a14 ON. Half-press and turn the focus ring through focus. Expect one
@@ -85,7 +90,7 @@ or repeat the test. Report what happened.
 
 ## Log
 
-`Z7TRAP.DAT` keeps the old logger prefix and adds a fire trailer, version 4
+`Z7TRAP.DAT` keeps the old logger prefix and adds a fire trailer, version 5
 (59,032 bytes in all). Its header says which readiness checks pass, one bit
 each, so a refused a14 ON shows its reason. Each attempt records the focus
 report and input times, the half-press epoch, a snapshot of every check, the
@@ -94,7 +99,9 @@ watchdog, takeover, a14 OFF) and the inhibit state. A still-file event is also
 logged, but it isn't proved to belong to the press and doesn't shorten the
 200 ms hold.
 
-Version 4 adds a 32-word diagnostic block after the attempts:
+Since version 4 a 32-word diagnostic block follows the attempts. Version 5
+keeps the same layout; its two release fields hold single or continuous and the
+self-timer flag. The block holds:
 
 - The trap's last step on the input task: report taken, checks read, calling
   Nikon's full press, back from it, hold timer set, calling Nikon's release,
@@ -109,10 +116,10 @@ Version 4 adds a 32-word diagnostic block after the attempts:
   capture state and the two full-press handlers.
 
 Saves happen on the module worker after 3 s of quiet, at least 10 s apart, at
-most 40 per power-on. Version 4 also saves when a log stream is never quiet for
-3 s, 20 s after the last save, and retries a save that a half-written attempt
-record refused. There is no save at power-off, so keep the camera idle for
-30 s first. `tools/decode_z7_trap_log.py` reads version 1 to 4 trailers.
+most 40 per power-on. Since version 4 it also saves when a log stream is never
+quiet for 3 s, 20 s after the last save, and retries a save that a half-written
+attempt record refused. There is no save at power-off, so keep the camera idle
+for 30 s first. `tools/decode_z7_trap_log.py` reads version 1 to 5 trailers.
 
 ## Camera results (December 5)
 
@@ -133,6 +140,36 @@ the shutter, it stores Nikon's handler, the same one the button task would
 store. The emulator now starts from empty handlers and shows a14 staying ON and
 firing; on `3271b623` the same check shows a14 switching itself off.
 
+### Build `4fb6f5b0`: tried five times, refused by its own check
+
+The owner took a normal photo, turned a14 ON, half-pressed in MF and turned
+through focus on two tries, then pressed the shutter fully, turned a14 OFF and
+took another photo. The trap took no photo. All three button photos are on the
+card, and their times match the full presses in the log, so the shutter button
+kept working after the trap's tries.
+
+The log saved 12 times over 221 s. The focus square's in-focus signal reached
+the trap 172 times. Five times it was the first one in a half-press, and each
+time the trap read its checks in the same millisecond and refused. Nikon's
+shutter code was never called. Every check passed except one: a camera setting
+the trap took for the self-timer read 6, with single frame selected and no
+self-timer. That setting turned out to be a copy of exposure compensation; 6 is
++1 EV.
+
+So the earlier explanation for `6eb9b12b`, a shutter call that never came back,
+doesn't hold: that build had the same check and would have refused the same
+way. Why its log stopped at 16 s isn't settled; the current logger's forced and
+retried saves cover the causes found.
+
+Nikon's release-mode list stores the mode as two settings: single versus
+continuous (with a separate continuous speed), and a self-timer flag. The old
+check read the continuous speed, which Nikon keeps while single frame is
+selected, so it would also have let the trap fire in continuous low. The
+current build checks the two settings the list writes. In the emulator it now
+presses in the camera's exact logged state and refuses in continuous low, high,
+high extended and the self-timer; build `4fb6f5b0` does the opposite in each
+case.
+
 ### Build `6eb9b12b`: armed, never took a photo, log stopped
 
 The owner turned a14 ON, half-pressed in MF and turned through focus several
@@ -149,7 +186,8 @@ and idle for more than a minute.
 
 The trap wrote its attempt record and called Nikon's full press inside the same
 guarded section. If that Nikon call never returned, the section stayed open and
-every later save was refused, which is exactly the log's symptom. A stuck call
+every later save was refused, which matches the log's symptom. The `4fb6f5b0`
+test later showed the trap never reached that call (see above). A stuck call
 would likely also leave the shutter button dead for the rest of that power-on, while
 live view, focus display and menus kept working. The emulator can't show what
 Nikon does next: its model stops at the point where Nikon hands the full press
@@ -170,6 +208,11 @@ In an emulator with Nikon's original C 3.80 code and the built module:
   watchdog, stale reports, every refusal, and code-layout changes.
 - The busy check matches Nikon's own condition test, run unchanged on the same
   bits. Plain MF single-frame shooting fires with no injected state.
+- Release checks: the camera's logged state from the `4fb6f5b0` test fires;
+  continuous low, high, high extended and the self-timer refuse; a remembered
+  continuous speed or any exposure compensation doesn't. Nikon's own property
+  lookup, run in the emulator, returns each release setting from the word the
+  trap reads.
 - Version 4: Nikon's full press and release are entered with the record section
   closed; a press that never returns still gets saved with its step; a refused
   save is retried with no new events; a never-quiet stream still saves after
@@ -186,7 +229,8 @@ QEMU menu walk was run.
 
 - Whether Nikon accepts the trap's full press at all. The trap gives Nikon the
   same event a real full press does, but the physical button state still reads
-  "not pressed". The next log shows whether Nikon's call returns.
+  "not pressed". The current build is the first that should reach that call on
+  the camera; its log shows whether the call returns.
 - The names of Nikon's four busy conditions.
 - That the shooting view reads menu and playback state 4, and zero in the two
   native capture-state words. These come from reading Nikon's code, not from

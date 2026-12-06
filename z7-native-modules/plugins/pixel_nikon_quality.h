@@ -12,8 +12,13 @@
 #ifndef Z7_PIXEL_NIKON_QUALITY_H
 #define Z7_PIXEL_NIKON_QUALITY_H
 volatile uint32_t z7_pn_raw_ready,z7_pn_raw_owned,z7_pn_raw_saved,z7_pn_raw_error;
+/* Single frame as Nikon's release-mode list (0x103DD6D6) writes it: self-timer
+ * 0x007 = 0 and 0x208 = 0 (0x208 = 1 is continuous; 0x209, the continuous
+ * speed, is kept). Setting 0x208 clears 0x007 (0x101D570A), so 0x007 comes
+ * first: set before 0x208, restored after it. 0x008 copies exposure
+ * compensation 0x203 and is left alone. */
 #define PN_SETUP_COUNT 7u
-static const uint16_t z7_pn_setup_keys[PN_SETUP_COUNT]={0x209,0x008,0x576,0x568,0x567,0x507,0x506};
+static const uint16_t z7_pn_setup_keys[PN_SETUP_COUNT]={0x007,0x208,0x576,0x568,0x567,0x507,0x506};
 static uint32_t z7_pn_setup_saved[PN_SETUP_COUNT],z7_pn_setup_target[PN_SETUP_COUNT],z7_pn_setup_owned,z7_pn_setup_ready;
 static uint32_t z7_pn_quality_matches(void)
 {
@@ -58,6 +63,10 @@ static uint32_t z7_pn_capture_settings_match(void)
 }
 static uint32_t z7_pn_setup_restore(void)
 {
+    /* 0x007 and 0x208 are one release-mode choice. If the user changed it,
+     * keep theirs: restoring 0x208 alone would clear their self-timer. */
+    if ((z7_pn_setup_owned&3u) && (VM_F(0x104065a5u,uint32_t,uint32_t)(0x007u)!=z7_pn_setup_target[0] ||
+        VM_F(0x104065a5u,uint32_t,uint32_t)(0x208u)!=z7_pn_setup_target[1])) z7_pn_setup_owned&=~3u;
     for (uint32_t n=PN_SETUP_COUNT;n--;) if (z7_pn_setup_owned&(1u<<n)) {
         if (VM_F(0x104065a5u,uint32_t,uint32_t)(z7_pn_setup_keys[n])!=z7_pn_setup_target[n] ||
             z7_pn_setup_set(n,z7_pn_setup_saved[n])) z7_pn_setup_owned&=~(1u<<n);
@@ -73,7 +82,7 @@ static uint32_t z7_pn_setup_prepare(void)
         return 1;
     }
     for (uint32_t n=0;n<PN_SETUP_COUNT;++n) z7_pn_setup_saved[n]=z7_pn_setup_target[n]=VM_F(0x104065a5u,uint32_t,uint32_t)(z7_pn_setup_keys[n]);
-    if (z7_pn_setup_saved[0]>7u || z7_pn_setup_saved[1]>10u || z7_pn_setup_saved[2]>1u ||
+    if (z7_pn_setup_saved[0]>1u || z7_pn_setup_saved[1]>1u || z7_pn_setup_saved[2]>1u ||
         z7_pn_setup_saved[3]>6u || z7_pn_setup_saved[4]>3u || z7_pn_setup_saved[5]>1u || z7_pn_setup_saved[6]>2u) return 0;
     /* Native ordinary AE/WB/ADL bracketing must not advance inside a group. */
     if (!z7_pn_native_bracket_off()) return 0;

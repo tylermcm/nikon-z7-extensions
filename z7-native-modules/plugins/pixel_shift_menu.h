@@ -78,9 +78,10 @@ static void z7_pm_arm(void)
     __atomic_store_n(&z7_pm_requested,1u,__ATOMIC_RELEASE);
     __atomic_store_n(&z7_pm_lock,0u,__ATOMIC_RELEASE);
 }
-/* Read-only guards. The original-Z7 property table has release mode 0x209,
- * self timer 0x008 and Silent photography 0x576. Never write Z7II settings.
- * S=0 and self timer=0 are required; the user keeps control of their setup.
+/* Read-only guards. On the original Z7, single frame is 0x208 = 0 (0x209 only
+ * picks the continuous speed), the self-timer is 0x007 and Silent photography
+ * is 0x576. Never write Z7II settings. Single frame with the self-timer off is
+ * required; the user keeps control of their setup.
  */
 static uint32_t z7_pm_capture_context(void)
 {
@@ -93,8 +94,8 @@ static uint32_t z7_pm_capture_context(void)
         !*(volatile uint8_t *)(uintptr_t)0xa18237c6u && /* menu/playback */
         VM_W(0x104065a4u)==0xbf03f5ceu &&
 #ifndef Z7_PIXEL_NIKON_MENU
-        VM_F(0x104065a5u,uint32_t,uint32_t)(0x209u)==0u &&
-        VM_F(0x104065a5u,uint32_t,uint32_t)(0x008u)==0u &&
+        VM_F(0x104065a5u,uint32_t,uint32_t)(0x208u)==0u &&
+        VM_F(0x104065a5u,uint32_t,uint32_t)(0x007u)==0u &&
         VM_F(0x104065a5u,uint32_t,uint32_t)(0x576u)==1u &&
 #endif
         1;

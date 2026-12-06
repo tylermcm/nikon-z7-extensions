@@ -26,7 +26,8 @@ CORNERS=((0,0),(1,0),(1,1),(0,1))
 class MenuUnit(ShiftUnit):
     def __init__(self,*a,cancel_after=None,post_capture_loss=False,**kw):
         super().__init__(*a,**kw)
-        self.properties.update({0x209:0,0x008:0,0x576:1})
+        # Single frame: 0x208 0 and self-timer 0x007 0 (Nikon's release list 0x103DD6D6).
+        self.properties.update({0x208:0,0x007:0,0x576:1})
         self.cancel_after=cancel_after
         self.post_capture_loss=post_capture_loss
         self.arm_fires=0;self.press_polls=0
@@ -128,9 +129,18 @@ def main():
         n=len(f.fires);tick(f,2);check(f'{count}-no-unrequested-repeat',len(f.fires)==n)
         f.long_delays=0;f.u.mem_write(SW0,struct.pack('<I',0x80000000));arm(f,index);tick(f)
         check(f'{count}-explicit-rearm-new-group',len(f.fires)==2*count)
-    for key,value in ((0x209,1),(0x008,1),(0x576,0)):
+    for key,value in ((0x208,1),(0x007,1),(0x576,0)):
         f=load();f.properties[key]=value;arm(f);tick(f,2)
         check(f'guard-{key:x}-{value}-no-requests',not f.requests and not f.fires)
+    # 0x209 is only the continuous speed (kept while single frame is selected) and
+    # 0x008 copies exposure compensation 0x203 in 1/6 EV: neither decides the guard.
+    for name,state in (('continuous-low',{0x208:1,0x209:0}),('self-timer',{0x007:1,0x209:0})):
+        f=load();f.properties.update(state);arm(f);tick(f,2)
+        check(f'guard-{name}-no-requests',not f.requests and not f.fires)
+    for name,state in (('single-frame-after-CH-extended',{0x209:2}),('minus-1-EV',{0x203:0xfffffffa,0x008:0xfffffffa}),
+                       ('plus-2-EV',{0x203:12,0x008:12})):
+        f=load();f.properties.update(state);arm(f);tick(f)
+        check(f'guard-{name}-arms-and-shoots-four',len(f.fires)==4)
     f=load(no_press=True);arm(f);tick(f,4)
     check('arm-still-requires-half-press',not f.fires and not moves(f))
     f=load();arm(f);f.u.mem_write(0x104065a4,bytes(4));tick(f)

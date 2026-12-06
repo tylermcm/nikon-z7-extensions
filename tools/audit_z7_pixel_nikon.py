@@ -39,7 +39,7 @@ class NikonUnit(MenuUnit):
         self.folder_calls=[];self.folder_admission=1;self.folder_code=0x04390080
         self.properties[0x501]=0
         self.properties.update({0x136f:3,0x508:0,0x207:120,0xb08:120,0x205:48,0x204:72,0x20d:0,0x567:0,0x568:1,0x506:1,0x507:1})
-        self.property_writes=[];self.exposures=[];self.reject_property=None
+        self.property_writes=[];self.exposures=[];self.reject_property=None;self.release_modes=[]
         self.metered_tv=96;self.metered_av=72
         self.effective_bias={}
         self.external_exposure=None;self.reject_property_value=None;self.j_after=None
@@ -213,12 +213,13 @@ class NikonUnit(MenuUnit):
             rejected=value==self.quality_reject
             if not rejected or self.quality_partial:self.properties[key]=value
             self.ret(0 if rejected else 1);return
-        if address==0x104065b0 and u.reg_read(UC_ARM_REG_R0) in (1,0x508,0x207,0x205,0x20d,0x204,0x209,0x008,0x576,0x568,0x567,0x506,0x507):
+        if address==0x104065b0 and u.reg_read(UC_ARM_REG_R0) in (1,0x508,0x207,0x205,0x20d,0x204,0x007,0x208,0x209,0x008,0x203,0x576,0x568,0x567,0x506,0x507):
             key=u.reg_read(UC_ARM_REG_R0);value=u.reg_read(UC_ARM_REG_R1)
             self.property_writes.append((key,value))
             if key==self.reject_property or (key,value)==self.reject_property_value:self.ret(0);return
             self.properties[key]=value
             if key==1:self.properties[0x136f]=value
+            if key==0x208 and value!=4:self.properties[0x007]=0   # Nikon's 0x208 handler clears the self-timer
             self.ret(1);return
         if address==0x1005f756:
             self.input_forwarded.append(u.reg_read(UC_ARM_REG_R0));self.ret(0);return
@@ -235,6 +236,7 @@ class NikonUnit(MenuUnit):
         if address==RELEASE:
             self.fire_times.append(sum(self.delays)+self.processing_ms);self.processing_ms+=self.processing_per_frame
             self.exposures.append(tuple(self.properties[k] for k in (0x136f,0x204,0x205,0x207,0x508)))
+            self.release_modes.append((self.properties.get(0x007,0),self.properties.get(0x208,0)))
         if address==DELAY and self.sym and self.off_after and len(self.fires)>=self.off_after:
             for name,value in (('z7_pn_mode',0),('z7_pm_cancel',1),('z7_pm_requested',0)):
                 u.mem_write(self.base+self.symbols[name],struct.pack('<I',value))
@@ -1211,7 +1213,7 @@ def trk_checks(f,restore,check,word,labels,press,put,symbols):
     check('positions-outside-the-image-never-become-the-anchor',log['seeds'][3]==P(300,200) and word(f,'z7_trk_assists')==0)
 
 
-SECTIONS=('color','precap','precap-copy','about','wide-af','reacquire','pixel-cal','merge2','merge-tmp')
+SECTIONS=('color','precap','precap-copy','about','wide-af','reacquire','pixel-cal','merge2','merge-tmp','release')
 
 
 def main():
@@ -1284,10 +1286,45 @@ def main():
         assert not f.nikon_half_pressed(),'Nikon left half-pressed'
         tick(f)
     def moves(f):return [r['payload'] for r in f.requests if r['opcode']==0xf1f1]
+    def release_checks():
+        # Nikon's release-mode list (0x103DD6D6) writes single frame as 0x007 0 and 0x208 0,
+        # continuous as 0x208 1 with 0x209 the speed (kept while single), the self-timer as
+        # 0x007 1. 0x008 copies exposure compensation 0x203 (1/6 EV). The setter model clears
+        # 0x007 on a 0x208 write, so restoring in the wrong order loses the self-timer.
+        def release(f):return {k:f.properties.get(k,0) for k in (0x007,0x208,0x209)}
+        def untouched(f):return not any(k in (0x209,0x008,0x203) for k,_ in f.property_writes)
+        def writes(f):return [w for w in f.property_writes if w[0] in (0x007,0x208)]
+        for key,value in ((0x208,1),(0x007,1),(0x576,0)):
+            f=restore();choose(f,0,1);f.properties[key]=value;trigger(f)
+            check(f'configuration-{key:x}-prepared-and-restored',len(f.fires)==4 and f.properties[key]==value)
+        for name,state,expected in (('single-frame-after-CH-extended',{0x209:2},[]),
+                                    ('continuous-low',{0x208:1,0x209:0},[(0x208,0),(0x208,1)]),
+                                    ('continuous-high',{0x208:1,0x209:1},[(0x208,0),(0x208,1)]),
+                                    ('self-timer',{0x007:1,0x209:0},[(0x007,0),(0x007,1)]),
+                                    ('self-timer-after-continuous-low',{0x007:1,0x208:1,0x209:0},[(0x007,0),(0x208,0),(0x208,1),(0x007,1)])):
+            f=restore();choose(f,0,1);f.properties.update(state);before=release(f);trigger(f);tick(f,2)
+            check(f'release-{name}-single-frame-for-group-then-restored',len(f.fires)==4 and f.release_modes==[(0,0)]*4 and
+                  writes(f)==expected and release(f)==before and untouched(f) and not word(f,'z7_pn_setup_owned'))
+        for name,ev in (('minus-1-EV',-6),('minus-5-EV',-30),('plus-2-EV',12),('plus-5-EV',30)):
+            f=restore();choose(f,0,1);f.properties.update({0x203:ev&0xffffffff,0x008:ev&0xffffffff});trigger(f)
+            check(f'exposure-compensation-{name}-arms-and-is-never-written',len(f.fires)==4 and untouched(f) and
+                  f.properties[0x203]==f.properties[0x008]==ev&0xffffffff)
+        for key,value in ((0x007,2),(0x208,2)):
+            f=restore();choose(f,0,1);f.properties[key]=value;trigger(f)
+            check(f'release-unknown-{key:x}-{value}-refused-before-any-write',not f.fires and not f.requests and not f.property_writes and word(f,'z7_pn_mode')==0)
+        # A release mode the user picks during a group is theirs: 0x007 and 0x208 are one choice.
+        for name,state,change,kept in (('self-timer-over-continuous',{0x208:1},{0x007:1},{0x007:1,0x208:0}),
+                                       ('continuous-low-over-self-timer',{0x007:1},{0x007:0,0x208:1,0x209:0},{0x007:0,0x208:1})):
+            f=restore();choose(f,0,1);f.properties.update(state);f.external_exposure=change;trigger(f);tick(f,4)
+            check(f'user-{name}-during-group-aborts-and-is-kept',0<len(f.fires)<4 and word(f,'z7_pn_mode')==0 and
+                  all(f.properties[k]==v for k,v in kept.items()) and len(writes(f))==1 and
+                  not word(f,'z7_pn_setup_owned') and not word(f,'z7_pn_setup_ready'))
+        f=restore();f.properties.update({0x567:2,0x568:2,0x208:1,0x209:2,0x007:1,0x576:0});choose(f,0,1);trigger(f)
+        check('AF-C-dynamic-and-release-setup-restored-after-group',len(f.fires)==4 and all(f.properties[k]==v for k,v in {0x567:2,0x568:2,0x208:1,0x209:2,0x007:1,0x576:0}.items()))
     f=load();restore=snapshot(f)
     if a.colour_only:a.only='color'
     if a.only:
-        need={'color':'z7_clr_hook_a','precap':'z7_pre_hook_file','precap-copy':'z7_prc_card','about':'z7_about_hash','wide-af':'z7_waf_choice','reacquire':'z7_trk_step','pixel-cal':'z7_pcm_runs','merge2':'z7_fop_done','merge-tmp':'z7_pmg_finish'}[a.only]
+        need={'color':'z7_clr_hook_a','precap':'z7_pre_hook_file','precap-copy':'z7_prc_card','about':'z7_about_hash','wide-af':'z7_waf_choice','reacquire':'z7_trk_step','pixel-cal':'z7_pcm_runs','merge2':'z7_fop_done','merge-tmp':'z7_pmg_finish','release':'z7_pn_setup_owned'}[a.only]
         assert need in symbols,'module has no %s section'%a.only
         if a.only=='color':
             colour_log_checks(f,restore,check,tick,word,symbols)
@@ -1454,6 +1491,8 @@ def main():
         elif a.only=='precap-copy':
             precap_checks(f,restore,check,tick,word,symbols)
             precap_copy_checks(f,restore,check,tick,word,symbols)
+        elif a.only=='release':
+            release_checks()
         out.write_text(json.dumps(dict(passed=True,count=len(checks),checks=checks,section=a.only,module_sha256=m['module_sha256'],
                                        host_main_sha256=h['main_payload_sha256'],camera_access=False,card_written=False),indent=2)+'\n',encoding='utf-8')
         print(json.dumps(dict(passed=True,checks=len(checks),section=a.only)));return
@@ -1615,9 +1654,7 @@ def main():
     check('lost-hold-aborts-and-clears-single-mode',len(f.fires)==1 and moves(f)[-1]==CENTRE and word(f,'z7_pn_mode')==0)
     f=restore();choose(f,0,1);f.codes=[0,0xd];trigger(f)
     check('refused-capture-aborts-restores-and-disables',len(f.fires)==2 and len(f.d2_calls)==1 and word(f,'z7_pn_mode')==0)
-    for key,value in ((0x209,1),(0x008,1),(0x576,0)):
-        f=restore();choose(f,0,1);f.properties[key]=value;trigger(f)
-        check(f'configuration-{key:x}-prepared-and-restored',len(f.fires)==4 and f.properties[key]==value)
+    release_checks()
     f=restore();choose(f,0,1);f.u.mem_write(0xa18237c6,bytes([1]));trigger(f)
     check('menu-playback-guard-does-not-arm',not f.fires and not f.requests)
     for index,count in enumerate((4,8,16,32)):
@@ -1719,8 +1756,6 @@ def main():
     check('already-uncompressed-is-never-rewritten',not any(k==0x506 for k,_ in f.property_writes) and len(f.fires)==4)
     f=restore();f.reject_property_value=(0x506,0);choose(f,0,1);trigger(f)
     check('camera-refusing-uncompressed-stops-before-any-frame',not f.fires and f.properties[0x506]==1 and word(f,'z7_pn_mode')==0)
-    f=restore();f.properties.update({0x567:2,0x568:2,0x209:2,0x008:1,0x576:0});choose(f,0,1);trigger(f)
-    check('AF-C-dynamic-and-release-setup-restored-after-group',len(f.fires)==4 and all(f.properties[k]==v for k,v in {0x567:2,0x568:2,0x209:2,0x008:1,0x576:0}.items()))
     f=restore();f.external_exposure={0x204:60};choose(f,0,1);trigger(f)
     check('external-exposure-change-aborts-and-is-preserved',len(f.fires)==1 and f.properties[0x204]==60 and word(f,'z7_pn_mode')==0)
     f=restore();put(f,'z7_pn_ae_enabled',1);f.reject_property_value=(0x204,96);choose(f,0,1);trigger(f)

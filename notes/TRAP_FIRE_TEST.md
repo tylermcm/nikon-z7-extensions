@@ -224,6 +224,18 @@ took no more photos.
 - Every press read single frame and no self-timer, the shooting view's menu and
   playback state 4, and zero in both native capture words.
 
+### Build `a194c556`: works, with pixel shift
+
+The owner ran the pixel-shift test first: Continuous L with -1 EV exposure
+compensation. The group shot without refusing, and release mode was back on
+Continuous L afterwards. Then the trap: "all pass".
+
+The log has six trap attempts. The first four were refused, correctly, because
+release mode was still Continuous L from the pixel-shift test. After the owner
+picked single frame, the next two half-presses each got one trap press. Nikon's
+full press and full release came back both times. The Pixel shift row in the
+Photo shooting menu shows its label normally.
+
 ## Offline checks
 
 In an emulator with Nikon's original C 3.80 code and the built module:

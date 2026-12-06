@@ -26,7 +26,18 @@
  *
  * Sessions: from the worker tick that sees a half or full press, a capture or
  * movie recording, until 0.5 s after all of them have ended (stills at most
- * 30 s per session; recording until the buffer is full). A session polls
+ * 30 s from the start or the end of a recording; recording until the buffer
+ * is full). A session that ends idle allows the next press at once (build
+ * aba07955 waited for a worker tick without a press, so a press within
+ * about 1 s of a session's end was missed whole). Recording is the recorder phase byte
+ * (0xA18152DC: 0, 1 while recording, 3 for about a second at stop, 0; seen
+ * on camera by the movie shutter log). The recorder word 0xA18E2A5C (desk
+ * map only) is logged in state bit 5 but no longer counts (camera run 1
+ * saved nothing after movie mode; a word staying set is one explanation).
+ * The capture byte and the capture-pending word always count in photo mode.
+ * In movie mode (movie byte set), set and with both raw values unchanged for
+ * 60 s, they are taken as stuck (header stuck bits and time) and stop
+ * counting until a raw value changes or movie mode ends. A session polls
  * every 10 ms and runs the trap log and persistence worker steps once a
  * second after they last finished, as the host's delay(1000) does (they keep
  * their own behavior, their own saves included, as in the base build). The host's own per-tick step
@@ -48,7 +59,9 @@
  * module wait for: no session, press, capture, recording or pixel-shift/merge
  * job, 3 s after the last recording seen, logger streams quiet 3 s. Saves
  * are 15 s apart after new session data, 120 s apart for heartbeats only, at
- * most 60 per power-on.
+ * most 60 per power-on. File version 2: header word 0xEC = stuck bits
+ * (state bits 2 and 3, movie mode only), 0xF0 = when they were last taken
+ * as stuck.
  */
 #ifndef Z7_VR_MOTION_LOG_H
 #define Z7_VR_MOTION_LOG_H
@@ -79,10 +92,10 @@ enum {
     /* Sizes and timing. */
     VMO_NAMES=10u, VMO_DATA=229376u, VMO_TICKS=768u, VMO_RESERVE=1024u,
     VMO_POLL_MS=10u, VMO_TAIL_MS=500u, VMO_STILL_MAX_MS=30000u, VMO_YIELD_MS=1000u, VMO_SNAP_MS=5000u,
-    VMO_BOOT_MS=5000u, VMO_QUIET_MS=3000u, VMO_REC_QUIET_MS=3000u,
+    VMO_BOOT_MS=5000u, VMO_QUIET_MS=3000u, VMO_REC_QUIET_MS=3000u, VMO_STUCK_MS=60000u,
     VMO_SAVE_GAP_MS=15000u, VMO_TICK_SAVE_GAP_MS=120000u, VMO_MAX_SAVES=60u,
     VMO_DENSE_TICKS=512u, VMO_TICK_EVERY=8u, VMO_MAX_DC=7u,
-    VMO_MAGIC=0x4d56375au /* "Z7VM" */, VMO_VERSION=1u
+    VMO_MAGIC=0x4d56375au /* "Z7VM" */, VMO_VERSION=2u
 };
 /* Record types in the data area; every record starts with type, words (its
  * length in 32-bit words). */
@@ -97,8 +110,9 @@ enum { VMO_B_FIRST=1u, VMO_B_INVALID=2u, VMO_B_OVERRUN=4u, VMO_B_COUNT_REVISED=8
 /* State word: press/capture/movie bits, VR mode in bits 8..15, gates << 16. */
 enum { VMO_S_HALF=1u<<0, VMO_S_FULL=1u<<1, VMO_S_CAPTURE=1u<<2, VMO_S_SLOT=1u<<3, VMO_S_MOVIE=1u<<4,
        VMO_S_REC=1u<<5, VMO_S_PHASE=1u<<6, VMO_S_SESSION=1u<<7 };
-#define VMO_S_ACTIVE (VMO_S_HALF|VMO_S_FULL|VMO_S_CAPTURE|VMO_S_SLOT|VMO_S_REC|VMO_S_PHASE)
-#define VMO_S_RECORDING (VMO_S_REC|VMO_S_PHASE)
+#define VMO_S_ACTIVE (VMO_S_HALF|VMO_S_FULL|VMO_S_CAPTURE|VMO_S_SLOT|VMO_S_PHASE)   /* REC: logged only */
+#define VMO_S_RECORDING VMO_S_PHASE
+#define VMO_S_HELD (VMO_S_CAPTURE|VMO_S_SLOT)   /* movie mode: raw values unchanged 60 s = stuck */
 enum { VMO_G_PIXEL=1u<<0, VMO_G_VR=1u<<1, VMO_G_MERGE=1u<<2, VMO_G_TRAP=1u<<3 };
 /* Header flags. */
 enum { VMO_NATIVE=1u<<0, VMO_OFF=1u<<1, VMO_FULL_DATA=1u<<2, VMO_NAMED=1u<<3, VMO_NO_NAME=1u<<4,
@@ -116,8 +130,9 @@ struct z7_vmo_header {                                   /* file offset 0 */
     uint32_t gated_sessions, yields, marker_ms, last_session_ms;  /* 0x80 */
     uint32_t c_first, c_last, now_us_lo, now_us_hi;               /* 0x90 */
     uint32_t addresses[16];                                       /* 0xA0: the RAM this build reads */
-    uint32_t contradictions, count_revisions, early_ticks, reserved0;   /* 0xE0; early_ticks: active ticks in the first 5 s */
-    uint32_t reserved[196];                                       /* 0xF0 */
+    uint32_t contradictions, count_revisions, early_ticks, stuck;   /* 0xE0; early_ticks: active ticks in the first 5 s; stuck: held bits taken as stuck */
+    uint32_t stuck_ms;                                            /* 0xF0: when held bits were last taken as stuck */
+    uint32_t reserved[195];                                       /* 0xF4 */
 };
 _Static_assert(sizeof(struct z7_vmo_header)==0x400,"motion header");
 struct z7_vmo_tick {                 /* heartbeat, 40 bytes, at file offset 0x400 */
@@ -168,6 +183,7 @@ static uint64_t z7_vmo_seen[8];
 static uint32_t z7_vmo_started, z7_vmo_off, z7_vmo_named, z7_vmo_marker, z7_vmo_dirty, z7_vmo_tick_dirty;
 static uint32_t z7_vmo_full, z7_vmo_latch, z7_vmo_rec_ms, z7_vmo_tick_state, z7_vmo_have_c, z7_vmo_last_c;
 static uint32_t z7_vmo_first, z7_vmo_seen_at[8];   /* seen_at: 1 + offset of the slot's stored batch */
+static uint32_t z7_vmo_held_cap, z7_vmo_held_slot, z7_vmo_held_ms, z7_vmo_stuck;   /* raw values, since when, bits taken as stuck */
 
 /* Nikon's code, as in the C 3.80 image: FNV-1a over 32-bit words of each
  * range (tools/audit_z7_vr_motion.py recomputes them from the stock image),
@@ -228,12 +244,23 @@ static uint32_t z7_vmo_gates(void)
     if (z7_tf_armed|z7_tf_pending|z7_tf_owe_up|z7_tf_physical) g|=VMO_G_TRAP;
     return g;
 }
+/* The state word. In movie mode, capture/slot bits whose raw values have not
+ * changed for 60 s are cleared (taken as stuck until a value changes or movie
+ * mode ends; recorded in the header). In photo mode they always count. */
 static uint32_t z7_vmo_state(void)
 {
-    return (uint32_t)(VMO_W(VMO_HALF)!=0u) | (uint32_t)(VMO_W(VMO_FULL)!=0u)<<1 |
-        (uint32_t)(VMO_B(VMO_CAPTURE)!=0u)<<2 | (uint32_t)(VMO_W(VMO_CAPTURE_SLOT)!=0u)<<3 |
+    uint32_t cap=VMO_B(VMO_CAPTURE), slot=VMO_W(VMO_CAPTURE_SLOT);
+    uint32_t st=(uint32_t)(VMO_W(VMO_HALF)!=0u) | (uint32_t)(VMO_W(VMO_FULL)!=0u)<<1 |
+        (uint32_t)(cap!=0u)<<2 | (uint32_t)(slot!=0u)<<3 |
         (uint32_t)(VMO_B(VMO_MOVIE)!=0u)<<4 | (uint32_t)(VMO_W(VMO_REC)!=0u)<<5 |
         (uint32_t)(VMO_B(VMO_PHASE)!=0u)<<6 | (VMO_W(VMO_RAM_VR)&0xffu)<<8 | z7_vmo_gates()<<16;
+    uint32_t now=z7_pn_now(), held=st&VMO_S_HELD;
+    if (cap!=z7_vmo_held_cap || slot!=z7_vmo_held_slot || !(st&VMO_S_MOVIE)) {
+        z7_vmo_held_cap=cap; z7_vmo_held_slot=slot; z7_vmo_held_ms=now; z7_vmo_stuck=0;
+    } else if (held && !z7_vmo_stuck && now-z7_vmo_held_ms>=VMO_STUCK_MS) {
+        z7_vmo_stuck=held; VMO_H.stuck|=held; VMO_H.stuck_ms=now; z7_vmo_tick_dirty=1;
+    }
+    return st&~z7_vmo_stuck;
 }
 /* Card traffic of our own or Nikon's: a press, capture, recording or the 3 s
  * after it, or a pixel-shift or merge job. Naming and saves wait for none. */
@@ -407,6 +434,7 @@ static void z7_vmo_session(uint32_t st)
     s->end_ms=z7_pn_now(); s->end_us_lo=(uint32_t)us; s->end_us_hi=(uint32_t)(us>>32);
     s->end_state=st; s->end_reason=reason; s->c_end=VMO_W(VMO_C);
     if (s->max_poll_gap_ms>VMO_H.max_poll_gap_ms) VMO_H.max_poll_gap_ms=s->max_poll_gap_ms;
+    if (reason==VMO_END_IDLE) z7_vmo_latch=0;    /* 0.5 s without activity: the next press is a new one */
     z7_vmo_dirty=1;
 }
 /* Heartbeat: every tick for 512 ticks, then every 8th or on a state change. */

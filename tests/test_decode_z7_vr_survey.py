@@ -5,8 +5,8 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
-from decode_z7_vr_survey import (HEADER_BYTES, HEADER_FIELDS, MAGIC, RECORD_FORMAT, RECORD_MAGIC, block_check,
-                                 chip_bytes, descriptor, diff_ranges, parse, status_name, summary)
+from decode_z7_vr_survey import (EXT_MAGIC, HEADER_BYTES, HEADER_FIELDS, MAGIC, RECORD_FORMAT, RECORD_MAGIC,
+                                 block_check, chip_bytes, descriptor, diff_ranges, parse, status_name, summary)
 
 FULL = [(0x0000, 0x3000)]
 SMALL = [(0x0fe0, 0xc4), (0x1800, 0x98), (0x1900, 0x410), (0x0000, 0xb00), (0x2000, 0x100)]
@@ -29,11 +29,27 @@ def record(seq, reason, set_, image, valid=None, status=0, vr=1, focal=240, lens
     return head + data
 
 
-def survey(recs, desc=None, **fields):
+def ext_block(gate_log=(), ring=(), magic=EXT_MAGIC, **fields):
+    """The version-2 block at 0x400: counters, gate log at 0x440, ring at 0x500."""
+    b = bytearray(0x400)
+    x = dict(magic=magic, gate_ticks=len(gate_log), ring_count=len(ring))
+    x.update(fields)
+    names = ('magic', 'gate_ticks', 'ring_count', 'first_read_ms', 'marker_ms', 'stop_ms', 'stop_state', 'stop_busy',
+             'stop_slot', 'vr_aborts')
+    struct.pack_into('<10I', b, 0, *[x.get(k, 0) for k in names])
+    for i, w in enumerate(gate_log):
+        struct.pack_into('<I', b, 0x40 + 4 * i, w)
+    for i, e in enumerate(ring):
+        struct.pack_into('<4I', b, 0x100 + 16 * i, *e)
+    return bytes(b)
+
+
+def survey(recs, desc=None, ext=None, **fields):
     data = b''.join(recs)
+    start = HEADER_BYTES + (0x400 if ext is not None else 0)
     h = dict.fromkeys(HEADER_FIELDS, 0)
-    h.update(magic=MAGIC, version=1, header_bytes=HEADER_BYTES, record_bytes=64, records=len(recs),
-             data_used=len(data), data_size=262144, chunk=128, file_bytes=HEADER_BYTES + len(data), flags=0x13,
+    h.update(magic=MAGIC, version=2 if ext is not None else 1, header_bytes=start, record_bytes=64, records=len(recs),
+             data_used=len(data), data_size=262144, chunk=128, file_bytes=start + len(data), flags=0x13,
              sends=133, completions=133, read_ms_total=266, reads_timed=133)
     h.update(fields)
     head = bytearray(HEADER_BYTES)
@@ -44,7 +60,7 @@ def survey(recs, desc=None, **fields):
     desc = desc if desc is not None else bytes(range(0x104 - 0x100)) + bytes(0x100)
     head[0x100:0x204] = desc
     head[0x280:0x384] = desc
-    return bytes(head) + data
+    return bytes(head) + (ext if ext is not None else b'') + data
 
 
 class ParseTests(unittest.TestCase):
@@ -123,6 +139,50 @@ class ParseTests(unittest.TestCase):
         self.assertEqual((s3['header']['file_name'], s3['header']['stop_named']), ('Z7VRMAP3.DAT', 'no free file name'))
         self.assertEqual(status_name(0x102), 'timeout')
         self.assertEqual(status_name(3), 'device status 3')
+
+
+class Version2Tests(unittest.TestCase):
+    def test_marker_only_file(self):
+        gate_log = [0x81 | 0 << 9 | 1 << 12 | 52 << 16, 0x01 | 1 << 8 | 1 << 9 | 1 << 12 | 61 << 16]
+        s = summary(parse(survey([], ext=ext_block(gate_log, marker_ms=5200), sends=0, completions=0,
+                                 read_ms_total=0, reads_timed=0)))
+        v = s['version2']
+        self.assertEqual((s['header']['version'], s['records'], v['marker_ms'], v['gate_ticks']), (2, [], 5200, 2))
+        self.assertEqual(v['gate_log'][0], dict(t_s=5.2, gates=['pixel shift', 'VR off or unsettled'], idle=False,
+                                                vr_mode='Off', named=True))
+        self.assertEqual((v['gate_log'][1]['idle'], v['gate_log'][1]['vr_mode']), (True, 'Normal'))
+        self.assertIsNone(v['stop'])
+        self.assertEqual(status_name(0x280), 'gated: VR off or unsettled')
+
+    def test_records_after_block_and_service_ring(self):
+        img = chip_image()
+        ring = [(90000, 9 | 1 << 8 | 3 << 16, 0, 0x2000_0001), (91000, 1 | 1 << 8, 0, 0)]
+        x = ext_block(ring=ring, first_read_ms=6000, stop_ms=86600, stop_state=9 | 2 << 8 | 3 << 16,
+                      stop_busy=0, stop_slot=0x2000_0001, vr_aborts=1)
+        p = parse(survey([record(0, 1, 1, img), record(1, 2, 1, img, valid=29 * 128, status=0x102)], ext=x,
+                         timeouts=1, flags=0x17, stop_reason=1))
+        self.assertEqual(p['records'][0]['offset'], 0x800)
+        self.assertEqual(bytes(chip_bytes(p['records'][0], p['ranges'])[a] for a in range(0x3000)), img)
+        s = summary(p)
+        v = s['version2']
+        self.assertEqual(s['header']['stop_named'], 'a timeout')
+        self.assertEqual(v['stop'], dict(state_byte=9, vr_mode='Sport', slot_set=True, slot_ours=True,
+                                         half_press=False, busy=0, slot='0x20000001', idle=False))
+        self.assertEqual([(e['ms'], e['idle']) for e in v['ring']], [(90000, False), (91000, True)])
+        self.assertEqual((v['first_read_ms'], v['vr_aborts']), (6000, 1))
+        self.assertEqual(s['records'][1]['status_named'], 'timeout')
+
+    def test_rejects_bad_version2_files(self):
+        img = chip_image()
+        good = survey([record(0, 1, 1, img)], ext=ext_block())
+        parse(good)
+        self.assertRaises(ValueError, parse, survey([record(0, 1, 1, img)], ext=ext_block(magic=0)))
+        self.assertRaises(ValueError, parse, survey([], ext=ext_block(gate_ticks=49)))
+        self.assertRaises(ValueError, parse, survey([], ext=ext_block(ring_count=49)))
+        self.assertRaises(ValueError, parse, survey([record(0, 1, 1, img)], ext=ext_block(), header_bytes=0x400))
+        self.assertRaises(ValueError, parse, survey([record(0, 1, 1, img)], header_bytes=0x800))
+        self.assertRaises(ValueError, parse, survey([record(0, 1, 1, img)], version=3))
+        self.assertRaises(ValueError, parse, good[:0x7fc])
 
 
 if __name__ == '__main__':

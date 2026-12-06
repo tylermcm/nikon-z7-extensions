@@ -21,8 +21,23 @@
  *    command log 0x1900..0x1D0F, block A 0x0000..0x0AFF, block B
  *    0x2000..0x20FF): 300 ms after the worker sees a half-press, then every
  *    500 ms while it is held, at most 6 per press.
- * A dump stops at the first non-zero status, timeout or gate. Two timeouts
- * or three device errors stop the survey for this power-on.
+ * A dump stops at the first non-zero status, timeout or gate. The first
+ * timeout or the third device error stops the survey for this power-on.
+ *
+ * Version 2 (after the Dec 5 camera run, where the chip went quiet after
+ * Vibration reduction was set Off and Nikon's service stayed busy):
+ *  - no read while Vibration reduction is Off, not Normal or Sport, changed
+ *    within the last two worker ticks, or not bound to Nikon's getter; a dump
+ *    in progress stops at the next read;
+ *  - the first timeout stops the survey; the service state at that moment
+ *    and on later ticks (every tick for 32 ticks, then every 8th, 48 entries)
+ *    goes to the file, so it shows whether Nikon's service recovers;
+ *  - the gate bits of every tick until the first read are logged, and the
+ *    file is named and a header-only marker saved about 5 s after start even
+ *    while a read gate holds (only a half or full press, a capture, movie
+ *    mode, a running pixel-shift sequence or merge, or a busy logger stream
+ *    delays them).
+ *  File version 2: the 1 KiB header, a 1 KiB version-2 block, then records.
  *
  * Idle (sends nothing) while Pixel shift is on, armed, capturing or owns
  * the exposure; while a VR move or restore is running or owed; while a merge
@@ -56,10 +71,11 @@ enum {
     VRS_CHIP_END=0x3000u, VRS_CHUNK=128u,
     VRS_DATA=262144u, VRS_FULL_BYTES=0x3000u, VRS_SMALL_BYTES=0x116cu,
     VRS_MAX_FULL=8u, VRS_MAX_VR=4u, VRS_MAX_LENS=3u, VRS_MAX_SMALL=36u, VRS_PER_PRESS=6u,
-    VRS_MAX_SAVES=40u, VRS_MAX_TIMEOUTS=2u, VRS_MAX_ERRORS=3u,
+    VRS_MAX_SAVES=40u, VRS_MAX_TIMEOUTS=1u, VRS_MAX_ERRORS=3u,
+    VRS_GATE_LOG=48u, VRS_RING=48u, VRS_RING_DENSE=32u, VRS_RING_EVERY=8u, VRS_EXT_MAGIC=0x32585356u /* "VSX2" */,
     VRS_BOOT_MS=5000u, VRS_PERIOD_MS=500u, VRS_SETTLE_MS=300u, VRS_READ_TIMEOUT_MS=500u,
     VRS_IDLE_WAIT_MS=60u, VRS_QUIET_MS=3000u, VRS_SAVE_GAP_MS=10000u, VRS_STABLE_TICKS=2u,
-    VRS_MAGIC=0x5356375au /* "Z7VS" */, VRS_RECORD_MAGIC=0x31525356u /* "VSR1" */, VRS_VERSION=1u,
+    VRS_MAGIC=0x5356375au /* "Z7VS" */, VRS_RECORD_MAGIC=0x31525356u /* "VSR1" */, VRS_VERSION=2u,
     VRS_WAITING=0xffffffffu
 };
 /* Read results: 0 ok, 1..0xFF the device status byte. */
@@ -72,7 +88,7 @@ enum { VRS_NATIVE=1u<<0, VRS_BOUND=1u<<1, VRS_STOPPED=1u<<2, VRS_AREA_FULL=1u<<3
 enum { VRS_STOP_TIMEOUTS=1u, VRS_STOP_ERRORS=2u, VRS_STOP_NATIVE=3u, VRS_STOP_NO_NAME=4u };
 /* Gate bits (a gated record has status VRS_GATED | bits). */
 enum { VRS_G_PIXEL=1u<<0, VRS_G_VR=1u<<1, VRS_G_MERGE=1u<<2, VRS_G_TRAP=1u<<3,
-       VRS_G_CAPTURE=1u<<4, VRS_G_MOVIE=1u<<5, VRS_G_HALF=1u<<6 };
+       VRS_G_CAPTURE=1u<<4, VRS_G_MOVIE=1u<<5, VRS_G_HALF=1u<<6, VRS_G_VR_OFF=1u<<7 };
 
 struct z7_vrs_request {          /* BodyVr request, 40 bytes (as vr_move_test.h) */
     uint16_t opcode, reserved;
@@ -109,8 +125,18 @@ struct z7_vrs_record {
     uint32_t vr_mode, focal, lens, d2;   /* d2: D2 sel0, sel1, flags, service byte */
 };
 _Static_assert(sizeof(struct z7_vrs_record)==64,"survey record");
-static _Alignas(64) struct { struct z7_vrs_header h; uint8_t data[VRS_DATA]; } z7_vrs_file;
+struct z7_vrs_ring { uint32_t ms, state, busy, slot; };   /* state: see z7_vrs_state() */
+struct z7_vrs_ext {                  /* file offset 0x400, version 2 */
+    uint32_t magic, gate_ticks, ring_count, first_read_ms;      /* 0x400 */
+    uint32_t marker_ms, stop_ms, stop_state, stop_busy;         /* 0x410: service at the first timeout */
+    uint32_t stop_slot, vr_aborts, reserved[6];                 /* 0x420 */
+    uint32_t gate_log[VRS_GATE_LOG];                            /* 0x440: one per tick until the first read */
+    struct z7_vrs_ring ring[VRS_RING];                          /* 0x500: after the survey stops */
+};
+_Static_assert(sizeof(struct z7_vrs_ext)==0x400,"survey v2 block");
+static _Alignas(64) struct { struct z7_vrs_header h; struct z7_vrs_ext x; uint8_t data[VRS_DATA]; } z7_vrs_file;
 #define VRS_H z7_vrs_file.h
+#define VRS_X z7_vrs_file.x
 static const uint16_t z7_vrs_full[][2]={{0x0000u,0x3000u}};
 static const uint16_t z7_vrs_small[][2]={
     {0x0fe0u,0x00c4u},{0x1800u,0x0098u},{0x1900u,0x0410u},{0x0000u,0x0b00u},{0x2000u,0x0100u}};
@@ -120,6 +146,7 @@ static _Alignas(64) uint8_t z7_vrs_output[VRS_CHUNK];
 static struct z7_vrs_request z7_vrs_request;
 volatile uint32_t z7_vrs_reply, z7_vrs_waiting;
 static uint32_t z7_vrs_named, z7_vrs_started, z7_vrs_off, z7_vrs_dirty, z7_vrs_in_press, z7_vrs_seq;
+static uint32_t z7_vrs_marker, z7_vrs_ring_ticks;
 static uint32_t z7_vrs_boot_pending, z7_vrs_vr_pending, z7_vrs_lens_pending;
 static uint32_t z7_vrs_vr_stable, z7_vrs_lens_stable, z7_vrs_last_vr, z7_vrs_last_focal, z7_vrs_last_lens;
 
@@ -159,6 +186,33 @@ static uint32_t z7_vrs_gates(uint32_t press)
     if (g) VRS_H.gate_last=g;
     return g;
 }
+/* Reads also need Vibration reduction Normal or Sport, unchanged for two
+ * worker ticks, and bound to Nikon's getter (the chip went quiet with VR Off). */
+static uint32_t z7_vrs_vr_gate(void)
+{
+    uint32_t vr=VRS_W(VRS_RAM_VR);
+    return !VRS_H.bindings || vr-1u>1u || vr!=z7_vrs_last_vr || z7_vrs_vr_stable<VRS_STABLE_TICKS ? VRS_G_VR_OFF : 0u;
+}
+static uint32_t z7_vrs_read_gates(uint32_t press)
+{
+    uint32_t g=z7_vrs_gates(press)|z7_vrs_vr_gate();
+    if (g) VRS_H.gate_last=g;
+    return g;
+}
+/* Service byte, VR mode, callback slot set / holding our callback, half-press. */
+static uint32_t z7_vrs_state(void)
+{
+    uint32_t slot=VRS_W(VRS_SLOT);
+    return VRS_B(VRS_SERVICE) | (VRS_W(VRS_RAM_VR)&0xffu)<<8 | (uint32_t)(slot!=0u)<<16 |
+        (uint32_t)(slot==(uint32_t)(uintptr_t)z7_vrs_complete)<<17 | (uint32_t)(VRS_W(VRS_HALF)!=0u)<<18;
+}
+/* Naming and the marker wait only for card traffic: a press, a capture,
+ * movie mode, a pixel-shift sequence or a merge. */
+static uint32_t z7_vrs_marker_block(void)
+{
+    return VRS_W(VRS_HALF) || VRS_W(VRS_FULL) || VRS_B(VRS_CAPTURE) || VRS_W(VRS_CAPTURE_SLOT) ||
+        VRS_B(VRS_MOVIE) || z7_pm_running || z7_pn_job_active || z7_pmg_state==PMG_RUNNING || z7_pmg_request;
+}
 /* One F040 read of 1..128 bytes inside 0x0000..0x2FFF; waits for Nikon's
  * completion. Returns 0 (bytes copied to out) or a status. */
 static uint32_t z7_vrs_read(uint32_t address, uint32_t length, uint8_t *out)
@@ -179,6 +233,7 @@ static uint32_t z7_vrs_read(uint32_t address, uint32_t length, uint8_t *out)
     __atomic_store_n(&z7_vrs_waiting,1u,__ATOMIC_RELEASE);
     ++VRS_H.sends;
     uint32_t start=z7_pn_now();
+    if (!VRS_X.first_read_ms) VRS_X.first_read_ms=start;
     if (!VRS_F(VRS_SEND,uint32_t,const struct z7_vrs_request *,void (*)(uint32_t,const uint8_t *))
             (&z7_vrs_request,z7_vrs_complete)) {
         __atomic_store_n(&z7_vrs_waiting,0u,__ATOMIC_RELEASE);
@@ -198,7 +253,12 @@ static uint32_t z7_vrs_read(uint32_t address, uint32_t length, uint8_t *out)
         }
         if (ms>=VRS_READ_TIMEOUT_MS) {
             __atomic_store_n(&z7_vrs_waiting,0u,__ATOMIC_RELEASE);
-            ++VRS_H.timeouts; return VRS_TIMEOUT;
+            ++VRS_H.timeouts;
+            if (!VRS_X.stop_ms) {           /* Nikon's service right after our first timeout */
+                VRS_X.stop_ms=z7_pn_now(); VRS_X.stop_state=z7_vrs_state();
+                VRS_X.stop_busy=VRS_W(VRS_BUSY); VRS_X.stop_slot=VRS_W(VRS_SLOT);
+            }
+            return VRS_TIMEOUT;
         }
         z7_vrs_sleep(1);
     }
@@ -230,8 +290,11 @@ static uint32_t z7_vrs_dump(uint32_t reason, uint32_t set, uint32_t press, uint3
     for (uint32_t k=0;k<n && !status;++k) {
         uint32_t a=r[k][0], end=a+r[k][1];
         while (a<end) {
-            uint32_t g=z7_vrs_gates(reason==VRS_PRESS);
-            if (g) { ++VRS_H.gated; status=VRS_GATED|g; e->fail_address=a; break; }
+            uint32_t g=z7_vrs_read_gates(reason==VRS_PRESS);
+            if (g) {
+                ++VRS_H.gated; if (g&VRS_G_VR_OFF) ++VRS_X.vr_aborts;
+                status=VRS_GATED|g; e->fail_address=a; break;
+            }
             uint32_t len=end-a>VRS_CHUNK ? VRS_CHUNK : end-a;
             ++e->reads;
             uint32_t s=z7_vrs_read(a,len,p);
@@ -257,7 +320,7 @@ static void z7_vrs_press_session(void)
     z7_vrs_sleep(VRS_SETTLE_MS);
     for (uint32_t i=0;i<VRS_PER_PRESS && !z7_vrs_off;++i) {
         if (VRS_H.small_dumps>=VRS_MAX_SMALL) { ++VRS_H.dropped; return; }
-        if (z7_vrs_gates(1)) return;
+        if (z7_vrs_read_gates(1)) return;
         uint32_t start=z7_pn_now();
         ++VRS_H.small_dumps;
         if (z7_vrs_dump(VRS_PRESS,VRS_SET_SMALL,press,i)) return;
@@ -284,16 +347,17 @@ static uint32_t z7_vrs_pick(void)
     z7_vrs_path[0]=0;
     return 0;
 }
-static void z7_vrs_save(uint32_t now)
+static uint32_t z7_vrs_quiet(uint32_t now)
 {
-    if (!z7_vrs_named || !z7_vrs_dirty || VRS_H.saves+VRS_H.save_errors>=VRS_MAX_SAVES) return;
-    if (VRS_H.saves+VRS_H.save_errors && now-VRS_H.last_save_ms<VRS_SAVE_GAP_MS) return;
-    if (z7_vrs_gates(0)) return;
     for (uint32_t i=0;i<3u;++i)
-        if ((z7_tl_stream[i].version&1u) || now-z7_tl_stream[i].last_ms<VRS_QUIET_MS) return;
+        if ((z7_tl_stream[i].version&1u) || now-z7_tl_stream[i].last_ms<VRS_QUIET_MS) return 0;
+    return 1;
+}
+static void z7_vrs_write(uint32_t now)
+{
     for (uint32_t i=0;i<VRS_DESC_BYTES;++i) VRS_H.desc_last[i]=VRS_B(VRS_DESC+i);
     VRS_H.desc_last_ms=now; VRS_H.now_ms=now;
-    VRS_H.file_bytes=sizeof(VRS_H)+VRS_H.data_used;
+    VRS_H.file_bytes=sizeof(VRS_H)+sizeof(VRS_X)+VRS_H.data_used;
     VRS_H.last_save_ms=now; z7_vrs_dirty=0;
     uint32_t bytes=VRS_H.file_bytes, actual=0;
     VRS_F(VRS_CLEAN,void,const void *,uint32_t)(&z7_vrs_file,bytes);
@@ -306,11 +370,36 @@ static void z7_vrs_save(uint32_t now)
     if (r) { ++VRS_H.save_errors; z7_vrs_dirty=1; }
     else ++VRS_H.saves;
 }
+static void z7_vrs_save(uint32_t now)
+{
+    if (!z7_vrs_named || !z7_vrs_dirty || VRS_H.saves+VRS_H.save_errors>=VRS_MAX_SAVES) return;
+    if (VRS_H.saves+VRS_H.save_errors && now-VRS_H.last_save_ms<VRS_SAVE_GAP_MS) return;
+    if (z7_vrs_gates(0) || !z7_vrs_quiet(now)) return;
+    z7_vrs_write(now);
+}
+/* Until the first read: the gate bits, idle, VR mode and named flag of each tick. */
+static void z7_vrs_log_gates(uint32_t now)
+{
+    uint32_t n=VRS_X.gate_ticks, vr=VRS_W(VRS_RAM_VR);
+    if (VRS_H.sends || n>=VRS_GATE_LOG) return;
+    VRS_X.gate_log[n]=((z7_vrs_gates(0)|z7_vrs_vr_gate())&0xffu) | z7_vrs_idle()<<8 | (vr>7u?7u:vr)<<9 |
+        (uint32_t)(z7_vrs_named!=0u)<<12 | (now/100u&0xffffu)<<16;
+    VRS_X.gate_ticks=n+1; z7_vrs_dirty=1;
+}
+/* After a stop: Nikon's service state every tick for 32 ticks, then every 8th. */
+static void z7_vrs_log_ring(uint32_t now)
+{
+    uint32_t n=VRS_X.ring_count, k=++z7_vrs_ring_ticks;
+    if (n>=VRS_RING || (k>VRS_RING_DENSE && (k-VRS_RING_DENSE)%VRS_RING_EVERY)) return;
+    struct z7_vrs_ring *e=&VRS_X.ring[n];
+    e->ms=now; e->state=z7_vrs_state(); e->busy=VRS_W(VRS_BUSY); e->slot=VRS_W(VRS_SLOT);
+    VRS_X.ring_count=n+1; z7_vrs_dirty=1;
+}
 static void z7_vrs_start(uint32_t now)
 {
     z7_vrs_started=1;
     struct z7_vrs_header *h=&VRS_H;
-    h->magic=VRS_MAGIC; h->version=VRS_VERSION; h->header_bytes=sizeof(*h);
+    h->magic=VRS_MAGIC; h->version=VRS_VERSION; h->header_bytes=sizeof(*h)+sizeof(VRS_X); VRS_X.magic=VRS_EXT_MAGIC;
     h->record_bytes=sizeof(struct z7_vrs_record); h->data_size=VRS_DATA; h->chunk=VRS_CHUNK;
     h->boot_ms=now;
     h->ranges[0][0][0]=z7_vrs_full[0][0]; h->ranges[0][0][1]=z7_vrs_full[0][1];
@@ -333,7 +422,7 @@ __attribute__((noinline,used)) static void z7_vrs_worker(void)
 {
     uint32_t now=z7_pn_now();
     if (!z7_vrs_started) { z7_vrs_start(now); return; }
-    if (z7_vrs_off) { z7_vrs_save(now); return; }   /* a named, stopped survey keeps its log */
+    if (z7_vrs_off && !z7_vrs_named) return;     /* firmware mismatch or no free name: no file calls */
     ++VRS_H.ticks;
     if (VRS_H.bindings) {
         uint32_t vr=VRS_W(VRS_RAM_VR), focal=VRS_W(VRS_RAM_FOCAL), lens=VRS_W(VRS_RAM_LENS);
@@ -344,19 +433,27 @@ __attribute__((noinline,used)) static void z7_vrs_worker(void)
             z7_vrs_last_focal=focal; z7_vrs_last_lens=lens; z7_vrs_lens_stable=0; z7_vrs_lens_pending=1;
         } else if (z7_vrs_lens_stable<VRS_STABLE_TICKS) ++z7_vrs_lens_stable;
     }
-    if (!z7_vrs_named) {                         /* the file is named before any read */
-        if (now-VRS_H.boot_ms<VRS_BOOT_MS || z7_vrs_gates(0)) return;
+    z7_vrs_log_gates(now);
+    if (!z7_vrs_named) {                         /* the file is named before any read; a marker follows */
+        if (now-VRS_H.boot_ms<VRS_BOOT_MS || z7_vrs_marker_block()) return;
         if (!z7_vrs_pick()) { z7_vrs_off=1; VRS_H.flags|=VRS_STOPPED; VRS_H.stop_reason=VRS_STOP_NO_NAME; return; }
+        z7_vrs_marker=1;
     }
+    if (z7_vrs_marker) {                         /* header-only marker before any read, read gates or not */
+        if (z7_vrs_marker_block() || !z7_vrs_quiet(now)) return;
+        z7_vrs_marker=0; VRS_X.marker_ms=now; z7_vrs_write(now);
+        return;
+    }
+    if (z7_vrs_off) { z7_vrs_log_ring(now); z7_vrs_save(now); return; }   /* a stopped survey keeps logging */
     if (VRS_W(VRS_HALF)) {                       /* one session per press */
-        if (!z7_vrs_in_press && !z7_vrs_gates(1) && z7_vrs_idle()) { z7_vrs_in_press=1; z7_vrs_press_session(); }
+        if (!z7_vrs_in_press && !z7_vrs_read_gates(1) && z7_vrs_idle()) { z7_vrs_in_press=1; z7_vrs_press_session(); }
         return;
     }
     z7_vrs_in_press=0;
     uint32_t reason=z7_vrs_boot_pending && now-VRS_H.boot_ms>=VRS_BOOT_MS ? VRS_BOOT :
         z7_vrs_vr_pending && z7_vrs_vr_stable>=VRS_STABLE_TICKS ? VRS_VR_MODE :
         z7_vrs_lens_pending && z7_vrs_lens_stable>=VRS_STABLE_TICKS ? VRS_LENS : 0u;
-    if (reason && !z7_vrs_gates(0) && z7_vrs_idle()) {   /* Nikon's service must be idle to start */
+    if (reason && !z7_vrs_read_gates(0) && z7_vrs_idle()) {   /* Nikon's service must be idle to start */
         uint32_t *owed=reason==VRS_BOOT ? &z7_vrs_boot_pending : reason==VRS_VR_MODE ? &z7_vrs_vr_pending : &z7_vrs_lens_pending;
         uint32_t *count=reason==VRS_VR_MODE ? &VRS_H.vr_mode_dumps : reason==VRS_LENS ? &VRS_H.lens_dumps : 0;
         uint32_t cap=reason==VRS_VR_MODE ? VRS_MAX_VR : VRS_MAX_LENS;

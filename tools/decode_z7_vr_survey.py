@@ -8,8 +8,13 @@ new file each power-on (Z7VRMAP.DAT, then Z7VRMAP1..9.DAT; header file_index):
       copies of main RAM 0xA18B592C..0xA18B5A2F (the BodyVr descriptor table;
       F041 write entry at +0xA8: cmd +0xAA, sub +0xAB; F040 read entry at
       +0xE4: cmd +0xE6, sub +0xE7), at the first worker tick and at the save;
-  records: a 64-byte header, then the bytes read, in the set's range order.
-      A dump that stopped early keeps only what it read (bytes == valid).
+  version 2 only, at 0x400 (1024 bytes): the time of the header-only marker
+      save, the gate bits of every worker tick until the first read, Nikon's
+      BodyVr service state at the first timeout and on later ticks (a ring of
+      48), and how many dumps a VR Off change stopped;
+  records (from header_bytes: 0x400 in version 1, 0x800 in version 2): a
+      64-byte header, then the bytes read, in the set's range order. A dump
+      that stopped early keeps only what it read (bytes == valid).
 
 Output (a new directory under .private/): summary.json, and one .bin per
 record holding exactly the bytes read. With --defaults DIR (holding
@@ -21,8 +26,12 @@ import json
 import struct
 from pathlib import Path
 
-MAGIC, VERSION, RECORD_MAGIC = 0x5356375a, 1, 0x31525356
+MAGIC, VERSION, RECORD_MAGIC, EXT_MAGIC = 0x5356375a, 2, 0x31525356, 0x32585356
 HEADER_BYTES, RECORD_BYTES, DESC_BYTES = 0x400, 64, 0x104
+VERSIONS = {1: HEADER_BYTES, 2: HEADER_BYTES + 0x400}   # version: header_bytes (records start there)
+EXT_FIELDS = ('magic', 'gate_ticks', 'ring_count', 'first_read_ms', 'marker_ms', 'stop_ms', 'stop_state', 'stop_busy',
+              'stop_slot', 'vr_aborts')
+GATE_LOG, RING = 48, 48
 DESC_ADDRESS = 0xa18b592c
 HEADER_FIELDS = (
     'magic', 'version', 'header_bytes', 'record_bytes', 'file_bytes', 'records', 'data_used', 'data_size',
@@ -39,7 +48,8 @@ REASONS = {1: 'boot', 2: 'vr-mode', 3: 'half-press', 4: 'lens'}
 SETS = {1: 'full', 2: 'half-press'}
 FLAGS = {1: 'native', 2: 'bound', 4: 'stopped', 8: 'area-full', 16: 'descriptor-copied'}
 STOPS = {0: None, 1: 'two timeouts', 2: 'three device errors', 3: 'firmware mismatch', 4: 'no free file name'}
-GATES = {1: 'pixel shift', 2: 'VR move', 4: 'merge', 8: 'trap', 16: 'capture', 32: 'movie', 64: 'half-press'}
+GATES = {1: 'pixel shift', 2: 'VR move', 4: 'merge', 8: 'trap', 16: 'capture', 32: 'movie', 64: 'half-press',
+         128: 'VR off or unsettled'}
 VR_MODES = {0: 'Off', 1: 'Normal', 2: 'Sport'}
 BLOCKS = {'A': (0x0000, 0x0b00), 'B': (0x2000, 0x0100)}
 
@@ -63,12 +73,21 @@ def parse(data):
         raise ValueError('shorter than the header')
     words = struct.unpack_from('<%dI' % len(HEADER_FIELDS), data, 0)
     h = dict(zip(HEADER_FIELDS, words))
-    if h['magic'] != MAGIC or h['version'] != VERSION:
-        raise ValueError('not a version-1 survey file')
-    if h['header_bytes'] != HEADER_BYTES or h['record_bytes'] != RECORD_BYTES:
+    if h['magic'] != MAGIC or h['version'] not in VERSIONS:
+        raise ValueError('not a version-1 or version-2 survey file')
+    start = VERSIONS[h['version']]
+    if h['header_bytes'] != start or h['record_bytes'] != RECORD_BYTES:
         raise ValueError('unexpected header or record size')
-    if h['file_bytes'] != HEADER_BYTES + h['data_used'] or h['file_bytes'] > len(data) or h['data_used'] > h['data_size']:
+    if h['file_bytes'] != start + h['data_used'] or h['file_bytes'] > len(data) or h['data_used'] > h['data_size']:
         raise ValueError('file size does not match the header')
+    ext = None
+    if h['version'] >= 2:
+        ext = dict(zip(EXT_FIELDS, struct.unpack_from('<%dI' % len(EXT_FIELDS), data, 0x400)))
+        if ext['magic'] != EXT_MAGIC or ext['gate_ticks'] > GATE_LOG or ext['ring_count'] > RING:
+            raise ValueError('bad version-2 block')
+        ext['gate_log'] = list(struct.unpack_from('<%dI' % ext['gate_ticks'], data, 0x440))
+        ext['ring'] = [dict(zip(('ms', 'state', 'busy', 'slot'), struct.unpack_from('<4I', data, 0x500 + 16 * i)))
+                       for i in range(ext['ring_count'])]
     ranges = {}
     for s in (1, 2):
         rs = []
@@ -82,7 +101,7 @@ def parse(data):
         ranges[s] = rs
     desc_first = data[0x100:0x100 + DESC_BYTES]
     desc_last = data[0x280:0x280 + DESC_BYTES]
-    records, offset, end = [], HEADER_BYTES, HEADER_BYTES + h['data_used']
+    records, offset, end = [], start, start + h['data_used']
     while offset < end:
         if offset + RECORD_BYTES > end:
             raise ValueError('record header runs past the data')
@@ -98,7 +117,7 @@ def parse(data):
         offset += RECORD_BYTES + r['bytes']
     if len(records) != h['records']:
         raise ValueError('record count does not match the header')
-    return dict(header=h, ranges=ranges, desc_first=desc_first, desc_last=desc_last, records=records)
+    return dict(header=h, ranges=ranges, desc_first=desc_first, desc_last=desc_last, records=records, ext=ext)
 
 
 def chip_bytes(record, ranges):
@@ -158,11 +177,27 @@ def block_check(memory, defaults=None):
     return out
 
 
+def service(state, busy=None, slot=None):
+    """A version-2 service word: state byte, VR mode, callback slot set / ours, half-press."""
+    e = dict(state_byte=state & 255, vr_mode=VR_MODES.get(state >> 8 & 255, state >> 8 & 255),
+             slot_set=bool(state >> 16 & 1), slot_ours=bool(state >> 17 & 1), half_press=bool(state >> 18 & 1))
+    if busy is not None:
+        e.update(busy=busy, slot='0x%08x' % slot, idle=e['state_byte'] == 1 and busy != 1 and not slot)
+    return e
+
+
+def gate_tick(word):
+    """A version-2 gate-log word: gate bits, service idle, VR mode, file named, time in 0.1 s."""
+    return dict(t_s=(word >> 16) / 10, gates=bits(word & 255, GATES), idle=bool(word >> 8 & 1),
+                vr_mode=VR_MODES.get(word >> 9 & 7, word >> 9 & 7), named=bool(word >> 12 & 1))
+
+
 def summary(parsed, defaults=None):
     h, ranges = parsed['header'], parsed['ranges']
     hs = dict(h)
     hs['flags_named'] = bits(h['flags'], FLAGS)
-    hs['stop_named'] = STOPS.get(h['stop_reason'], h['stop_reason'])
+    hs['stop_named'] = 'a timeout' if h['version'] >= 2 and h['stop_reason'] == 1 else \
+        STOPS.get(h['stop_reason'], h['stop_reason'])
     hs['gate_last_named'] = bits(h['gate_last'], GATES)
     hs['read_ms_mean'] = round(h['read_ms_total'] / h['reads_timed'], 2) if h['reads_timed'] else None
     hs['vr_mode_named'] = VR_MODES.get(h['vr_mode'])
@@ -170,6 +205,13 @@ def summary(parsed, defaults=None):
     out = dict(header=hs, ranges={SETS[s]: [('0x%04x' % a, n) for a, n in r] for s, r in ranges.items()},
                descriptor_first=descriptor(parsed['desc_first']), descriptor_last=descriptor(parsed['desc_last']),
                records=[])
+    x = parsed.get('ext')
+    if x:
+        out['version2'] = dict(
+            marker_ms=x['marker_ms'], first_read_ms=x['first_read_ms'], vr_aborts=x['vr_aborts'],
+            gate_ticks=x['gate_ticks'], gate_log=[gate_tick(w) for w in x['gate_log']],
+            stop_ms=x['stop_ms'], stop=service(x['stop_state'], x['stop_busy'], x['stop_slot']) if x['stop_ms'] else None,
+            ring=[dict(ms=e['ms'], **service(e['state'], e['busy'], e['slot'])) for e in x['ring']])
     previous = {}
     for r in parsed['records']:
         mem = chip_bytes(r, ranges)
@@ -210,7 +252,7 @@ def main():
         (out / ('rec%03d_%s_%s.bin' % (r['seq'], REASONS.get(r['reason'], 'r%d' % r['reason']),
                                        SETS[r['set']]))).write_bytes(r['data'])
     h = result['header']
-    print(json.dumps(dict(records=len(parsed['records']), sends=h['sends'], errors=h['errors'],
+    print(json.dumps(dict(version=h['version'], records=len(parsed['records']), sends=h['sends'], errors=h['errors'],
                           timeouts=h['timeouts'], read_ms_mean=h['read_ms_mean'], flags=h['flags_named'])))
 
 

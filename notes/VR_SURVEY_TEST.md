@@ -92,8 +92,8 @@ changes, and they give it time to save.
 
 ## Camera result (December 5)
 
-Two survey files came back: a short first power-on (one memory read at start)
-and the test itself (27 reads, about 1,200 requests of 128 bytes).
+Two survey files came back: a short first power-on (one memory snapshot at
+start) and the test itself (27 snapshots, about 1,100 requests of 128 bytes).
 
 - The 128-byte reads work: no errors, about 5 ms each.
 - Nikon's write command for the chip is a plain memory write, not the one

@@ -1,6 +1,7 @@
 # VR survey (read-only): camera test
 
-Status: **built, not staged.** Staging needs your typed OK.
+Status: **camera-run once on December 5** (results below). Staged with the owner's
+"stage the card for this survey".
 
 Module `fb373957…` (97,608 bytes). It is your current combined build
 (trap focus a14 plus pixel shift with the release-key fix, `a194c556`) with
@@ -88,3 +89,27 @@ changes, and they give it time to save.
   errors).
 - Not known yet: how fast the chip answers 128-byte reads, and whether a read
   in progress makes Nikon's own VR commands wait. The log records both.
+
+## Camera result (December 5)
+
+Two survey files came back: a short first power-on (one memory read at start)
+and the test itself (27 reads, about 1,200 requests of 128 bytes).
+
+- The 128-byte reads work: no errors, about 5 ms each.
+- Nikon's write command for the chip is a plain memory write, not the one
+  that saves to the chip's flash.
+- The chip's tuning table matches its built-in defaults exactly, so it holds
+  no per-camera data. The second, smaller table holds this camera's factory
+  calibration, as expected; it is never written.
+- Neither table changed between Normal, Sport and half-press. Nikon switches
+  modes with a command to the chip; the table values stay the same.
+- Turning the camera off resets the chip: its memory starts fresh at every
+  power-on. A memory-only change would not survive a power cycle.
+- **With Vibration reduction Off, the chip stopped answering** partway
+  through a read. The survey then found Nikon's VR service busy for the rest
+  of that power-on and recorded nothing more. Nikon's own VR commands may
+  have waited too until the camera was turned off. The next survey build
+  must not read with Vibration reduction Off and must stop after the first
+  unanswered read.
+- The last step (power on again for 20 seconds) left no file.
+

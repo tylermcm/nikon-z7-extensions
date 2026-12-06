@@ -9,7 +9,9 @@ its own checks refused every time. That check read a copy of exposure
 compensation as if it were the self-timer. The fourth (`d46a1521`, the current
 build) reads single frame and the self-timer from the settings Nikon's own
 release-mode list writes, and it works: in its first test it took six photos,
-one per half-press.
+one per half-press. Build `a194c556` is `d46a1521` plus the pixel-shift fix
+that selects single frame through the same settings (commit `6945ff5`). Its
+trap code is unchanged.
 
 This is the first build in which a module on this original Z7 presses the
 shutter itself. It uses Nikon's own full-press path, the one the shutter button

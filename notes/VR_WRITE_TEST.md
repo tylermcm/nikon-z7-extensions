@@ -135,4 +135,3 @@ So a module can change one stabilizer chip setting in RAM through Nikon's own
 request, keep it, read it back and undo it, and a power-off always brings
 back Nikon's values. This test was not meant to change photos, and it does
 not show whether a different value helps.
-

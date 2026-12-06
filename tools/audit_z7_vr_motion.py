@@ -19,11 +19,14 @@ Every module->Nikon call is attributed to the module function it came from
 disassembly). Writes outside the stack and the module, and reads of Nikon RAM
 outside the documented words, are checked by PC in every run; a few runs also
 track every write (ownership of module variables) or every read (counts,
-mid-copy changes). Unicorn 2.1.4 caveat: a write hook whose range covers the
-module's own memory changes how the module runs (IT-block state after a hooked
-conditional store), so those two use unranged hooks, and the 'hook neutrality'
-scenario requires identical module output with each hook layout and with no
-memory hooks at all. Checks
+mid-copy changes). Unicorn 2.1.4 caveat: some memory hooks change how the
+module runs (the IT-block state after a hooked access inside an IT block): a
+write hook ranged over the module's memory (v3: batches stored twice) and an
+unranged read hook (v5: an invalid-instruction stop in z7_vmo_state). The
+layouts used here (read hooks on Nikon RAM only, write hooks outside the stack
+and the module, one unranged write hook for the ownership runs) are checked by
+the 'hook neutrality' scenario: identical module memory, file calls and saved
+file with each layout and with no memory hooks, on every build audited. Checks
 (numbers as in the audit brief): 1 native calls and no BodyVr code, 2 memory,
 3 firmware check (19 range hashes recomputed from the stock image, literal
 values, mutations), 4 busy polls, 5 slot J, order, dedupe, ts 0, 6 mid-copy
@@ -32,6 +35,10 @@ gates, 13 buffer and tick array full, 14..16 naming and save rules, 17 the
 saved file layout; plus early ticks, count revisions and contradictions,
 yield timing after slow steps, heartbeat contents and self-tests that break
 the module or the firmware on purpose and require the matching check to fail.
+Module v5 (file format 2): an idle session end clears the press latch; the REC
+word is logged only (state bit 5) and recording is the phase byte; capture
+byte and capture-pending word held at one raw value for 60 s in movie mode are
+taken as stuck (header stuck 0xEC, stuck_ms 0xF0), never in photo mode.
 No camera, card or chip access.
 """
 import argparse
@@ -56,8 +63,8 @@ from audit_z7_trap_fire import BASE, FireUnit
 from audit_z7_vr_survey import FORBIDDEN as SURVEY_SENDERS
 from prepare_flash_review import ROOT
 
-BUILD = ROOT / '.private/builds/20261206-vr-motion-01/vr-motion'
-OUT = ROOT / '.private/builds/20261206-vr-motion-01/checks/vr-motion-audit.json'
+BUILD = ROOT / '.private/builds/20261206-vr-motion-02/vr-motion'
+OUT = ROOT / '.private/builds/20261206-vr-motion-02/checks/vr-motion-audit.json'
 STOCK = ROOT / '.private/builds/20261020-laptop-01/stock-main.bin'
 SOURCE = ROOT / 'z7-native-modules/plugins/vr_motion_log.h'
 
@@ -87,7 +94,7 @@ US0 = 7 << 32                           # microsecond time = US0 + clock * 1000
 HIST_US0 = (3 << 32) + 0xf0000000       # Nikon's request times; the high word steps after ~8400 requests
 C0, S0 = 0x0001ffc0, 5                  # counters start 64 below a 16-bit wrap; J not tied to C
 DATA, TICKS, RESERVE = 229376, 768, 1024
-MAGIC = 0x4d56375a
+MAGIC, VERSION = 0x4d56375a, 2
 END_IDLE, END_CAP, END_GATE, END_FULL = 1, 2, 3, 4
 B_FIRST, B_INVALID, B_OVERRUN, B_REVISED, B_CONTRADICT = 1, 2, 4, 8, 16
 F_NATIVE, F_OFF, F_FULL, F_NAMED, F_NO_NAME, F_TICKS_FULL, F_SAVES_USED = 1, 2, 4, 8, 16, 32, 64
@@ -98,7 +105,7 @@ HEADER = ('magic version header_bytes data_offset file_bytes data_used data_size
           'boot_us_hi now_ms ticks sessions batches polls accepted busy unstable overruns invalid snaps events saves '
           'save_errors last_save_ms file_index tick_count tick_bytes tick_offset max_poll_gap_ms gated_sessions yields '
           'marker_ms last_session_ms c_first c_last now_us_lo now_us_hi').split()
-EXTRA = ('contradictions', 'count_revisions', 'early_ticks', 'reserved0')          # 0xE0
+EXTRA = ('contradictions', 'count_revisions', 'early_ticks', 'stuck', 'stuck_ms')    # 0xE0..0xF0 (format 2)
 TICK = ('ms', 'us', 'p', 'c', 'ts', 'state', 'lens', 'focal', 'vr', 'j', 'x', 'y', 'z', 'pad')
 SESSION = ('start_ms end_ms start_us_lo start_us_hi end_us_lo end_us_hi start_state end_state end_reason polls '
            'accepted busy unstable batches overruns invalid c_start c_end max_dc max_poll_gap_ms snaps').split()
@@ -137,8 +144,8 @@ def gaps(ranges, lo, hi):
 def header_of(b):
     h = dict(zip(HEADER, struct.unpack_from('<40I', b, 0)))
     h['addresses'] = list(struct.unpack_from('<16I', b, 0xa0))
-    h.update(zip(EXTRA, struct.unpack_from('<4I', b, 0xe0)))
-    h['reserved_zero'] = not any(b[0xf0:0x400])
+    h.update(zip(EXTRA, struct.unpack_from('<5I', b, 0xe0)))
+    h['reserved_zero'] = not any(b[0xf4:0x400])
     return h
 
 
@@ -380,19 +387,19 @@ class Unit(FireUnit):
         for name in ('z7_tl_worker', 'persistence_worker'):
             a = self.addr(name) & ~1
             u.hook_add(UC_HOOK_CODE, self.on_base, name, begin=a, end=a)
-        # Memory hooks. Unicorn 2.1.4 caveat found here: a write hook whose range covers the module's own memory
-        # changes how the module runs (after a hooked conditional store in an IT block the IT state is left set, so
-        # the next instructions run as if still inside it). Unranged hooks do not, so the full read watch and the
-        # module-memory write tracking use unranged hooks filtered in Python, and the 'hook neutrality' scenario
-        # compares every hook layout used here against a run with no memory hooks at all.
-        #   Reads: all of them when watch_reads (counts, mid-copy triggers); otherwise only reads outside the
-        #   documented words (plus 3 bytes before each gap, for reads that run over an end).
+        # Memory hooks. Unicorn 2.1.4 caveat found here: some hooks change how the module runs (after a hooked access
+        # inside an IT block the IT state is left set, so the next instructions run as if still inside it): a write
+        # hook ranged over the module's own memory (v3: batches stored twice) and an unranged read hook (v5: invalid
+        # instruction in z7_vmo_state). So reads are hooked on Nikon RAM only and the ownership runs use an unranged
+        # write hook; the 'hook neutrality' scenario compares every layout used here with no memory hooks at all.
+        #   Reads: every read of 0xA0000000..0xA3FFFFFF when watch_reads (counts, mid-copy triggers); otherwise only
+        #   reads outside the documented words (plus 3 bytes before each gap, for reads that run over an end).
         #   Writes: everywhere except the stack and the module; all of them when own_writes (ownership check).
         if bare:
             pass
         else:
             if watch_reads:
-                u.hook_add(UC_HOOK_MEM_READ, self.on_read)
+                u.hook_add(UC_HOOK_MEM_READ, self.on_read, begin=0xa0000000, end=0xa3ffffff)
             else:
                 for lo, hi in gaps(DOCUMENTED, 0xa0000000, 0xa4000000):
                     u.hook_add(UC_HOOK_MEM_READ, self.on_read, begin=max(0xa0000000, lo - 3), end=hi - 1)
@@ -474,6 +481,8 @@ class Unit(FireUnit):
             self.wbyte(PHASE, 1 if on else 0)
         else:
             self.write(REC, 1 if on else 0)
+        if not phase:                               # v5: the REC word is logged only
+            return
         if on:
             self.rec_on_at = self.clock; self.rec_off_at = None
         else:
@@ -713,7 +722,7 @@ class Audit:
         h = d['header']
         prob = []
         if (h['magic'], h['version'], h['header_bytes'], h['data_offset'], h['data_size'], h['tick_offset'],
-                h['tick_bytes']) != (MAGIC, 1, 0x400, 0x7c00, DATA, 0x400, 40):
+                h['tick_bytes']) != (MAGIC, VERSION, 0x400, 0x7c00, DATA, 0x400, 40):
             prob.append('header geometry %r' % [h[k] for k in ('magic', 'version', 'header_bytes', 'data_offset',
                                                                'data_size', 'tick_offset', 'tick_bytes')])
         if d['end'] != h['data_used']:
@@ -724,8 +733,13 @@ class Audit:
             prob.append('file %d bytes, header+ticks+data_used %d' % (len(b), 0x7c00 + h['data_used']))
         if h['records'] != len(d['records']):
             prob.append('records %d, walked %d' % (h['records'], len(d['records'])))
-        if h['addresses'] != ADDRESSES or not h['reserved_zero'] or h['reserved0']:
-            prob.append('address table or reserved words')
+        if h['addresses'] != ADDRESSES or not h['reserved_zero']:
+            prob.append('address table or reserved words from 0xF4')
+        if getattr(f, 'expect_stuck', False):
+            if not h['stuck'] or h['stuck'] & ~(S_CAPTURE | S_SLOT) or not h['stuck_ms']:
+                prob.append('stuck %#x stuck_ms %d: expected capture/slot bits and a time' % (h['stuck'], h['stuck_ms']))
+        elif h['stuck'] or h['stuck_ms']:
+            prob.append('stuck %#x stuck_ms %d with no word held 60 s' % (h['stuck'], h['stuck_ms']))
         kinds = [r['type'] for r in d['records']]
         for k, name in ((1, 'sessions'), (3, 'batches'), (4, 'snaps'), (2, 'events')):
             if h[name] != kinds.count(k):
@@ -768,7 +782,8 @@ class Audit:
             prob.append('SNAP raw or counters differ from Nikon RAM at copy time: offsets %s' % bad_snaps[:5])
         if bad_events:
             prob.append('event microsecond times %s' % bad_events[:5])
-        self.check(label + ': saved file parses; records end exactly at data_used; header totals (17)', not prob, prob[:6])
+        self.check(label + ': saved file parses; records end exactly at data_used; header totals; format 2: stuck, '
+                   'stuck_ms, reserved from 0xF4 zero (17)', not prob, prob[:6])
         return d
 
     @staticmethod
@@ -892,7 +907,9 @@ class Audit:
             writes=(not f.bad_writes and not f.vmo_ram_writes, f.bad_writes[:5]),
             own=(not f.foreign_writes, f.foreign_writes[:5]) if f.own_writes else None,
             reads=(not f.undocumented, sorted(f.undocumented)[:5]),
-            used=(f.max_used <= DATA and f.counters()['data_used'] <= DATA, f.max_used))
+            used=(f.max_used <= DATA and f.counters()['data_used'] <= DATA, f.max_used),
+            stuck=None if getattr(f, 'expect_stuck', False) or f.bare else
+            ((lambda h: (not h['stuck'] and not h['stuck_ms'], (h['stuck'], h['stuck_ms'])))(f.hdr())))
 
     # ================================================================ scenarios
     def static(self):
@@ -928,22 +945,33 @@ class Audit:
                    all(any(a <= x < a + 4 * n for a, n, _ in ranges) for x, _ in lits))
 
     def neutrality(self):
-        """The memory hooks only observe: the same session, recording and saves give the same bytes with each hook
+        """The memory hooks only observe: the same sessions (a half press with an invalid sample and a history jump, a
+        phase recording, a capture-pending word stuck in movie mode) and saves give the same bytes with each hook
         layout this audit uses and with no memory hooks at all."""
         out = {}
         for tag, kw in (('no memory hooks', dict(bare=True)), ('default hooks', {}), ('module-memory write tracking',
                         dict(own_writes=True)), ('full read watch', dict(watch_reads=True))):
             f = self.unit('neutrality-' + tag, safety=tag != 'no memory hooks', **kw)
-            f.tick(10); T = f.clock
-            f.half(1); f.at(T + 2345, lambda g=f: g.half(0)); f.at(T + 6000, lambda g=f: g.recording(1))
-            f.at(T + 9000, lambda g=f: g.recording(0)); f.tick(30)
-            out[tag] = (hashlib.sha256(f.memory_file()).hexdigest(), [(e['kind'], e['clock']) for e in f.file_log],
-                        hashlib.sha256(f.files.get(vmo_name(0), b'')).hexdigest(), f.hdr()['sessions'], len(f.saves))
+            f.expect_stuck = True
+            try:
+                f.tick(10); T = f.clock; m = f.model
+                m.bad[m.done + 30] = (2, 1)
+                f.half(1); f.at(T + 2345, lambda g=f: g.half(0)); f.at(T + 1500, lambda mm=m: mm.jump(10))
+                f.at(T + 6000, lambda g=f: g.recording(1, True)); f.at(T + 9000, lambda g=f: g.recording(0, True))
+                f.at(T + 12000, lambda g=f: g.wbyte(MOVIE, 1)); f.at(T + 12500, lambda g=f: g.write(SLOT, 1))
+                f.at(T + 80000, lambda g=f: (g.write(SLOT, 0), g.wbyte(MOVIE, 0)))
+                f.until(T + 100000)
+                h = f.hdr()
+                out[tag] = (hashlib.sha256(f.memory_file()).hexdigest(), [(e['kind'], e['clock']) for e in f.file_log],
+                            hashlib.sha256(f.files.get(vmo_name(0), b'')).hexdigest(), h['sessions'], len(f.saves),
+                            h['stuck'], h['invalid'], h['overruns'])
+            except Exception as e:
+                out[tag] = ('stopped: %s at clock %d' % (e, f.clock),) + ('',) * 7
         ref = out['no memory hooks']
         self.check('hook neutrality: module memory, file calls and saved file are identical with each hook layout and '
-                   'with no memory hooks (%d sessions, %d saves)' % (ref[3], ref[4]),
-                   ref[3] == 2 and ref[4] >= 2 and all(v == ref for v in out.values()),
-                   {k: (v[0][:12], v[2][:12], v[3], v[4]) for k, v in out.items()})
+                   'with no memory hooks (%d sessions, %d saves, stuck %r, invalid %r, overruns %r)' % ref[3:],
+                   ref[3:] == (3, ref[4], S_SLOT, 1, 1) and ref[4] >= 3 and all(v == ref for v in out.values()),
+                   {k: (v[0][:40], v[2][:12]) + v[3:] for k, v in out.items()})
 
     def baseline(self):
         """The base steps alone (no z7_vmo_worker): every Nikon entry they reach becomes their allow-list."""
@@ -1044,6 +1072,15 @@ class Audit:
             f.tick(20)
             off = f.applied['off']
             calls = f.vmo_files()
+            if not phase:                          # v5: the REC word blocks nothing and starts nothing
+                h = f.hdr()
+                self.check('recording before naming (REC word, v5): the word blocks nothing: named at the 5 s tick while it '
+                           'is set, the first save follows; no session, no early tick',
+                           [(e['kind'], e['clock']) for e in calls[:5]] == [('open', 5100), ('clean', 5100), ('create', 5100),
+                                                                            ('write', 5100), ('close', 5100)] and
+                           h['sessions'] == 0 and h['early_ticks'] == 0, ([(e['kind'], e['clock']) for e in calls[:5]],
+                                                                          h['sessions'], h['early_ticks']))
+                continue
             self.check('recording before naming (%s): no open/create/write until 3 s after recording ends (v2)' % tag,
                        calls and min(e['clock'] for e in calls) >= off + 3000,
                        (off, [(e['kind'], e['clock']) for e in calls[:3]]))
@@ -1116,23 +1153,24 @@ class Audit:
         self.check('40 s half press: snapshots every 5 s (7), 29 yields', r['snaps'] == 7 and f.hdr()['yields'] == 29,
                    (r['snaps'], f.hdr()['yields']))
         f.until(T + 39500)
-        self.check('40 s half press: no new session while it stays held (10)', f.hdr()['sessions'] == 1 and 'up' not in f.applied)
+        self.check('40 s half press: no new session while it stays held; END_CAP keeps the latch (10, latch b)', f.hdr()['sessions'] == 1 and 'up' not in f.applied)
         f.until(T + 43000)
-        self.check('40 s half press: none after the release either', f.hdr()['sessions'] == 1 and 'up' in f.applied)
+        self.check('40 s half press: none after the release either (latch b)', f.hdr()['sessions'] == 1 and 'up' in f.applied)
         f.half(1); f.tick(1)
-        self.check('40 s half press: a new press starts the next session (10)', f.hdr()['sessions'] == 2)
+        self.check('40 s half press: a new press starts the next session (10, latch b)', f.hdr()['sessions'] == 2)
         f.half(0); f.tick(25)
         d = self.layout(f, f.files[vmo_name(0)], 'cap saved')
         if d:
             self.batches(f, d, 'cap')
 
     def recordings(self):
-        for label, phase, length in (('REC word 40 s', False, 40000), ('PHASE byte 35 s', True, 35000),
-                                     ('REC word 12 s', False, 12000), ('PHASE byte 8 s', True, 8000)):
+        """v5: recording is the phase byte. The REC word is logged (state bit 5) but starts no session, holds none and
+        blocks no save; rec_ms, the 30 s cap and the 3 s save cooldown follow the phase byte only."""
+        for label, length in (('PHASE byte 35 s', 35000), ('PHASE byte 8 s', 8000)):
             f = self.unit('rec-' + label)
             f.tick(10)
             T = f.clock
-            f.recording(1, phase); f.at(T + length, lambda: f.recording(0, phase), 'off')
+            f.recording(1, True); f.at(T + length, lambda: f.recording(0, True), 'off')
             f.tick(1)
             r = parse(f.memory_file())['records'][0]
             off = f.applied['off']
@@ -1150,6 +1188,218 @@ class Audit:
             d = self.layout(f, f.files[vmo_name(0)], 'recording %s saved' % label)
             if d:
                 self.batches(f, d, 'recording %s' % label)
+        # stills are capped 30 s from the end of a recording
+        f = self.unit('rec-cap-from-end')
+        f.tick(10)
+        T = f.clock
+        f.recording(1, True); f.half(1)
+        f.at(T + 20000, lambda: f.recording(0, True), 'off'); f.at(T + 70000, lambda: f.half(0), 'up')
+        f.tick(1)
+        r = parse(f.memory_file())['records'][0]
+        off = f.applied['off']
+        self.check('recording (PHASE byte 20 s, half press held 70 s): END_CAP 30 s after the recording ends, not after the '
+                   'start (11)', f.hdr()['sessions'] == 1 and r['start_ms'] == T and r['end_reason'] == END_CAP and
+                   29990 <= r['end_ms'] - off <= 30010, (r['end_reason'], r['end_ms'] - off, r['end_ms'] - r['start_ms']))
+        f.until(T + 72000)
+        # the REC word: logged only. Twin runs with and without it must save at the same times.
+        runs = {}
+        for tag in ('REC word 40 s', 'twin without REC'):
+            f = self.unit('rec-' + tag)
+            f.tick(8)                                       # 8100
+            if tag.startswith('REC'):
+                f.at(8600, lambda g=f: g.recording(1), 'on'); f.at(48600, lambda g=f: g.recording(0), 'off')
+            f.at(9600, lambda g=f: g.half(1), 'down'); f.at(11100, lambda g=f: g.half(0), 'up')
+            f.tick(50)
+            runs[tag] = f
+        f, g = runs['REC word 40 s'], runs['twin without REC']
+        on, off, up = f.applied['on'], f.applied['off'], f.applied['up']
+        d = parse(f.memory_file())
+        sess = [x for x in d['records'] if x['type'] == 1]
+        gs = [x for x in parse(g.memory_file())['records'] if x['type'] == 1]
+        r = sess[0] if sess else {}
+        self.check('recording (REC word, v5): the word alone starts no session (the 9100 tick); with a half press the session '
+                   'starts at the 10100 tick and ends 0.5 s after the release, END_IDLE: the word holds nothing',
+                   len(sess) == 1 and r['start_ms'] == 10100 and r['end_reason'] == END_IDLE and 490 <= r['end_ms'] - up <= 520
+                   and r['start_state'] & S_REC and len(gs) == 1 and (gs[0]['start_ms'], gs[0]['end_ms']) == (r['start_ms'], r['end_ms']),
+                   (len(sess), r and (r['start_ms'], r['end_ms'] - up, r['end_reason'], r['start_state'])))
+        bad = [(t['ms'], t['state']) for t in d['ticks'] if bool(t['state'] & S_REC) != (on <= t['ms'] < off)]
+        n5 = sum(1 for t in d['ticks'] if t['state'] & S_REC)
+        self.check('recording (REC word, v5): heartbeats show state bit 5 exactly while the word is set', not bad and n5 >= 35,
+                   (n5, bad[:5]))
+        fs = [x['clock'] for x in f.saves]; gsv = [x['clock'] for x in g.saves]
+        during = [x for x in f.saves if on <= x['clock'] < off and x['ram']['rec'] and x['data']]
+        self.check('recording (REC word, v5): a due save is not blocked by the word: saves at the same times as the twin '
+                   'without it, and a data save while it is set', fs == gsv and during and
+                   header_of(during[0]['data'])['data_used'] > 0, (fs, gsv))
+        d = self.layout(f, f.files[vmo_name(0)], 'recording REC word saved')
+        if d:
+            self.batches(f, d, 'recording REC word')
+
+    def latch(self):
+        """v5: a session that ends idle clears the latch, so a press within about 1 s of its end starts the next one
+        (camera run 1: such a press was missed whole). END_CAP keeps the latch (see the 30 s cap scenario)."""
+        f = self.unit('latch')
+        f.tick(10)
+        T = f.clock
+        f.half(1)
+        f.at(T + 3000, lambda: f.half(0), 'up1'); f.at(T + 3600, lambda: f.half(1), 'down2')
+        f.at(T + 8600, lambda: f.half(0), 'up2')
+        f.until(T + 12000)
+        sess = [x for x in parse(f.memory_file())['records'] if x['type'] == 1]
+        ok = len(sess) == 2 and all(x['end_reason'] == END_IDLE for x in sess)
+        self.check('latch (a): half press 3 s, released 0.6 s, pressed 5 s -> two sessions, both END_IDLE',
+                   ok, [(x['start_ms'], x['end_ms'], x['end_reason']) for x in sess])
+        if ok:
+            s1, s2 = sess
+            self.check('latch (a): the first ends 0.5 s after its release; the second starts at the next worker tick and '
+                       'ends 0.5 s after its release', s1['start_ms'] == T and 490 <= s1['end_ms'] - f.applied['up1'] <= 520
+                       and s2['start_ms'] == s1['end_ms'] + 1000 and s2['start_ms'] >= f.applied['down2'] and
+                       490 <= s2['end_ms'] - f.applied['up2'] <= 520, (s1['end_ms'] - f.applied['up1'],
+                                                                       s2['start_ms'] - s1['end_ms'], s2['end_ms'] - f.applied['up2']))
+        f.tick(20)
+        d = self.layout(f, f.files[vmo_name(0)], 'latch saved')
+        if d:
+            self.batches(f, d, 'latch')
+
+    def stuck(self):
+        """v5: the capture byte and the capture-pending word always count in photo mode. In movie mode (movie byte set),
+        set and with both raw values unchanged for 60 s, they are taken as stuck (header stuck, stuck_ms) and count no
+        more until a raw value changes or movie mode ends. No press unless stated. (a) SLOT word, (b) CAPTURE byte."""
+        for case, name, bit, key, setter in (('a', 'SLOT word', S_SLOT, 'slot', lambda g, v: g.write(SLOT, v)),
+                                             ('b', 'CAPTURE byte', S_CAPTURE, 'capture', lambda g, v: g.wbyte(CAPTURE, v))):
+            f = self.unit('stuck-' + name)
+            f.expect_stuck = True
+            f.tick(20)                                      # named, first save done
+            f.wbyte(MOVIE, 1)                               # movie mode throughout
+            S = f.clock + 400
+            f.at(S, lambda g=f, w=setter: w(g, 1), 'set')
+            f.at(S + 80000, lambda g=f: g.half(1), 'down'); f.at(S + 83000, lambda g=f: g.half(0), 'up')
+            f.at(S + 150000, lambda g=f, w=setter: w(g, 0), 'clear')
+            f.at(S + 165000, lambda g=f, w=setter: w(g, 1), 'set2')
+            f.at(S + 215000, lambda g=f, w=setter: w(g, 0), 'clear2')
+            f.until(S + 59000)
+            h0 = f.hdr()
+            f.until(S + 79000)
+            h1 = f.hdr()
+            f.until(S + 240000)
+            h2 = f.hdr()
+            ap = f.applied
+            d = parse(f.memory_file())
+            sess = [x for x in d['records'] if x['type'] == 1]
+            ticks = [x['clock'] for x in f.tick_log]
+            t1 = min(t for t in ticks if t >= ap['set'])       # timeline events between ticks apply at the next tick
+            want = min(t for t in ticks if t >= t1 + 60000)
+            tag = 'stuck (%s, movie mode, %s held at one raw value)' % (case, name)
+            s1 = sess[0] if sess else None
+            self.check(tag + ': set with no press it is ACTIVE: a session from the next tick, END_CAP at 30 s; none more '
+                       'while it stays set; stuck and stuck_ms 0 before 60 s',
+                       s1 and s1['start_ms'] == t1 and s1['start_state'] & bit and s1['end_reason'] == END_CAP and
+                       30000 <= s1['end_ms'] - s1['start_ms'] <= 30010 and h0['sessions'] == 1 and
+                       (h0['stuck'], h0['stuck_ms']) == (0, 0), (s1 and (s1['start_ms'] - t1, s1['end_reason'],
+                                                                        s1['end_ms'] - s1['start_ms']), h0['sessions'], h0['stuck']))
+            self.check(tag + ': 60 s after it was set the header has stuck = its bit and stuck_ms = the first tick 60 s after '
+                       'the first tick that saw it', h1['stuck'] == bit and h1['stuck_ms'] == want and
+                       60000 <= want - ap['set'] <= 61100, (h1['stuck'], h1['stuck_ms'], want, want - ap['set']))
+            pre = [x['clock'] for x in f.saves if ap['set'] < x['clock'] < want]
+            post = [x for x in f.saves if want <= x['clock'] < ap['down']]
+            self.check(tag + ': the session data save waits while the word counts, then comes once it is stuck, with the '
+                       'word still set', not pre and post and post[0]['clock'] - want <= 3000 and post[0]['ram'][key] and
+                       post[0]['data'] and header_of(post[0]['data'])['sessions'] == 1,
+                       (pre, [x['clock'] - want for x in post][:3]))
+            hb = [(t['ms'], t['state']) for t in d['ticks'] if t1 <= t['ms'] < ap['clear']]
+            badhb = [(m, st) for m, st in hb if bool(st & bit) != (m < want)]
+            self.check(tag + ': heartbeats show the bit until it is stuck, then not while it stays set', hb and not badhb,
+                       badhb[:4])
+            s2 = sess[1] if len(sess) > 1 else None
+            t_down = min(t for t in ticks if t >= ap['down'])
+            self.check(tag + ': a half press while it is still set (stuck) starts a new session, without the stuck bit; '
+                       'END_IDLE 0.5 s after the release', s2 and s2['start_ms'] == t_down and s2['start_state'] & S_HALF and
+                       not s2['start_state'] & bit and s2['end_reason'] == END_IDLE and 490 <= s2['end_ms'] - ap['up'] <= 520,
+                       s2 and (s2['start_ms'] - t_down, hex(s2['start_state']), s2['end_reason'], s2['end_ms'] - ap['up']))
+            s3 = sess[2] if len(sess) > 2 else None
+            t_set2 = min(t for t in ticks if t >= ap['set2'])
+            blocked = [x['clock'] for x in f.saves if ap['set2'] < x['clock'] < ap['clear2']]
+            after = [x for x in f.saves if ap['clear2'] <= x['clock'] <= ap['clear2'] + 5000]
+            self.check(tag + ': cleared and set again it counts again: a new session from the next tick (END_CAP 30 s), no '
+                       'save while it is set, a save once it clears; stuck and stuck_ms unchanged',
+                       s3 and s3['start_ms'] == t_set2 and s3['start_state'] & bit and s3['end_reason'] == END_CAP and
+                       30000 <= s3['end_ms'] - s3['start_ms'] <= 30010 and not blocked and after and
+                       header_of(after[0]['data'])['sessions'] == 3 and h2['sessions'] == 3 and
+                       (h2['stuck'], h2['stuck_ms']) == (bit, want),
+                       (s3 and (s3['start_ms'] - t_set2, s3['end_reason'], s3['end_ms'] - s3['start_ms']), blocked,
+                        [x['clock'] - ap['clear2'] for x in after], h2['sessions'], h2['stuck'], h2['stuck_ms'] - want))
+            dd = self.layout(f, f.files[vmo_name(0)], tag + ' saved')
+            if dd:
+                self.batches(f, dd, tag)
+
+    def held_run(self, label, movie, events, until, expect_stuck=False):
+        """SLOT word scenarios for the stuck rule: events are (ms after the set, raw SLOT value or None, movie or None)."""
+        f = self.unit(label)
+        f.expect_stuck = expect_stuck
+        f.tick(20)
+        f.wbyte(MOVIE, movie)
+        S = f.clock + 400
+        for dt, slot, mv in events:
+            def go(g=f, v=slot, m=mv):
+                if v is not None:
+                    g.write(SLOT, v)
+                if m is not None:
+                    g.wbyte(MOVIE, m)
+            f.at(S + dt, go, 'e%d' % dt)
+        marks = {}
+        for t in sorted(set(until)):
+            f.until(S + t)
+            marks[t] = f.hdr()
+        ticks = [x['clock'] for x in f.tick_log]
+        return f, S, ticks, marks
+
+    def stuck_cases(self):
+        """(c) changing raw values, (d) photo mode, (e) photo mode in the middle restarts the timer."""
+        # (c) movie mode, SLOT alternating 1 and 2 every 20 s for 150 s
+        ev = [(0, 1, None)] + [(20000 * k, 1 + k % 2, None) for k in range(1, 8)] + [(150000, 0, None)]
+        f, S, ticks, marks = self.held_run('stuck-c-changing', 1, ev, [170000])
+        ap = f.applied; on, off = ap['e0'], ap['e150000']
+        h = marks[170000]
+        sess = [x for x in parse(f.memory_file())['records'] if x['type'] == 1]
+        blocked = [x['clock'] for x in f.saves if on < x['clock'] < off]
+        after = [x['clock'] - off for x in f.saves if off <= x['clock'] <= off + 5000]
+        hb = [t for t in parse(f.memory_file())['ticks'] if on <= t['ms'] < off]
+        self.check('stuck (c, movie mode, SLOT changing between 1 and 2 every 20 s for 150 s): never taken as stuck (stuck, '
+                   'stuck_ms 0); one session, END_CAP 30 s; no save while it is set, a save once it clears; heartbeats '
+                   'keep bit 3', (h['stuck'], h['stuck_ms']) == (0, 0) and len(sess) == 1 and sess[0]['end_reason'] == END_CAP
+                   and not blocked and after and hb and all(t['state'] & S_SLOT for t in hb),
+                   ((h['stuck'], h['stuck_ms']), len(sess), blocked, after))
+        # (d) photo mode, SLOT held 150 s
+        f, S, ticks, marks = self.held_run('stuck-d-photo', 0, [(0, 1, None), (150000, 0, None)], [149000, 170000])
+        ap = f.applied; on, off = ap['e0'], ap['e150000']
+        h0, h = marks[149000], marks[170000]
+        sess = [x for x in parse(f.memory_file())['records'] if x['type'] == 1]
+        blocked = [x['clock'] for x in f.saves if on < x['clock'] < off]
+        after = [x for x in f.saves if off <= x['clock'] <= off + 5000]
+        self.check('stuck (d, photo mode, SLOT held 150 s): never stuck (stuck, stuck_ms 0); one session, END_CAP 30 s; '
+                   'saves blocked until it clears, then a save holding the session',
+                   (h0['stuck'], h0['stuck_ms'], h['stuck'], h['stuck_ms']) == (0, 0, 0, 0) and len(sess) == 1 and
+                   sess[0]['end_reason'] == END_CAP and not blocked and after and after[0]['data'] and
+                   header_of(after[0]['data'])['sessions'] == 1,
+                   ((h['stuck'], h['stuck_ms']), len(sess), blocked, [x['clock'] - off for x in after]))
+        d = self.layout(f, f.files[vmo_name(0)], 'stuck (d) saved')
+        if d:
+            self.batches(f, d, 'stuck (d)')
+        # (e) movie mode, SLOT held; photo mode from 50 s to 70 s while still held; movie mode again
+        ev = [(0, 1, None), (50000, None, 0), (70000, None, 1), (200000, 0, None)]
+        f, S, ticks, marks = self.held_run('stuck-e-photo-gap', 1, ev, [65000, 75000, 125000, 210000], expect_stuck=True)
+        ap = f.applied; back = ap['e70000']
+        last_photo = max(t for t in ticks if t < back)            # the last tick that read photo mode
+        want = min(t for t in ticks if t >= last_photo + 60000)
+        hs = [(t, marks[t]['stuck'], marks[t]['stuck_ms']) for t in (65000, 75000, 125000, 210000)]
+        self.check('stuck (e, movie mode, SLOT held; photo mode 50..70 s while held; movie again): the timer restarts: not '
+                   'stuck at 65, 75 or 125 s; stuck = bit 3 exactly 60 s after the last '
+                   'photo-mode reading (%d ms after the first movie-mode tick)' % (want - back),
+                   [x[1] for x in hs[:3]] == [0, 0, 0] and hs[3][1] == S_SLOT and hs[3][2] == want and
+                   want - last_photo == 60000 and want - back >= 59000, (hs, want - back))
+        d = self.layout(f, f.files[vmo_name(0)], 'stuck (e) saved')
+        if d:
+            self.batches(f, d, 'stuck (e)')
 
     def gates(self):
         """Gate values are set by hand here. They belong to the pixel-shift, merge, trap and VR-move features, which
@@ -1452,8 +1702,9 @@ class Audit:
                 f.press_at(t, 1000)
             elif kind == 1:
                 f.at(t, lambda: f.wbyte(CAPTURE, 1)); f.at(t + 800, lambda: f.wbyte(CAPTURE, 0))
-            elif kind == 2:
-                f.at(t, lambda: f.recording(1)); f.at(t + 4000, lambda: f.recording(0))
+            elif kind == 2:                                            # phase 4 s; the REC word stays set 6 s longer
+                f.at(t, lambda: (f.recording(1), f.recording(1, True))); f.at(t + 4000, lambda: f.recording(0, True))
+                f.at(t + 10000, lambda: f.recording(0))
             elif kind == 3:
                 hold = 45000 if cycle < 8 else 5000                    # first round: held 15 s past the 30 s cap
                 f.press_at(t, hold)
@@ -1483,7 +1734,7 @@ class Audit:
             c = s['clock']
             if any(a <= c <= b for a, b in spans):
                 prob.append((i, c, 'during a session'))
-            if any(s['ram'].values()):
+            if any(v for k, v in s['ram'].items() if k != 'rec'):  # v5: the REC word blocks no save
                 prob.append((i, c, 'press/capture/recording active %r' % s['ram']))
             if s['jobs'][0] or s['jobs'][1] or s['jobs'][2] == 1 or s['jobs'][3]:
                 prob.append((i, c, 'pixel-shift/merge job'))
@@ -1593,7 +1844,7 @@ class Audit:
         # module calls the BodyVr send instead of the microsecond time
         md = capstone.Cs(capstone.CS_ARCH_ARM, capstone.CS_MODE_THUMB)
         s = self.ctx.m['symbols']['z7_vmo_worker'] & ~1
-        ins = list(md.disasm(self.ctx.image[s:s + 0x9e0], s))
+        ins = list(md.disasm(self.ctx.image[s:s + self.ctx.m['function_details']['z7_vmo_worker']['bytes']], s))
         movw = [i for i in ins if i.mnemonic == 'movw' and i.op_str.endswith('#0x329d')]
         movt = [i for i in ins if i.mnemonic == 'movt' and i.op_str.endswith('#0x101b')]
         if movw and movt:
@@ -1647,7 +1898,8 @@ class Audit:
                  ('writes', '2: z7_vmo_* writes only module memory and the stack; no write to Nikon RAM'),
                  ('own', '2: z7_vmo_* writes only z7_vmo_* variables'),
                  ('reads', '2: z7_vmo_* Nikon RAM accesses are reads of the documented words only'),
-                 ('used', '13: data_used never exceeds data_size')]
+                 ('used', '13: data_used never exceeds data_size'),
+                 ('stuck', 'format 2: header stuck and stuck_ms stay 0 in every run that holds no capture/slot word 60 s')]
         res = self.rows
         for key, text in props:
             rows = {k: v for k, v in res.items() if v[key] is not None}
@@ -1696,6 +1948,7 @@ def main():
                       ('hook neutrality', au.neutrality), ('boot, naming, first save', au.boot_name), ('names', au.names), ('early ticks', au.early),
                       ('recording before naming', au.rec_before_name), ('half-press session', au.half_session),
                       ('slow yield', au.slow_yield), ('30 s cap', au.still_cap), ('recordings', au.recordings),
+                      ('latch', au.latch), ('stuck capture/slot', au.stuck), ('stuck rule cases', au.stuck_cases),
                       ('gates', au.gates), ('busy polls', au.busy), ('mid-copy changes', au.mid_copy),
                       ('batch flags', au.flags), ('fresh history', au.fresh), ('count revisions, contradictions', au.revisions),
                       ('buffer full', au.full), ('heartbeat schedule', au.heartbeat), ('save rules', au.save_rules),

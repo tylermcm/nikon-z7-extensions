@@ -4,7 +4,7 @@ The module z7-native-modules/plugins/vr_motion_log.h copies Nikon's own
 body-VR history (the stabilizer chip's measured sensor position, four samples
 8 ms apart per D0 reply) from main RAM and writes one file per power-on:
 A:\Z7VRMOT.DAT, or the first free of Z7VRMOT1..9.DAT (header file_index). Its
-C structs are the format (little-endian, natural alignment, version 1):
+C structs are the format (little-endian, natural alignment, versions 1 and 2):
 
   0x0000  struct z7_vmo_header (0x400 bytes): magic "Z7VM" (0x4D56375A),
           counters, boot and save times, the RAM addresses this build reads
@@ -30,6 +30,13 @@ changed the slot's interval byte; the stored byte was updated in place),
 the stored ones are the first seen: suspect). SNAP = Nikon's three raw reply
 cache entries (single unguarded copy; j bit 7 = counters or J changed, or
 busy, during the copy): diagnostics only.
+
+Version 2 (build be40e24f on): recording is the recorder phase byte (state
+bit 6) only; the recorder word (bit 5) is logged but no longer counts, and
+the summary reports where it was set (rec_word). Header 0xEC = stuck: the
+capture (bit 2) and capture-slot (bit 3) bits the module took as stuck (in
+movie mode, raw values unchanged for 60 s), 0xF0 = stuck_ms, when. In version 1 both words are reserved
+and recording was bit 5 or 6 (clips from bit 5).
 
 Sample time = ts unwrapped to 64 bits (from the session's start time and the
 batch order) + --latency-us - (3 - e) * 8000. The latency from request build
@@ -64,7 +71,7 @@ import sys
 from bisect import bisect_right
 from pathlib import Path
 
-MAGIC, VERSION = 0x4d56375a, 1
+MAGIC, VERSIONS = 0x4d56375a, (1, 2)
 HEADER_BYTES, TICK_OFFSET, TICK_BYTES, TICKS = 0x400, 0x400, 40, 768
 DATA_OFFSET, DATA_SIZE = 0x7c00, 229376
 SAMPLE_US, INVALID, MASK32 = 8000, -32768, 0xffffffff
@@ -134,8 +141,8 @@ HEADER = Layout((
     ('gated_sessions', 'I'), ('yields', 'I'), ('marker_ms', 'I'), ('last_session_ms', 'I'),
     ('c_first', 'I'), ('c_last', 'I'), ('now_us_lo', 'I'), ('now_us_hi', 'I'),
     ('addresses', '16I'),
-    ('contradictions', 'I'), ('count_revisions', 'I'), ('early_ticks', 'I'), ('reserved0', 'I'),
-    ('reserved', '196I')))
+    ('contradictions', 'I'), ('count_revisions', 'I'), ('early_ticks', 'I'), ('stuck', 'I'),
+    ('stuck_ms', 'I'), ('reserved', '195I')))
 TICK = Layout((('ms', 'I'), ('us', 'I'), ('p', 'I'), ('c', 'I'), ('ts', 'I'), ('state', 'I'), ('lens', 'I'),
                ('focal', 'H'), ('vr', 'B'), ('j', 'B'), ('x', 'h'), ('y', 'h'), ('z', 'h'), ('pad', 'h')))
 BATCH = Layout((('type', 'B'), ('words', 'B'), ('slot', 'B'), ('count', 'B'), ('ts', 'I'), ('c', 'H'),
@@ -174,9 +181,14 @@ def state_names(st):
     return out + ['gate ' + n for n in bit_names(st >> 16 & 0xf, GATE_BITS)]
 
 
-def category(st):
+def rec_mask(version):
+    """State bits that mean recording: rec word or phase in version 1, the phase byte from version 2."""
+    return S_REC | S_PHASE if version == 1 else S_PHASE
+
+
+def category(st, rec=S_REC | S_PHASE):
     """Camera state class used for the reply-rate tables."""
-    if st & (S_REC | S_PHASE):
+    if st & rec:
         act = 'recording'
     elif st & (S_CAPTURE | S_SLOT):
         act = 'capture'
@@ -256,8 +268,9 @@ def decode(data, latency_us=0, dedupe='ts'):
     h = HEADER.unpack(data)
     if h['magic'] != MAGIC:
         raise VrmotError('magic 0x%08x is not 0x%08x ("Z7VM"): not a Z7VRMOT file' % (h['magic'], MAGIC))
-    if h['version'] != VERSION:
-        raise VrmotError('version %d: this decoder reads version %d only' % (h['version'], VERSION))
+    if h['version'] not in VERSIONS:
+        raise VrmotError('version %d: this decoder reads versions %s' % (h['version'], ', '.join(map(str, VERSIONS))))
+    rec_bits = rec_mask(h['version'])
     problems, notes = [], []
     for name, want in (('header_bytes', HEADER_BYTES), ('tick_offset', TICK_OFFSET), ('tick_bytes', TICK_BYTES),
                        ('data_offset', DATA_OFFSET), ('data_size', DATA_SIZE)):
@@ -430,13 +443,30 @@ def decode(data, latency_us=0, dedupe='ts'):
     else:
         notes.append('header and session counters not compared: the record walk did not reach data_used')
 
-    clips = _clips(sessions, ticks)
-    rates = dict(heartbeat=_heartbeat_rates(ticks, sessions), session=_session_rates(sessions))
+    clips = _clips(sessions, ticks, S_REC if h['version'] == 1 else S_PHASE)
+    rates = dict(heartbeat=_heartbeat_rates(ticks, sessions, rec_bits), session=_session_rates(sessions, rec_bits))
+    rec_word = None
+    if h['version'] >= 2:
+        evs = [e for e in by_kind['event'] if e['kind'] != E_OVERRUN]
+        rec_word = dict(ticks=sum(1 for t in ticks if t['state'] & S_REC),
+                        ticks_without_phase=sum(1 for t in ticks if t['state'] & S_REC and not t['state'] & S_PHASE),
+                        events=sum(1 for e in evs if e['state'] & S_REC),
+                        events_without_phase=sum(1 for e in evs if e['state'] & S_REC and not e['state'] & S_PHASE),
+                        note='the recorder word 0xA18E2A5C is logged only (state bit 5); recording is the phase byte')
+        if rec_word['ticks_without_phase'] or rec_word['events_without_phase']:
+            notes.append('the recorder word was set without the phase byte in %d ticks and %d events'
+                         % (rec_word['ticks_without_phase'], rec_word['events_without_phase']))
+        if h['stuck']:
+            notes.append('the module took %s as stuck (movie mode, unchanged 60 s), last at %.3f s after boot'
+                         % ('|'.join(bit_names(h['stuck'] & 0xff, STATE_BITS)),
+                            ((h['stuck_ms'] - h['boot_ms']) & MASK32) / 1000))
+    elif h['stuck'] or h['stuck_ms']:
+        problems.append('version 1 header words 0xEC/0xF0 are reserved but not zero')
 
     hd = {k: v for k, v in h.items() if k not in ('reserved', 'addresses')}
     hd.update(magic='0x%08x' % h['magic'], flags_names=bit_names(h['flags'], HEADER_FLAGS), boot_us=boot_us,
               now_us=now_us, now_s_since_boot=round(((h['now_ms'] - h['boot_ms']) & MASK32) / 1000, 3),
-              reserved_nonzero=sum(1 for v in h['reserved'] if v) + (h['reserved0'] != 0),
+              reserved_nonzero=sum(1 for v in h['reserved'] if v),
               file_name='Z7VRMOT.DAT' if h['file_index'] == 0 else 'Z7VRMOT%d.DAT' % h['file_index'],
               addresses={n: '0x%08x' % a for n, a in zip(ADDRESS_NAMES, h['addresses'])})
     for s in sessions:
@@ -452,7 +482,8 @@ def decode(data, latency_us=0, dedupe='ts'):
                  clips=[c['clip'] for c in clips if c['session'] == s['index']])
         s['batches_per_s'] = round(s['n_batches'] / dur, 2) if dur else None
         s['c_per_s'] = round(s['c_delta'] / dur, 2) if dur and s['c_delta'] is not None else None
-    return dict(header=hd, problems=problems, notes=notes, latency_us=latency_us, dedupe=dedupe,
+    return dict(header=hd, problems=problems, notes=notes, latency_us=latency_us, dedupe=dedupe, rec_mask=rec_bits,
+                rec_word=rec_word,
                 records=dict(total=len(recs), walk_end=walk_end, data_used=h['data_used'],
                              **{k: len(v) for k, v in by_kind.items()}),
                 batch_flags=flag_count, overlap=overlap, overlap_shift_by_q=dict(sorted(shift_by_q.items())),
@@ -460,23 +491,24 @@ def decode(data, latency_us=0, dedupe='ts'):
                 events=by_kind['event'], batches=batches, snaps=by_kind['snap'])
 
 
-def _clips(sessions, ticks):
-    """Movie recordings: bit 5 (rec) rising in a STATE event, or set at the session start."""
+def _clips(sessions, ticks, rec_bit=S_REC):
+    """Movie recordings: the recording bit (5 in version 1, 6 from version 2) rising in a STATE event, or set
+    at the session start."""
     clips = []
     for s in sessions:
         on = None
-        if s['start_state'] & S_REC:
+        if s['start_state'] & rec_bit:
             on = dict(start_us=s['start_us'], zero_source='session start (recording already on)')
             before = [t for t in ticks if t['time_us'] is not None and t['time_us'] < s['start_us']]
             if before:
                 last = before[-1]
                 on['last_tick_before_us'] = last['time_us']
-                on['last_tick_before_recording'] = bool(last['state'] & S_REC)
+                on['last_tick_before_recording'] = bool(last['state'] & rec_bit)
                 on['zero_uncertainty_ms'] = round((s['start_us'] - last['time_us']) / 1000, 3)
         for e in s['event_recs']:
             if e['kind'] not in (E_STATE, E_END):
                 continue
-            rec = bool(e['state'] & S_REC)
+            rec = bool(e['state'] & rec_bit)
             if on is None and rec and e['kind'] == E_STATE:
                 on = dict(start_us=e['time_us'], zero_source='state event')
             elif on is not None and (not rec or e['kind'] == E_END):
@@ -495,11 +527,11 @@ def _clips(sessions, ticks):
     return clips
 
 
-def _heartbeat_rates(ticks, sessions):
+def _heartbeat_rates(ticks, sessions, rec=S_REC | S_PHASE):
     """Reply rate per camera state from consecutive heartbeat ticks in the same state, no session between."""
     table, skipped = {}, dict(state_change=0, session_between=0, time_not_increasing=0)
     for t in ticks:
-        _rates_add(table, category(t['state']), ticks=1, invalid_ticks=int(INVALID in (t['x'], t['y'], t['z'])))
+        _rates_add(table, category(t['state'], rec), ticks=1, invalid_ticks=int(INVALID in (t['x'], t['y'], t['z'])))
     for p, t in zip(ticks, ticks[1:]):
         dt_ms = (t['ms'] - p['ms']) & MASK32
         if not 0 < dt_ms < 1 << 31:
@@ -510,12 +542,12 @@ def _heartbeat_rates(ticks, sessions):
             skipped['state_change'] += 1
         else:
             dc = (t['c'] - p['c']) & MASK32
-            _rates_add(table, category(p['state']), pairs=1, seconds=dt_ms / 1000, replies=dc, active_pairs=int(dc > 0),
+            _rates_add(table, category(p['state'], rec), pairs=1, seconds=dt_ms / 1000, replies=dc, active_pairs=int(dc > 0),
                        request_pairs=int(t['ts'] != p['ts']))
     return dict(by_state=_rates_finish(table), skipped_pairs=skipped)
 
 
-def _session_rates(sessions):
+def _session_rates(sessions, rec=S_REC | S_PHASE):
     """Reply rate (C) and batches per camera state between a session's events."""
     table = {}
     for s in sessions:
@@ -524,12 +556,12 @@ def _session_rates(sessions):
         for a, b in zip(evs, evs[1:]):
             if a['kind'] != E_OVERRUN:
                 cur = a['state']
-                marks.append((a['time_us'], category(cur)))
+                marks.append((a['time_us'], category(cur, rec)))
             if cur is None:
                 continue
             dt = b['time_us'] - a['time_us']
             if dt > 0:
-                _rates_add(table, category(cur), pairs=1, seconds=dt / 1e6, replies=(b['c'] - a['c']) & MASK32)
+                _rates_add(table, category(cur, rec), pairs=1, seconds=dt / 1e6, replies=(b['c'] - a['c']) & MASK32)
         times = [m[0] for m in marks]
         for b in s['batch_recs']:
             if b['flags'] & B_FIRST or not marks:
@@ -593,7 +625,7 @@ def summary(r, source=''):
                      first_poll=sum(1 for x in n if x['flags'] & B_FIRST),
                      contradict=sum(1 for x in n if x['flags'] & B_CONTRADICT),
                      overlap=r['overlap'], overlap_shift_by_q=r['overlap_shift_by_q'], count_check=r['count_check']),
-        sessions=sessions, clips=r['clips'], reply_rate_by_state=r['rates'], heartbeat=hb,
+        sessions=sessions, clips=r['clips'], reply_rate_by_state=r['rates'], heartbeat=hb, rec_word=r.get('rec_word'),
         scale=dict(x_nm_per_count=X_NM, y_nm_per_count=Y_NM, x_counts_per_px=X_COUNTS_PER_PX,
                    y_counts_per_px=Y_COUNTS_PER_PX, pixel_nm=PIXEL_NM,
                    status='inferred, uncalibrated; roll raw = (Y2-Y1)*637/1024 in Y counts, angle scale unknown; '
@@ -610,7 +642,8 @@ def write_outputs(r, out, source=''):
         rows.append(dict(t, t_boot_s=round(((t['ms'] - boot) & MASK32) / 1000, 3),
                          dc='' if prev is None else (t['c'] - prev['c']) & MASK32, p_minus_c=(t['p'] - t['c']) & MASK32,
                          ts_age_us=((t['us'] - t['ts'] + (1 << 31)) & MASK32) - (1 << 31), state='0x%x' % t['state'],
-                         state_names='|'.join(state_names(t['state'])), category=category(t['state']),
+                         state_names='|'.join(state_names(t['state'])),
+                         category=category(t['state'], r.get('rec_mask', S_REC | S_PHASE)),
                          lens='0x%08x' % t['lens'], j=t['j'] & 0x7f, w=t['j'] >> 7,
                          invalid=int(INVALID in (t['x'], t['y'], t['z']))))
         prev = t
@@ -668,7 +701,8 @@ def summary_text(r, source=''):
             lines.append('  #%d  %8.3f s  %7s  %-16s %5d  %6s  %6s  %d  %d  %d  start: %s'
                          % (s['index'], s['t_boot_s'], '%.2f s' % s['duration_s'] if s['duration_s'] is not None else 'open',
                             s['end_reason_name'], s['n_batches'], s['batches_per_s'], s['c_per_s'], s['invalid'],
-                            s['n_overrun_batches'], s['n_contradict'], category(s['start_state'])))
+                            s['n_overrun_batches'], s['n_contradict'],
+                            category(s['start_state'], r.get('rec_mask', S_REC | S_PHASE))))
     for c in r['clips']:
         extra = ''
         if 'zero_uncertainty_ms' in c:

@@ -1,12 +1,28 @@
 # VR survey (read-only): camera test
 
-Status: **camera-run once on December 5** (results below). Staged with the owner's
-"stage the card for this survey".
+Status: **survey 2 built, not yet staged or camera-run.** Survey 1
+(`fb373957`) ran on the camera on December 5; its result is at the end.
 
-Module `fb373957…` (97,608 bytes). It is your current combined build
+Module `b8245906…` (98,504 bytes). It is your current combined build
 (trap focus a14 plus pixel shift with the release-key fix, `a194c556`) with
-one addition: a read-only survey of the stabilizer (VR) chip's memory. This is
-step 1 of the IBIS study.
+one addition: a read-only survey of the stabilizer (VR) chip's memory, version
+2. This is still step 1 of the IBIS study.
+
+## What changed since survey 1
+
+On December 5 the chip stopped answering after Vibration reduction was set to
+Off, and the survey then saw Nikon's VR service busy until power-off. Survey 2:
+
+- never reads while Vibration reduction is Off, for about two seconds after
+  any Vibration reduction change, or when it cannot read the setting through
+  Nikon's own getter; a read set already running stops before its next read;
+- stops for the rest of the power-on after the first unanswered read (survey 1
+  allowed two), and then logs the state of Nikon's VR service about once a
+  second for half a minute, then every 8 or 9 seconds, so the file shows
+  whether the service recovers;
+- writes a small marker file about 5 seconds after every power-on, before any
+  read, and logs what kept it from reading until the first read. The last
+  step on December 5 left no file; this shows why if it happens again.
 
 ## What it does
 
@@ -14,7 +30,7 @@ step 1 of the IBIS study.
   `0x2FFF`), 128 bytes at a time, through Nikon's own VR command service.
 - Reads only. It never sends a write or a move, and it never changes a
   setting.
-- When it reads:
+- When it reads (only with Vibration reduction Normal or Sport):
   - once, about 5 seconds after power-on;
   - after you change Vibration reduction;
   - after you zoom or change lenses;
@@ -27,8 +43,8 @@ step 1 of the IBIS study.
 
 | Card file | What it is |
 | --- | --- |
-| `Z7APP.BIN` | combined build plus VR survey, SHA-256 `fb373957…`, 97,608 bytes |
-| `Z7VRMAP.DAT`, `Z7VRMAP1.DAT`, … | survey logs, one per power-on, up to about 257 KB each |
+| `Z7APP.BIN` | combined build plus VR survey 2, SHA-256 `b8245906…`, 98,504 bytes |
+| `Z7VRMAP.DAT`, `Z7VRMAP1.DAT`, … | survey logs, one per power-on, up to about 258 KB each |
 
 ## Before you start
 
@@ -37,38 +53,45 @@ step 1 of the IBIS study.
 - Pixel shift off, trap focus off, photo mode (not movie).
 - Vibration reduction: Normal.
 
-## Steps (about 5 minutes)
+## Steps (about 6 minutes)
 
 1. Power on. Set the camera on a table in live view. Leave it for 15 seconds.
 2. Pick it up and hand-hold it. Half-press and hold for 4 seconds, then let
-   go. Wait 5 seconds. Do this 3 times.
+   go. Wait 5 seconds. Do this 2 times.
 3. Set Photo shooting menu > Vibration reduction > **Sport**. Leave the menu
    and wait 10 seconds. Half-press and hold for 4 seconds, then let go.
-4. Set Vibration reduction to **Off**. Wait 10 seconds. Half-press and hold for
-   4 seconds, then let go.
-5. Set it back to **Normal**. Wait 10 seconds.
-6. Zoom to the other end of the range and leave it there. Wait 10 seconds.
+4. Set it back to **Normal**. Wait 10 seconds.
+5. Zoom to the other end of the range and leave it there. Wait 10 seconds.
    (Skip this with a prime lens.)
-7. Leave the camera alone for 15 seconds so it can save. Power off.
-8. Power on again. Leave it alone for 20 seconds. Power off.
-9. Bring the card back.
+6. Leave the camera alone for 15 seconds so it can save.
+7. Set Vibration reduction to **Off**. Leave the menu and wait 15 seconds.
+   Half-press and hold for 4 seconds, then let go. Wait 15 seconds. Power off.
+8. Power on (Vibration reduction is still Off). Leave it alone for 20
+   seconds. Power off.
+9. Power on. Set Vibration reduction to **Normal**. Leave the menu and wait
+   20 seconds. Power off.
+10. Bring the card back.
 
 Please keep the waits. They keep the survey's reads apart from your setting
-changes, and they give it time to save.
+changes, and they give it time to save. You should end with three files, one
+per power-on.
 
 ## What I will look for
 
-- Whether the 128-byte reads work, and how long each one takes.
-- Which parts of the chip's memory change between Normal, Sport and Off,
-  during a half-press, and when you zoom.
-- The chip's two parameter blocks, compared with its built-in defaults.
-- Whether turning the camera off and on resets the chip's memory (step 8).
+- A file for every power-on (three: `Z7VRMAP.DAT`, `Z7VRMAP1.DAT`,
+  `Z7VRMAP2.DAT`), each starting with the marker.
+- No reads while Vibration reduction is Off (steps 7 and 8), and normal reads
+  again after Normal (step 9).
+- No unanswered reads. If one happens, whether Nikon's VR service recovers.
+- The same memory results as survey 1 for Normal, Sport, half-press and zoom.
 
 ## If something looks wrong
 
 - If live view shakes or the camera buzzes: power off and on. The survey only
   reads. A power cycle brought back normal stabilization after the earlier VR
-  move test (build `5fe15dcc`).
+  move test (build `5fe15dcc`) and after the December 5 survey.
+- If stabilization seems missing after step 9's switch back to Normal, power
+  off and on and tell me.
 - To go back, use your current module (`a194c556`). The staging step keeps it
   on the card.
 
@@ -76,21 +99,24 @@ changes, and they give it time to save.
 
 - Without the survey, the build is byte-for-byte your current `a194c556`. With
   it, only the survey's own code and one line in the background task differ
-  (function fingerprints).
+  (function fingerprints). Against survey 1, only survey functions changed.
 - In the emulator, on the real C 3.80 firmware:
-  - 108 survey checks: only reads are sent, inside the chip range and
-    at most 128 bytes, one at a time, and only while Nikon's VR service is
-    idle; it stops on a timeout or error; it stays quiet during pixel shift,
-    trap focus and capture; file names and layout are right;
+  - 146 survey checks (108 in survey 1): only reads are sent, inside the chip
+    range and at most 128 bytes, one at a time, and only while Nikon's VR
+    service is idle; none while Vibration reduction is Off, just changed or
+    unreadable, including at power-on and partway through a read set; the
+    first timeout stops the survey and the service log follows it; the marker
+    is saved before any read, also while Pixel shift or trap focus holds the
+    reads, and waits for presses, captures, merges and busy logs; the gate log
+    stops at the first read; file names and layout are right;
+  - the survey checks fail on the survey 1 build (no marker), so they test
+    the new behavior;
   - the 153 trap-focus checks and 22 pixel-shift placement checks pass
     unchanged;
-  - 187 unit tests pass.
-- The camera already ran this kind of read on Nov 26 (48 small reads, no
-  errors).
-- Not known yet: how fast the chip answers 128-byte reads, and whether a read
-  in progress makes Nikon's own VR commands wait. The log records both.
+  - 190 unit tests pass, including 3 new decoder tests; the new decoder reads
+    both December 5 files exactly as before.
 
-## Camera result (December 5)
+## Survey 1 camera result (December 5)
 
 Two survey files came back: a short first power-on (one memory snapshot at
 start) and the test itself (27 snapshots, about 1,100 requests of 128 bytes).
@@ -108,8 +134,6 @@ start) and the test itself (27 snapshots, about 1,100 requests of 128 bytes).
 - **With Vibration reduction Off, the chip stopped answering** partway
   through a read. The survey then found Nikon's VR service busy for the rest
   of that power-on and recorded nothing more. Nikon's own VR commands may
-  have waited too until the camera was turned off. The next survey build
-  must not read with Vibration reduction Off and must stop after the first
-  unanswered read.
+  have waited too until the camera was turned off. Survey 2 does not read
+  with Vibration reduction Off and stops after the first unanswered read.
 - The last step (power on again for 20 seconds) left no file.
-

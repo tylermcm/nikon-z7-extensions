@@ -46,6 +46,7 @@ def main():
     p.add_argument('--trap-a14',action='store_true',help='--trap-dry-lk2 with Nikon menu spots: Pixel shift shooting after Focus shift shooting, Trap focus as Custom Setting a14; never releases the shutter')
     p.add_argument('--trap-fire',action='store_true',help='Experimental a14 trap: native input-task shutter path with fail-closed admission')
     p.add_argument('--vr-survey',action='store_true',help='--trap-fire plus a READ-ONLY VR chip RAM survey (F040 reads only, Z7VRMAP.DAT on the card)')
+    p.add_argument('--vr-write',action='store_true',help='--vr-survey plus VR write test 1: once per card, chip RAM 0x005E 100 -> 50 for 30 s and back via F041 (Z7VRWR.DAT)')
     p.add_argument('--lv-boost',action='store_true',help='EXPERIMENTAL: --pixel-merge-nefx plus the live-view boost probe (lv_boost.h: every other live color upload gets +2 EV, log Z7LVB.DAT on the card)')
     profiles.add_argument('--persistent',action='store_true',help='Build the v1 display-preference journal trial; grid layout stays in RAM')
     profiles.add_argument('--startup-grid',action='store_true',help='Build the persistence comparison with initial grid invalidation limited to actual deltas')
@@ -143,11 +144,14 @@ def main():
     if a.trap_a14:
         assert not any(v for k,v in vars(a).items() if k not in ('trap_a14','pixel_merge_nefx','output')),'trap-a14 builds on the merge16-lk2 line only'
         a.pixel_merge_nefx=True
+    if a.vr_write:
+        assert not any(v for k,v in vars(a).items() if k not in ('vr_write','pixel_merge_nefx','output')),'vr-write builds on the vr-survey line only'
+        a.vr_survey=True
     if a.vr_survey:
-        assert not any(v for k,v in vars(a).items() if k not in ('vr_survey','pixel_merge_nefx','output')),'vr-survey builds on the trap-fire line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('vr_survey','vr_write','pixel_merge_nefx','output')),'vr-survey builds on the trap-fire line only'
         a.trap_fire=True
     if a.trap_fire:
-        assert not any(v for k,v in vars(a).items() if k not in ('trap_fire','vr_survey','pixel_merge_nefx','output')),'trap-fire builds on the a14 line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('trap_fire','vr_survey','vr_write','pixel_merge_nefx','output')),'trap-fire builds on the a14 line only'
         a.pixel_merge_nefx=True
     if a.merge_awake:
         assert not any(v for k,v in vars(a).items() if k not in ('merge_awake','pixel_merge_nefx','output')),'merge-awake builds on the Starlight line only'
@@ -267,6 +271,8 @@ def main():
         source=ROOT/'z7-native-modules/plugins/lcd_trap_fire_checkpoint.c'
     if a.vr_survey:
         source=ROOT/'z7-native-modules/plugins/lcd_vr_survey_checkpoint.c'
+    if a.vr_write:
+        source=ROOT/'z7-native-modules/plugins/lcd_vr_write_checkpoint.c'
     if a.video_rotation:
         source=ROOT/'z7-native-modules/plugins/lcd_video_rotation_checkpoint.c'
     if a.playback_log:
@@ -353,6 +359,9 @@ def main():
         meta['configuration'].update(trap_fire=True,trap_dry=False,trap_hold_ms=200,trap_native_jobs_proved=False)
     if a.vr_survey:
         meta['configuration'].update(vr_survey=True,vr_survey_opcode=0xf040,vr_survey_chunk=128,vr_survey_file='Z7VRMAP.DAT',chip_writes=False)
+    if a.vr_write:
+        meta['configuration'].update(vr_write=True,chip_writes=True,vr_write_opcode=0xf041,vr_write_address=0x5e,vr_write_length=2,
+                                     vr_write_values=[100,50],vr_write_file='Z7VRWR.DAT')
     if 'z7_about_mark' in meta['symbols']:
         meta['module_id']='%08X'%module_id(packet,meta,functions)
     meta['configuration']['pixel_nikon_menu']=a.pixel_nikon_menu

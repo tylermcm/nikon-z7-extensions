@@ -51,6 +51,10 @@ whether we can write to the chip safely, not whether a new value helps.
 
 - The staging step parks your current module (`a194c556`) on the card and
   checks that `Z7VRWR.DAT` is not there yet.
+- The test runs on the first power-on after staging that lasts longer than
+  about 20 seconds, so make step 1 below that first power-on.
+- The six old survey files (`Z7VRMAP*.DAT`) can stay; I have copies. They
+  leave room for four more power-ons, and the steps need two.
 - Lens attached (any lens). Pixel shift off, trap focus off, photo mode.
 - Vibration reduction: **Normal**.
 - A charged battery.

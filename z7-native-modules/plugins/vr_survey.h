@@ -83,6 +83,9 @@ enum { VRS_NOT_IDLE=0x100u, VRS_REFUSED=0x101u, VRS_TIMEOUT=0x102u, VRS_BAD_EVEN
        VRS_RANGE=0x105u, VRS_NO_ROOM=0x106u, VRS_GATED=0x200u };
 enum { VRS_BOOT=1u, VRS_VR_MODE=2u, VRS_PRESS=3u, VRS_LENS=4u };
 enum { VRS_SET_FULL=1u, VRS_SET_SMALL=2u };
+#ifdef Z7_VR_WRITE
+enum { VRS_WRITE_TEST=5u, VRS_SET_AB=3u, VRS_SET_FIELD=4u };   /* plugins/vr_write_test.h */
+#endif
 /* Header flags and stop reasons. */
 enum { VRS_NATIVE=1u<<0, VRS_BOUND=1u<<1, VRS_STOPPED=1u<<2, VRS_AREA_FULL=1u<<3, VRS_DESC_COPIED=1u<<4 };
 enum { VRS_STOP_TIMEOUTS=1u, VRS_STOP_ERRORS=2u, VRS_STOP_NATIVE=3u, VRS_STOP_NO_NAME=4u };
@@ -141,6 +144,10 @@ static const uint16_t z7_vrs_full[][2]={{0x0000u,0x3000u}};
 static const uint16_t z7_vrs_small[][2]={
     {0x0fe0u,0x00c4u},{0x1800u,0x0098u},{0x1900u,0x0410u},{0x0000u,0x0b00u},{0x2000u,0x0100u}};
 _Static_assert(sizeof(z7_vrs_small)/4u==5u,"half-press set");
+#ifdef Z7_VR_WRITE
+static const uint16_t z7_vrs_ab[][2]={{0x0000u,0x0b00u},{0x2000u,0x0100u}};   /* blocks A and B */
+static const uint16_t z7_vrs_field[][2]={{0x0058u,0x0010u}};
+#endif
 static char z7_vrs_path[16];             /* set by z7_vrs_pick() */
 static _Alignas(64) uint8_t z7_vrs_output[VRS_CHUNK];
 static struct z7_vrs_request z7_vrs_request;
@@ -273,6 +280,10 @@ static uint32_t z7_vrs_dump(uint32_t reason, uint32_t set, uint32_t press, uint3
 {
     const uint16_t (*r)[2]=set==VRS_SET_FULL ? z7_vrs_full : z7_vrs_small;
     uint32_t n=set==VRS_SET_FULL ? 1u : 5u, total=set==VRS_SET_FULL ? VRS_FULL_BYTES : VRS_SMALL_BYTES;
+#ifdef Z7_VR_WRITE
+    if (set==VRS_SET_AB) { r=z7_vrs_ab; n=2u; total=0xc00u; }
+    else if (set==VRS_SET_FIELD) { r=z7_vrs_field; n=1u; total=0x10u; }
+#endif
     uint32_t used=VRS_H.data_used;
     if (used+sizeof(struct z7_vrs_record)+total>VRS_DATA) {
         VRS_H.flags|=VRS_AREA_FULL; ++VRS_H.dropped; return VRS_NO_ROOM;
@@ -417,6 +428,9 @@ static void z7_vrs_start(uint32_t now)
     z7_vrs_last_vr=VRS_W(VRS_RAM_VR); z7_vrs_last_focal=VRS_W(VRS_RAM_FOCAL); z7_vrs_last_lens=VRS_W(VRS_RAM_LENS);
     z7_vrs_boot_pending=1; z7_vrs_dirty=1;
 }
+#ifdef Z7_VR_WRITE
+static uint32_t z7_vrw_step(uint32_t now);
+#endif
 /* Resident worker only, after Nikon's and our other worker steps. */
 __attribute__((noinline,used)) static void z7_vrs_worker(void)
 {
@@ -444,6 +458,9 @@ __attribute__((noinline,used)) static void z7_vrs_worker(void)
         z7_vrs_marker=0; VRS_X.marker_ms=now; z7_vrs_write(now);
         return;
     }
+#ifdef Z7_VR_WRITE
+    if (z7_vrw_step(now)) { z7_vrs_save(now); return; }   /* the write test owns this tick */
+#endif
     if (z7_vrs_off) { z7_vrs_log_ring(now); z7_vrs_save(now); return; }   /* a stopped survey keeps logging */
     if (VRS_W(VRS_HALF)) {                       /* one session per press */
         if (!z7_vrs_in_press && !z7_vrs_read_gates(1) && z7_vrs_idle()) { z7_vrs_in_press=1; z7_vrs_press_session(); }

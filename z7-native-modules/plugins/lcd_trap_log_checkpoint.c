@@ -18,6 +18,9 @@ static void persistence_worker(void) __attribute__((noinline,used));
 #ifdef Z7_VR_SURVEY
 static void z7_vrs_worker(void);
 static void z7_tl_combined_worker(void) { z7_tl_worker();persistence_worker();z7_vrs_worker(); }
+#elif defined(Z7_VR_MOTION)
+static void z7_vmo_worker(void);
+static void z7_tl_combined_worker(void) { z7_tl_worker();persistence_worker();z7_vmo_worker(); }
 #else
 static void z7_tl_combined_worker(void) { z7_tl_worker();persistence_worker(); }
 #endif

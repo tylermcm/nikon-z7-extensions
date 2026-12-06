@@ -48,7 +48,8 @@ Off, and the survey then saw Nikon's VR service busy until power-off. Survey 2:
 
 ## Before you start
 
-- Delete any old `Z7VRMAP*.DAT` files from the card.
+- Old `Z7VRMAP*.DAT` files can stay on the card (they are saved on the
+  computer); the survey uses the next free name.
 - Attach a zoom lens if you have one (for example the 24-70).
 - Pixel shift off, trap focus off, photo mode (not movie).
 - Vibration reduction: Normal.
@@ -78,8 +79,7 @@ per power-on.
 
 ## What I will look for
 
-- A file for every power-on (three: `Z7VRMAP.DAT`, `Z7VRMAP1.DAT`,
-  `Z7VRMAP2.DAT`), each starting with the marker.
+- A new file for every power-on (three), each starting with the marker.
 - No reads while Vibration reduction is Off (steps 7 and 8), and normal reads
   again after Normal (step 9).
 - No unanswered reads. If one happens, whether Nikon's VR service recovers.

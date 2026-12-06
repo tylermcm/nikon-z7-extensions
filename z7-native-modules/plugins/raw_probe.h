@@ -13,7 +13,7 @@
  *    from the sensor frame slot region (0x44C00000 + k*0x220D000, a DMA read
  *    of RAM only, no CPU access): 30 calls of 3,641,344 B (1080p frame
  *    record) and 8 calls of 12,398,592 B (4K frame record). Files
- *    A:\Z7RVB1..9.BIN, each deleted after its phase; at most 256 MiB on the
+ *    A:\Z7RVB1..9.DAT, each deleted after its phase; at most 256 MiB on the
  *    card at a time. Any error, short write, call over 2 s or close/delete
  *    error ends the benchmark (file closed and deleted). A press, capture,
  *    movie mode or recording before any call ends the attempt the same way
@@ -37,7 +37,8 @@
  *    is copied to a buffer in this module's memory after invalidating its
  *    rows (in 256 KiB pieces, never the whole-cache path). It is kept only if
  *    the index moved by at most one step while copying. The crop is written
- *    to A:\Z7RC<log digit><n>.BIN after recording, never during it.
+ *    to A:\Z7RC<log digit><n>.RAW after recording, never during it (no
+ *    .BIN names: the card root keeps Z7APP.BIN as its only .BIN file).
  *
  * No hooks, no handler or vector changes, no Nikon RAM writes, no writes to
  * MMIO. Native calls: clock, microsecond time, delay, open/create/write/
@@ -154,7 +155,7 @@ struct z7_rvp_bench {                    /* one phase; us[] follows (calls_done 
 };
 _Static_assert(sizeof(struct z7_rvp_bench)==92,"probe bench");
 struct z7_rvp_geom { uint32_t format, control, w, h, stride, status, index, banks[8]; };
-struct z7_rvp_crop_head {                /* crop file offset 0; pixels at 4096, rows of 960 B packed RAW12 as stored */
+struct z7_rvp_crop_head {                /* .RAW crop file offset 0; pixels at 4096, rows of 960 B packed RAW12 as stored */
     uint32_t magic, version, header_bytes, data_offset;           /* 0x00 */
     uint32_t data_bytes, crop_w, crop_h, row_bytes;               /* 0x10 */
     uint32_t src_w, src_h, src_stride, src_format;                /* 0x20 */
@@ -571,14 +572,14 @@ static void z7_rvp_save(uint32_t now, uint32_t st, uint32_t force)
     if (z7_rvp_card_block(st,now) || !z7_rvp_quiet(now)) return;
     z7_rvp_write(now);
 }
-/* The crop file, after recording: A:\Z7RC<log digit><n>.BIN, never over an
+/* The crop file, after recording: A:\Z7RC<log digit><n>.RAW, never over an
  * existing file. */
 static void z7_rvp_crop_write(void)
 {
     char p[20];
     struct z7_rvp_crop_head *c=(struct z7_rvp_crop_head *)(void *)z7_rvp_crop;
     z7_rvp_crop_pending=0;
-    z7_rvp_name(p,"A:\\Z7RC",'0'+RVP_H.file_index,'0'+c->crop_number,"BIN");
+    z7_rvp_name(p,"A:\\Z7RC",'0'+RVP_H.file_index,'0'+c->crop_number,"RAW");
     if (z7_rvp_exists(p)) { z7_rvp_event(RVP_E_CROP_SKIP,c->crop_number,0,0,0); return; }
     uint64_t t0=z7_rvp_us();
     uint32_t r=z7_rvp_put(p,z7_rvp_crop,RVP_CROP_HEAD+c->data_bytes);
@@ -610,7 +611,7 @@ static uint32_t z7_rvp_bench_phase(uint32_t p, const uint8_t *buf)
     if (!e) return RVP_B_MEM;
     uint32_t *us=(uint32_t *)(void *)(e+1);
     char path[20];
-    z7_rvp_name(path,"A:\\Z7RVB",'1'+p,0u,"BIN");
+    z7_rvp_name(path,"A:\\Z7RVB",'1'+p,0u,"DAT");
     e->phase=p; e->call_bytes=d->call; e->calls=d->calls; e->source=d->bank;
     e->fd=0xffffffffu; e->close_r=0xffffffffu; e->delete_r=0xffffffffu; e->fail_call=0xffffffffu;
     e->start_ms=z7_pn_now();
@@ -653,7 +654,7 @@ static void z7_rvp_bench(void)
     z7_rvp_snap(RVP_SNAP_BENCH,0);
     for (uint32_t k=1;k<=RVP_BENCH_PHASES;++k) {   /* leftovers of an attempt cut short by power-off */
         char p[20];
-        z7_rvp_name(p,"A:\\Z7RVB",'0'+k,0u,"BIN");
+        z7_rvp_name(p,"A:\\Z7RVB",'0'+k,0u,"DAT");
         if (z7_rvp_exists(p)) z7_rvp_event(RVP_E_LEFTOVER,k,z7_rvp_delete(p),0,0);
     }
     void *raw=RVP_F(RVP_ALLOC,void *,uint32_t,uint32_t)(RVP_BENCH_BUF+192u,0);

@@ -5,7 +5,9 @@ A:\Z7RVP.DAT, or the first free of Z7RVP1..9.DAT (header file_index). Its C
 structs are the format (little-endian; u32 words unless noted):
 
   0x000  struct z7_rvp_header (0x400 bytes): magic "Z7RV" (0x5652375A),
-         version 1, counters, benchmark result, file_index.
+         version 1 (step 1) or 2 (step 2, the RAW recorder: RAW counters and
+         the CPSR at 0xB0..0xCF, reserved before), counters, benchmark
+         result, file_index.
   0x400  data area (header data_offset): data_used bytes of records. Every
          record starts with {u16 type, u16 words (record length in 32-bit
          words), u32 ms}:
@@ -19,8 +21,18 @@ structs are the format (little-endian; u32 words unless noted):
            7 EVENT   struct z7_rvp_event (28 B)
            8 CROP    26 words, w[2..22] as z7_rvp_grab fills them (w[22] span_us since
                      82cf0af, 0 before; w[23..25] zero)
-  INDEX and BYTES records carry no clip number: they belong to the clip whose
-  REC_START event comes before them (until its REC_END). A SAMPLE whose values
+           9 FRAME   struct z7_rvp_frame (36 B, version 2): one frame written to the clip's
+                     A:\Z7RF<log digit><n>.RAW (record ordinal at 4096 + ordinal*3,641,344)
+  INDEX, BYTES and FRAME records carry no clip number: they belong to the clip whose
+  REC_START event comes before them (until its REC_END). Version 2 events:
+  15 RAW_OPEN (clip, file number, RVP_RO_* result, detail), 16 RAW_CLOSE
+  (RVP_RC_* reason, frames, close result, fd), 17 CPU (CPSR at the first
+  worker tick). The SAMPLE table adds Nikon's movie chunk queue (16 words at
+  0xA1F71190) and its two chunks-in-flight words (0xA1F71D88, video and audio).
+  The per-clip RAW report counts frames, missing frames (from the frame
+  times), TORN/LATE/SKIP/ENDED flags (such frames are untrusted), write times
+  and MB/s, and lists the BYTES samples taken from the very bank a FRAME then
+  wrote: z7_raw_rec_to_dng.py --log compares them with the RAW file. A SAMPLE whose values
   are all 0xFFFFFFFF was cut by the end of recording (no MMIO read) and is
   left out of the clip summaries. EVENT 14 PSTOP (after REC_START) holds
   Nikon's stop-pending word 0xA261D6F0 at clip start: the module reads
@@ -121,18 +133,42 @@ ENUMS = {
     'RVP_CLIP_BYTES': 96, 'RVP_BYTES_EVERY': 64, 'RVP_CROP_AFTER_MS': 2000, 'RVP_CROP_TRIES': 20,
     'RVP_CROP_MAX_US': 20000, 'RVP_MAX_CROPS': 4, 'RVP_MAX_SNAPS': 24, 'RVP_CROP_W': 640, 'RVP_CROP_H': 360, 'RVP_CROP_ROW': 960,
     'RVP_CROP_HEAD': 4096, 'RVP_CROP_BYTES': 349696, 'RVP_STALL_US': 2000000, 'RVP_BENCH_PHASES': 9,
-    'RVP_BENCH_MAX_CALLS': 256, 'RVP_MAGIC': 0x5652375a, 'RVP_CROP_MAGIC': 0x4352375a, 'RVP_VERSION': 1,
+    'RVP_BENCH_MAX_CALLS': 256, 'RVP_MAGIC': 0x5652375a, 'RVP_CROP_MAGIC': 0x4352375a, 'RVP_VERSION': 2,
+    'RVP_CROP_VERSION': 1, 'RVP_REC_QUIET_MS': 5000,
+    'RVP_REC_W': 2070, 'RVP_REC_H': 1166, 'RVP_REC_STRIDE': 3120, 'RVP_REC_BYTES': 3641344, 'RVP_REC_HEAD': 4096,
+    'RVP_REC_ARM': 8, 'RVP_REC_MIN_US': 25000, 'RVP_REC_ARM_GAP_US': 20000, 'RVP_REC_AFTER_MS': 500,
+    'RVP_REC_MAX_FRAMES': 450, 'RVP_REC_MAX_MS': 15000, 'RVP_REC_MAX_CLIPS': 4, 'RVP_REC_LATE_US': 90000,
+    'RVP_REC_STALL_US': 100000, 'RVP_REC_SLOW_US': 22000, 'RVP_REC_LOG_RESERVE': 8192, 'RVP_REC_MAGIC': 0x4652375a,
+    'RVP_REC_VERSION': 1, 'RVP_XQD_OPS': 0xa18016e8, 'RVP_XQD_WRITE_OP': 0x102725eb, 'RVP_MOVQ': 0xa1f71190,
+    'RVP_MOVFLIGHT': 0xa1f71cf0 + 0x98,
 }
+KNOWN_VERSIONS = (1, 2)
 REC_TYPES = {'RVP_R_TABLE': 1, 'RVP_R_SNAP': 2, 'RVP_R_SAMPLE': 3, 'RVP_R_INDEX': 4, 'RVP_R_BYTES': 5,
-             'RVP_R_BENCH': 6, 'RVP_R_EVENT': 7, 'RVP_R_CROP': 8}
+             'RVP_R_BENCH': 6, 'RVP_R_EVENT': 7, 'RVP_R_CROP': 8, 'RVP_R_FRAME': 9}
 TABLE_IDS = {'RVP_T_SNAP': 1, 'RVP_T_SAMPLE': 2}
 SNAP_REASONS = {'RVP_SNAP_LOAD': 1, 'RVP_SNAP_MOVIE': 2, 'RVP_SNAP_REC_START': 3, 'RVP_SNAP_REC_END': 4,
                 'RVP_SNAP_BENCH': 5}
 EVENT_KINDS = {'RVP_E_TRIGGER': 1, 'RVP_E_BENCH_START': 2, 'RVP_E_BENCH_END': 3, 'RVP_E_TRIGGER_DELETE': 4,
                'RVP_E_MOVIE': 5, 'RVP_E_REC_START': 6, 'RVP_E_REC_END': 7, 'RVP_E_NO_MMIO': 8,
                'RVP_E_CROP_FILE': 9, 'RVP_E_CROP_SKIP': 10, 'RVP_E_LEFTOVER': 11, 'RVP_E_GATED': 12,
-               'RVP_E_CROP_WAIT': 13, 'RVP_E_PSTOP': 14}
+               'RVP_E_CROP_WAIT': 13, 'RVP_E_PSTOP': 14, 'RVP_E_RAW_OPEN': 15, 'RVP_E_RAW_CLOSE': 16, 'RVP_E_CPU': 17}
 END_REASONS = {'RVP_END_IDLE': 1, 'RVP_END_MOVIE': 2, 'RVP_END_GATE': 3, 'RVP_END_LONG': 4}
+RAW_OPEN_RESULTS = {'RVP_RO_OK': 1, 'RVP_RO_GATE': 2, 'RVP_RO_EXISTS': 3, 'RVP_RO_CREATE': 4, 'RVP_RO_HEAD': 5,
+                    'RVP_RO_UNNAMED': 6, 'RVP_RO_CLIPS': 7, 'RVP_RO_GEOM': 8, 'RVP_RO_RATE': 9, 'RVP_RO_MEDIA': 10,
+                    'RVP_RO_LOG': 11, 'RVP_RO_STUCK': 12}
+RAW_CLOSE_REASONS = {'RVP_RC_END': 1, 'RVP_RC_GATE': 2, 'RVP_RC_CAP': 3, 'RVP_RC_GEOM': 4, 'RVP_RC_TIME': 5,
+                     'RVP_RC_LOGFULL': 6, 'RVP_RC_SLOW': 7, 'RVP_RC_ERROR': 8, 'RVP_RC_WRITE': 8, 'RVP_RC_SHORT': 9,
+                     'RVP_RC_STALL': 10}
+FRAME_FLAGS = {'RVP_F_TORN': 1, 'RVP_F_LATE': 2, 'RVP_F_SKIP': 4, 'RVP_F_ENDED': 8}
+RO_TEXT = {1: 'opened', 2: 'not opened: recording not live, a capture or a module gate (d=1: after the create, '
+           'closed empty)', 3: 'not opened: the file exists', 4: 'create failed', 5: 'header write failed',
+           6: 'not opened: the log has no name', 7: 'not opened: 4 RAW clips already this power-on',
+           8: 'not opened: a bank is not identity-mapped for a whole record', 9: 'not armed: frame period too short '
+           '(above 30 fps)', 10: 'not opened: not XQD media', 11: 'not opened: log too full',
+           12: 'not opened: an earlier close failed'}
+RC_TEXT = {1: 'recording ended', 2: 'a capture, a module gate or not live', 3: '450-frame cap', 4: 'frame geometry '
+           'changed', 5: '15 s cap', 6: 'log nearly full', 7: 'card not keeping up (average write over 22 ms)',
+           8: 'write error', 9: 'short write', 10: 'one write over 100 ms'}
 BENCH_RESULTS = {'RVP_B_NONE': 0, 'RVP_B_PASS': 1, 'RVP_B_MEM': 2, 'RVP_B_CREATE': 3, 'RVP_B_WRITE': 4,
                  'RVP_B_SHORT': 5, 'RVP_B_STALL': 6, 'RVP_B_CLOSE': 7, 'RVP_B_DELETE': 8, 'RVP_B_GATE': 9,
                  'RVP_B_NO_BANK_MAP': 10}
@@ -147,7 +183,7 @@ HEADER_FLAGS = {'RVP_NATIVE': 1 << 0, 'RVP_OFF': 1 << 1, 'RVP_FULL_DATA': 1 << 2
                 'RVP_BENCH_DONE': 1 << 8}
 ALL_ENUMS = {}
 for _g in (ENUMS, REC_TYPES, TABLE_IDS, SNAP_REASONS, EVENT_KINDS, END_REASONS, BENCH_RESULTS, CROP_RESULTS,
-           PUT_RESULTS, STATE_BITS, GATE_BITS, HEADER_FLAGS):
+           PUT_RESULTS, STATE_BITS, GATE_BITS, HEADER_FLAGS, RAW_OPEN_RESULTS, RAW_CLOSE_REASONS, FRAME_FLAGS):
     ALL_ENUMS.update(_g)
 
 
@@ -162,6 +198,23 @@ EVENT_NAME = _short(EVENT_KINDS, 'RVP_E_')
 END_NAME = _short(END_REASONS, 'RVP_END_')
 BENCH_NAME = _short(BENCH_RESULTS, 'RVP_B_')
 CROP_NAME = _short(CROP_RESULTS, 'RVP_C_')
+RO_NAME = _short(RAW_OPEN_RESULTS, 'RVP_RO_')
+RC_NAME = _short(RAW_CLOSE_REASONS, 'RVP_RC_')        # 8 -> WRITE (RVP_RC_ERROR is the same value)
+
+
+def flag_names(f):
+    return [k[len('RVP_F_'):] for k, v in FRAME_FLAGS.items() if f & v]
+
+
+CPU_MODES = {0x10: 'USR', 0x11: 'FIQ', 0x12: 'IRQ', 0x13: 'SVC', 0x16: 'MON', 0x17: 'ABT', 0x1a: 'HYP', 0x1b: 'UND',
+             0x1f: 'SYS'}
+
+
+def cpsr_text(v):
+    m = v & 0x1f
+    return '0x%08x: mode %s%s, IRQ %s, FIQ %s%s' % (
+        v, CPU_MODES.get(m, '0x%02x' % m), ' (unprivileged: cpsid/cpsie do nothing)' if m == 0x10 else '',
+        'masked' if v & 0x80 else 'enabled', 'masked' if v & 0x40 else 'enabled', ', Thumb' if v & 0x20 else '')
 PUT_NAME = {0x52565047: 'GATED: card busy before create, nothing made', 0x54554356: 'CUT: card busy, file closed short'}
 NOT_DELETED = 0xfffffffe        # bench delete_r / LEFTOVER b: card busy at that moment, file left on the card
 SKIPPED = 0xffffffff            # every SAMPLE value: recording ended between the module's two checks, nothing read
@@ -178,8 +231,11 @@ HEADER_WORDS = (
     'boot_us_hi now_ms now_us_lo now_us_hi ticks saves save_errors last_save_ms file_index clips samples '
     'index_events byte_samples crops crop_files crop_errors snaps bench_attempts bench_result bench_phases '
     'bench_ms movie_entries gated_clips early_ticks events l1_mmio max_poll_gap_ms index_skips valid_frames '
-    'marker_ms trigger_delete bank_map_ok reserved0').split()
-HEADER = Layout('z7_rvp_header', ' '.join(w + ':I' for w in HEADER_WORDS) + ' reserved:212I')
+    'marker_ms trigger_delete bank_map_ok reserved0 raw_clips raw_frames raw_dropped raw_torn raw_late raw_errors '
+    'raw_max_write_us cpsr').split()
+RAW_HEADER_WORDS = HEADER_WORDS[HEADER_WORDS.index('raw_clips'):]     # 0xB0..0xCF, version 2 (reserved in version 1)
+HEADER = Layout('z7_rvp_header', ' '.join(w + ':I' for w in HEADER_WORDS) + ' reserved:204I')
+RESERVED_AT = 4 * len(HEADER_WORDS)                                   # 0xD0
 REC = 'type:H words:H ms:I'
 RECORD = Layout('z7_rvp_rec', REC)
 EVENT = Layout('z7_rvp_event', REC + ' kind:I a:I b:I c:I d:I')
@@ -188,13 +244,19 @@ BYTES = Layout('z7_rvp_bytes', REC + ' us:I bank:I address:I offset:I row:I data
 BENCH = Layout('z7_rvp_bench', REC + ' phase:I call_bytes:I calls:I calls_done:I source:I create_us:I close_us:I '
                'delete_us:I fd:I close_r:I delete_r:I result:I fail_call:I fail_ret:I fail_actual:I start_us_lo:I '
                'start_us_hi:I end_us_lo:I end_us_hi:I start_ms:I end_ms:I')
-LAYOUTS = {L.name: L for L in (HEADER, RECORD, EVENT, INDEX, BYTES, BENCH)}
+FRAME = Layout('z7_rvp_frame', REC + ' seen_us:I gap_us:I write_us:I ordinal:I actual:I bank:B cur:B after:B flags:B '
+               'result:I')
+RF_HEAD = Layout('z7_rvp_rf_head', 'magic:I version:I header_bytes:I record_bytes:I w:I h:I stride:I format:I '
+                 'frame_bytes:I clip:I log_index:I file_number:I sensor_mode:I type_word:I us_lo:I us_hi:I ms:I '
+                 'control:I period_us:I reserved0:I banks:8I')
+LAYOUTS = {L.name: L for L in (HEADER, RECORD, EVENT, INDEX, BYTES, BENCH, FRAME, RF_HEAD)}
 CROP_WORDS = ('result clip tries bank bank_address src_w src_h stride x0 y0 crop_w crop_h copy_us index_before '
               'index_after bank_now stride_now sensor_mode type_word progress_ms span_us').split()   # w[2..22]
 CROP_RECORD_WORDS = 26          # z7_rvp_alloc(RVP_R_CROP, 8 + 4*24): w[23..25] stay zero
 # span_us (w[22]): microseconds from seeing the index change to the end of the copy (0 in builds before 82cf0af);
 # from 65760e4 it starts just before the index read that saw the change and ends after the post-copy check
-MIN_BYTES = {1: 16, 2: 20, 3: 16, 4: INDEX.size, 5: BYTES.size, 6: BENCH.size, 7: EVENT.size, 8: 8 + 4 * 20}
+MIN_BYTES = {1: 16, 2: 20, 3: 16, 4: INDEX.size, 5: BYTES.size, 6: BENCH.size, 7: EVENT.size, 8: 8 + 4 * 20,
+             9: FRAME.size}
 
 
 # ---- address tables (z7_rvp_tables), mirrored for labels and as a fallback ----------------------------------
@@ -215,7 +277,7 @@ SNAP_SPEC = (
     ('RVP_CONFIG', A['RVP_CONFIG'], 17), ('RVP_PCONFIG', A['RVP_PCONFIG'], 17), ('RVP_FPS0', A['RVP_FPS0'], 5),
     ('RVP_FPS1', A['RVP_FPS1'], 33), ('RVP_MEDIA', A['RVP_MEDIA'], 3), ('RVP_NEF', A['RVP_NEF'], 2),
     ('RVP_NEFQ', A['RVP_NEFQ'], 1), ('RVP_VOLS', A['RVP_VOLS'], 68))
-SAMPLE_SPEC = (
+SAMPLE_SPEC_V1 = (
     ('RVP_PROGRESS', A['RVP_PROGRESS'], 1), ('RVP_TYPE', A['RVP_TYPE'], 1), ('RVP_PHASE', A['RVP_PHASE'], 1),
     ('RVP_MPHASE', A['RVP_MPHASE'], 1), ('RVP_PSTOP', A['RVP_PSTOP'], 1), ('RVP_SENSOR', A['RVP_SENSOR'], 1),
     ('RVP_MASK', A['RVP_MASK'], 2), ('RVP_NEF', A['RVP_NEF'], 2), ('RVP_NEFQ', A['RVP_NEFQ'], 1),
@@ -223,6 +285,8 @@ SAMPLE_SPEC = (
     ('RVP_GEOM+0x2c', GEOM + 0x2c, 1),
     ('RVP_PREV+0x08', PREV + 0x08, 1), ('RVP_PREV+0x3c', PREV + 0x3c, 1), ('RVP_PREV+0x50', PREV + 0x50, 12),
     ('RVP_PRIM+0x08', PRIM + 0x08, 1), ('RVP_PRIM+0x3c', PRIM + 0x3c, 1), ('RVP_PRIM+0x50', PRIM + 0x50, 12))
+MOVQ, MOVFLIGHT = A['RVP_MOVQ'], A['RVP_MOVFLIGHT']
+SAMPLE_SPEC = SAMPLE_SPEC_V1 + (('RVP_MOVQ', MOVQ, 16), ('RVP_MOVFLIGHT', MOVFLIGHT, 2))   # version 2
 
 
 def expand(spec, cap):
@@ -236,8 +300,15 @@ def expand(spec, cap):
 
 
 SNAP_ADDRS = expand(SNAP_SPEC, 384)       # 340 words
-SAMPLE_ADDRS = expand(SAMPLE_SPEC, 64)    # 45 words
-MIRROR = {1: SNAP_ADDRS, 2: SAMPLE_ADDRS}
+SAMPLE_ADDRS = expand(SAMPLE_SPEC, 64)    # 63 words (version 2)
+SAMPLE_ADDRS_V1 = expand(SAMPLE_SPEC_V1, 64)    # 45 words (version 1 logs)
+MIRRORS = {1: {1: SNAP_ADDRS, 2: SAMPLE_ADDRS_V1}, 2: {1: SNAP_ADDRS, 2: SAMPLE_ADDRS}}
+MIRROR = MIRRORS[2]
+
+
+def mirror(r):
+    """The decoder's table mirror for this log's version (version 2 when unknown)."""
+    return MIRRORS.get(r.get('header', {}).get('version'), MIRROR)
 
 # Benchmark phases (z7_rvp_phase_def): call bytes, calls, source (0 heap buffer, 1 frame slots).
 PHASE_DEF = ((0x200000, 8, 0), (0x20000, 256, 0), (0x40000, 128, 0), (0x80000, 64, 0), (0x100000, 32, 0),
@@ -423,11 +494,21 @@ def decode_header(data, r):
     out = {k: v for k, v in h.items() if k != 'reserved'}
     if 'reserved' in h and any(h['reserved']):
         nz = [i for i, v in enumerate(h['reserved']) if v]
-        r['problems'].append('reserved header words not zero at %s' % ', '.join('0x%x' % (0xb0 + 4 * i) for i in nz[:8]))
+        r['problems'].append('reserved header words not zero at %s' % ', '.join(
+            '0x%x' % (RESERVED_AT + 4 * i) for i in nz[:8]))
     if 'magic' in h and h['magic'] != A['RVP_MAGIC']:
         r['problems'].append('magic 0x%08x is not "Z7RV" (0x5652375a): not a probe log?' % h['magic'])
-    if 'version' in h and h['version'] != A['RVP_VERSION']:
-        r['problems'].append('version %d: this decoder knows version 1' % h['version'])
+    if 'version' in h and h['version'] not in KNOWN_VERSIONS:
+        r['problems'].append('version %d: this decoder knows versions 1 and 2' % h['version'])
+    if h.get('version') == 1:
+        nz = [k for k in RAW_HEADER_WORDS if out.get(k)]
+        if nz:
+            r['problems'].append('version 1 log with words set at 0x%x..0x%x (reserved in version 1): %s' % (
+                4 * HEADER_WORDS.index('raw_clips'), RESERVED_AT - 1, ', '.join(nz)))
+        for k in RAW_HEADER_WORDS:
+            out.pop(k, None)
+    if 'cpsr' in out:
+        out['cpsr_text'] = cpsr_text(out['cpsr']) if out['cpsr'] else 'not logged'
     for k in ('header_bytes', 'data_offset'):
         if k in h and h[k] != HEADER_BYTES:
             r['problems'].append('%s is 0x%x, expected 0x400' % (k, h[k]))
@@ -518,7 +599,7 @@ def _table(r, tid):
             r['_warned'].add(('mirror', tid))
             r['problems'].append('no %s TABLE record before its first use: using the decoder\'s mirror of raw_probe.h'
                                  % TABLE_NAME.get(tid, tid))
-        return MIRROR[tid]
+        return mirror(r)[tid]
     return t
 
 
@@ -534,9 +615,10 @@ def _decode_record(data, off, rec, ctx, r):
         if tid in r['tables']:
             r['notes'].append('TABLE %d logged again at record %d (the later one is used)' % (tid, rec['i']))
         r['tables'][tid] = addrs
-        if tid in MIRROR and addrs != MIRROR[tid]:
+        mt = mirror(r)
+        if tid in mt and addrs != mt[tid]:
             r['problems'].append('%s TABLE (%d addresses) differs from the decoder mirror (%d): labels may be off'
-                                 % (TABLE_NAME[tid], count, len(MIRROR[tid])))
+                                 % (TABLE_NAME[tid], count, len(mt[tid])))
     elif typ in (2, 3):
         if typ == 2:
             reason, us, clip = struct.unpack_from('<III', data, off + 8)
@@ -599,6 +681,8 @@ def _decode_record(data, off, rec, ctx, r):
             ctx['attempt'], ctx['last_phase'] = e['a'], None
         elif k == 'BENCH_END':
             rec['attempt'] = ctx['attempt']
+        elif k == 'RAW_CLOSE':
+            rec['clip'] = ctx['clip']
         r['events'].append(rec)
     elif typ == 8:
         n = min(len(CROP_WORDS), words - 2)
@@ -614,6 +698,13 @@ def _decode_record(data, off, rec, ctx, r):
             ctx['kept'] += 1
             rec['crop_number'] = ctx['kept']
         r['crops'].append(rec)
+    elif typ == 9:
+        rec.update({k: v for k, v in FRAME.unpack(data, off).items() if k not in ('type', 'words', 'ms')})
+        rec['flag_names'] = flag_names(rec['flags'])
+        rec['clip'] = ctx['clip']
+        if words != FRAME.size // 4:
+            r['notes'].append('FRAME record %d has %d words (expected %d)' % (rec['i'], words, FRAME.size // 4))
+        r['frames'].append(rec)
 
 
 # ---- clip analysis ---------------------------------------------------------------------------------------
@@ -786,19 +877,135 @@ def bytes_summary(recs, stride):
     return out
 
 
+REC_BYTES = A['RVP_REC_BYTES']
+UNTRUSTED = FRAME_FLAGS['RVP_F_TORN'] | FRAME_FLAGS['RVP_F_LATE'] | FRAME_FLAGS['RVP_F_ENDED']
+
+
+def rf_name(file_index, n):
+    return 'Z7RF%d%d.RAW' % (file_index, n)
+
+
+def frame_trusted(f):
+    """A frame whose record in the RAW file can be believed: written whole, no error, not TORN/LATE/ENDED."""
+    return not (f['flags'] & UNTRUSTED) and not f['result'] and f['actual'] == REC_BYTES
+
+
+def raw_summary(c, file_index=0):
+    """The RAW recorder in one clip: open/close events, FRAME records, the BYTES samples that match a frame."""
+    opens, closes, frames = c['raw_open'], c['raw_close'], c['frames']
+    if not (opens or closes or frames):
+        return None
+    out = {'opens': [], 'closes': [], 'problems': []}
+    for e in opens:
+        out['opens'].append({'ms': e['ms'], 'file_number': e['b'], 'file': rf_name(file_index, e['b']) if e['b'] else None,
+                             'result': RO_NAME.get(e['c'], '?'), 'text': RO_TEXT.get(e['c'], '?'), 'detail': e['d']})
+    ok = [e for e in opens if e['c'] == RAW_OPEN_RESULTS['RVP_RO_OK']]
+    if len(ok) > 1:
+        out['problems'].append('%d RAW files opened in one clip' % len(ok))
+    if ok:
+        out['file'] = rf_name(file_index, ok[-1]['b'])
+        out['open_ms'] = ok[-1]['ms']
+        out['period_lower_bound_us'] = ok[-1]['d']
+    for e in closes:
+        out['closes'].append({'ms': e['ms'], 'reason': RC_NAME.get(e['a'], '?'), 'text': RC_TEXT.get(e['a'], '?'),
+                              'frames': e['b'], 'close_result': e['c'], 'fd': e['d']})
+        if e['c']:
+            out['problems'].append('close returned 0x%08x: no more RAW files this power-on' % e['c'])
+    if ok and not closes:
+        out['problems'].append('RAW file opened but no RAW_CLOSE event in the clip')
+    out['frames'] = n = len(frames)
+    if closes and closes[-1]['b'] != n:
+        out['problems'].append('RAW_CLOSE says %d frames, %d FRAME records' % (closes[-1]['b'], n))
+    if not frames:
+        return out
+    ords = [f['ordinal'] for f in frames]
+    out['ordinals_ok'] = ords == list(range(n))
+    if not out['ordinals_ok']:
+        out['problems'].append('FRAME ordinals are not 0..%d in order' % (n - 1))
+    out['bytes_written'] = sum(f['actual'] for f in frames)
+    out['short'] = sum(1 for f in frames if f['actual'] != REC_BYTES)
+    out['errors'] = sum(1 for f in frames if f['result'])
+    out['flags'] = dict(Counter(nm for f in frames for nm in f['flag_names']))
+    out['trusted'] = sum(1 for f in frames if frame_trusted(f))
+    out['untrusted_ordinals'] = [f['ordinal'] for f in frames if not frame_trusted(f)][:40]
+    w = [f['write_us'] for f in frames]
+    out['write_us'] = {'min': min(w), 'median': statistics.median(w), 'mean': round(sum(w) / n, 1), 'p95': pct(w, 95),
+                       'max': max(w)}
+    out['write_mbps_median'] = round(REC_BYTES / out['write_us']['median'], 1) if out['write_us']['median'] else None
+    out['write_mbps_mean'] = round(REC_BYTES * n / sum(w), 1) if sum(w) else None
+    gaps = [f['gap_us'] for f in frames if f['gap_us']]
+    if gaps:
+        out['poll_gap_us'] = {'median': statistics.median(gaps), 'max': max(gaps)}
+    d = [(b['seen_us'] - a['seen_us']) & M32 for a, b in zip(frames, frames[1:])]
+    if d:
+        med = statistics.median(d)
+        out['interval_us'] = {'min': min(d), 'median': med, 'p95': pct(d, 95), 'max': max(d)}
+        out['fps'] = round(1e6 / med, 3) if med else None
+        out['nearest_rate'] = nearest_rate(out['fps'])
+        if med:
+            steps = [max(1, int(round(x / med))) for x in d]
+            out['missing'] = sum(s - 1 for s in steps)        # frames the camera made between two written ones
+            out['expected'] = sum(steps) + 1
+            out['missing_at'] = [{'after_ordinal': frames[k]['ordinal'], 'missing': s - 1}
+                                 for k, s in enumerate(steps) if s > 1][:20]
+            span = sum(d) + med
+            out['span_s'] = round(span / 1e6, 3)
+            out['write_duty'] = round(sum(w) / span, 3)
+            out['need_mbps'] = round(REC_BYTES / med, 1)
+    pairs = []
+    by_i = {f['i']: f for f in frames}
+    for b in c['bytes']:
+        f = by_i.get(b['i'] + 1)
+        if f is not None and f['bank'] == b['bank']:
+            pairs.append({'ordinal': f['ordinal'], 'offset': b['offset'], 'row': b['row'], 'bank': b['bank'],
+                          'data': b['data'], 'trusted': frame_trusted(f)})
+    out['byte_checks'] = pairs
+    return out
+
+
+def movq_summary(live):
+    """Nikon's movie chunk queue (16 words at 0xA1F71190, layout not mapped) and the chunks-in-flight words
+    (video, audio) over the clip's samples: which words changed, and how often a chunk was in flight."""
+    rows = [x['view'] for x in live if MOVQ in x['view']]
+    if not rows:
+        return None
+    words = []
+    for k in range(16):
+        v = [x.get(MOVQ + 4 * k) for x in rows]
+        v = [y for y in v if y is not None]
+        if v and min(v) != max(v):
+            words.append({'offset': 4 * k, 'min': min(v), 'max': max(v), 'distinct': len(set(v))})
+    out = {'samples': len(rows), 'changing_words': words}
+    for nm, a in (('video', MOVFLIGHT), ('audio', MOVFLIGHT + 4)):
+        v = [x.get(a) for x in rows if x.get(a) is not None]
+        if v:
+            out[nm + '_in_flight'] = round(sum(1 for y in v if y) / len(v), 3)
+            out[nm + '_values'] = top(Counter(v), 4, hx)
+    return out
+
+
 def summarize_clips(r):
     clips = {}
+    fi = r['header'].get('file_index', 0) or 0
 
     def clip(c):
         return clips.setdefault(c, {'clip': c, 'start': None, 'end': None, 'no_mmio': None, 'pstop': None, 'samples': [],
-                                    'index': [], 'bytes': [], 'crops': [], 'snaps': []})
+                                    'index': [], 'bytes': [], 'crops': [], 'snaps': [], 'frames': [], 'raw_open': [],
+                                    'raw_close': [], 'file_index': fi})
     for e in r['events']:
         if e['kind_name'] in ('REC_START', 'REC_END', 'NO_MMIO', 'PSTOP'):
             clip(e['a'])[{'REC_START': 'start', 'REC_END': 'end', 'NO_MMIO': 'no_mmio',
                           'PSTOP': 'pstop'}[e['kind_name']]] = e
+        elif e['kind_name'] == 'RAW_OPEN':
+            clip(e['a'])['raw_open'].append(e)
+        elif e['kind_name'] == 'RAW_CLOSE':
+            if e.get('clip') is None:
+                r['problems'].append('RAW_CLOSE event at %d ms outside a REC_START/REC_END pair' % e['ms'])
+            else:
+                clip(e['clip'])['raw_close'].append(e)
     for s in r['samples']:
         clip(s['clip'])['samples'].append(s)
-    for key in ('index', 'bytes'):
+    for key in ('index', 'bytes', 'frames'):
         loose = 0
         for x in r[key]:
             if x['clip'] is None:
@@ -897,6 +1104,8 @@ def summarize_clip(c):
         crops.append(d)
     s['crops'] = crops
     s['snaps'] = [(x['reason_name'], x['ms']) for x in c['snaps']]
+    s['movq'] = movq_summary(live)
+    s['raw'] = raw_summary(c, c.get('file_index', 0))
     return s
 
 
@@ -1072,7 +1281,7 @@ def decode(data, ratio=1.0, slots=None):
     data = bytes(data)
     r = {'file_bytes': len(data), 'problems': [], 'notes': [], 'header': {}, 'records': [], 'counts': {},
          'tables': {}, 'events': [], 'snapshots': [], 'samples': [], 'index': [], 'bytes': [], 'bench': [],
-         'crops': [], 'unknown': [], 'partial_record': None, '_warned': set()}
+         'crops': [], 'frames': [], 'unknown': [], 'partial_record': None, '_warned': set()}
     h = decode_header(data, r)
     walk(data, h, r)
     r['clips'] = summarize_clips(r)
@@ -1121,6 +1330,17 @@ def check_counts(h, r):
         kept = sum(1 for x in r['crops'] if x['result'] == CROP_RESULTS['RVP_C_KEPT'])
         if kept != h['crops']:
             r['notes'].append('header crops %d, %d KEPT crop records' % (h['crops'], kept))
+    hd = r['header']
+    if 'raw_frames' in hd:
+        if hd['raw_frames'] != c.get('FRAME', 0):
+            r['notes'].append('header raw_frames %d, %d FRAME records' % (hd['raw_frames'], c.get('FRAME', 0)))
+        named = sum(1 for e in r['events'] if e['kind_name'] == 'RAW_OPEN' and e['b'])
+        if hd['raw_clips'] != named:
+            r['notes'].append('header raw_clips %d, %d RAW_OPEN events with a file number' % (hd['raw_clips'], named))
+        for key, flag in (('raw_torn', 'TORN'), ('raw_late', 'LATE')):
+            n = sum(1 for f in r['frames'] if flag in f['flag_names'])
+            if hd[key] != n:
+                r['notes'].append('header %s %d, %d FRAME records flagged %s' % (key, hd[key], n, flag))
 
 
 def event_text(e, file_index=0):
@@ -1159,6 +1379,26 @@ def event_text(e, file_index=0):
     if k == 'PSTOP':
         return ('clip %d: stop-pending word 0xA261D6F0 = 0x%08x at start (frame registers read only while it holds '
                 'this value)' % (a, b))
+    if k == 'RAW_OPEN':
+        what = RO_TEXT.get(c, 'result %d' % c)
+        name = ' %s' % rf_name(file_index, b) if b else ''
+        if c == RAW_OPEN_RESULTS['RVP_RO_OK']:
+            return 'clip %d RAW file%s opened: frame period at least %d us (%.2f fps or less)' % (
+                a, name, d, 1e6 / d if d else 0.0)
+        detail = {RAW_OPEN_RESULTS['RVP_RO_RATE']: 'period lower bound %d us' % d,
+                  RAW_OPEN_RESULTS['RVP_RO_MEDIA']: 'ops table 0x%08x' % d,
+                  RAW_OPEN_RESULTS['RVP_RO_LOG']: 'data_used %d' % d,
+                  RAW_OPEN_RESULTS['RVP_RO_GEOM']: 'bank 0x%08x' % d,
+                  RAW_OPEN_RESULTS['RVP_RO_CREATE']: 'create returned 0x%08x' % d,
+                  RAW_OPEN_RESULTS['RVP_RO_HEAD']: 'write returned 0x%08x' % d,
+                  RAW_OPEN_RESULTS['RVP_RO_GATE']: 'after the create: file closed empty' if d else 'before the create'
+                  }.get(c, 'detail 0x%08x' % d)
+        return 'clip %d RAW file%s: %s %s (%s)' % (a, name, RO_NAME.get(c, '?'), what, detail)
+    if k == 'RAW_CLOSE':
+        return 'RAW file closed: %s (%s), %d frames, close %s, fd 0x%08x' % (
+            RC_NAME.get(a, a), RC_TEXT.get(a, '?'), b, 'ok' if c == 0 else 'FAILED 0x%08x' % c, d)
+    if k == 'CPU':
+        return 'CPSR at the first worker tick %s' % cpsr_text(a)
     return 'kind %d: 0x%08x 0x%08x 0x%08x 0x%08x' % (e['kind'], a, b, c, d)
 
 
@@ -1187,6 +1427,12 @@ def report(r, out=sys.stdout, all_snaps=False, all_samples=False):
             h.get('bank_map_ok')))
     if 'l1_mmio_text' in h:
         p('  L1[0x200] (MMIO section): %s' % h['l1_mmio_text'])
+    if 'cpsr_text' in h:
+        p('  CPSR at the first worker tick: %s' % h['cpsr_text'])
+    if 'raw_clips' in h:
+        p('  RAW recorder: %d file(s) named, %d frames written, %d dropped, %d TORN, %d LATE, %d errors, longest '
+          'write %d us' % (h['raw_clips'], h['raw_frames'], h['raw_dropped'], h['raw_torn'], h['raw_late'],
+                           h['raw_errors'], h['raw_max_write_us']))
     if r['problems']:
         p('\n== problems (%d) ==' % len(r['problems']))
         for x in r['problems']:
@@ -1206,7 +1452,7 @@ def report(r, out=sys.stdout, all_snaps=False, all_samples=False):
     p('\n== tables ==')
     for tid in sorted(r['tables']):
         t = r['tables'][tid]
-        same = t == MIRROR.get(tid)
+        same = t == mirror(r).get(tid)
         p('  %s table: %d addresses (%s the decoder mirror of raw_probe.h)' % (TABLE_NAME.get(tid, tid), len(t),
                                                                                'matches' if same else 'DIFFERS from'))
         runs = []
@@ -1366,6 +1612,51 @@ def report_clip(c, r, p, all_samples):
             '  ! ' + cr['warning'] if 'warning' in cr else ''))
     if c['snaps']:
         p('    snapshots: %s' % ', '.join('%s at %d ms' % s for s in c['snaps']))
+    q = c.get('movq')
+    if q:
+        p('    Nikon movie chunk queue over %d samples: video chunk in flight %s of samples, audio %s; changing queue '
+          'words %s' % (q['samples'], q.get('video_in_flight'), q.get('audio_in_flight'),
+                        ', '.join('+0x%02x %d..%d (%d values)' % (w['offset'], w['min'], w['max'], w['distinct'])
+                                  for w in q['changing_words']) or 'none'))
+    report_raw(c.get('raw'), p)
+
+
+def report_raw(x, p):
+    if not x:
+        return
+    p('    RAW recorder:')
+    for o in x['opens']:
+        p('      %7d ms open %s%s: %s (detail %d)' % (o['ms'], o['result'], ' ' + o['file'] if o['file'] else '',
+                                                    o['text'], o['detail']))
+    for cl in x['closes']:
+        p('      %7d ms close %s (%s): %d frames, close result 0x%08x' % (cl['ms'], cl['reason'], cl['text'],
+                                                                         cl['frames'], cl['close_result']))
+    if x['frames']:
+        p('      %d frames in %s, %d bytes; %d trusted, %d short, %d write errors; flags %s%s' % (
+            x['frames'], x.get('file', '?'), x['bytes_written'], x['trusted'], x['short'], x['errors'],
+            x['flags'] or 'none', '' if x['ordinals_ok'] else '  ! ordinals out of order'))
+        if x['untrusted_ordinals']:
+            p('      untrusted ordinals (TORN/LATE/ENDED/short/error): %s' % x['untrusted_ordinals'])
+        wu = x['write_us']
+        p('      write us: min %d median %s mean %s p95 %d max %d  ->  %s MB/s (median call), %s MB/s (all calls)' % (
+            wu['min'], wu['median'], wu['mean'], wu['p95'], wu['max'], x['write_mbps_median'], x['write_mbps_mean']))
+        if 'interval_us' in x:
+            iv = x['interval_us']
+            p('      frame interval us: min %d median %s p95 %d max %d -> %s fps (nearest %s), stream needs %s MB/s, '
+              'card busy %.1f%% of the time' % (iv['min'], iv['median'], iv['p95'], iv['max'], x['fps'],
+                                                  x['nearest_rate'], x.get('need_mbps'), 100 * x.get('write_duty', 0)))
+        if 'missing' in x:
+            p('      %d of %d frames over %.3f s written; %d missing%s' % (
+                x['frames'], x['expected'], x['span_s'], x['missing'],
+                ' (after ordinals %s)' % ', '.join('%d: %d' % (m['after_ordinal'], m['missing'])
+                                                   for m in x['missing_at']) if x['missing_at'] else ''))
+        if 'poll_gap_us' in x:
+            p('      poll gap before a change: median %s us, max %d us' % (x['poll_gap_us']['median'],
+                                                                         x['poll_gap_us']['max']))
+        p('      BYTES samples of written banks: %d (check them against the file: z7_raw_rec_to_dng.py --log)' %
+          len(x['byte_checks']))
+    for msg in x['problems']:
+        p('      ! ' + msg)
 
 
 def report_bench(b, p):

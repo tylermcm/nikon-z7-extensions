@@ -66,7 +66,8 @@ SAMPLE_NAMES = (['progress', 'type', 'phase', 'mphase', 'pstop', 'sensor', 'mask
                  'nefq', 'irq', 'irq2', 'geom_format', 'geom_w', 'geom_h', 'geom_control',
                  'prev_stride', 'prev_select'] + ['prev_bank%d' % i for i in range(8)] +
                 ['prev_status', 'prev_index', 'prev_address', 'prev_cursor', 'prim_stride', 'prim_select'] +
-                ['prim_bank%d' % i for i in range(8)] + ['prim_status', 'prim_index', 'prim_address', 'prim_cursor'])
+                ['prim_bank%d' % i for i in range(8)] + ['prim_status', 'prim_index', 'prim_address', 'prim_cursor'] +
+                ['movq%d' % i for i in range(16)] + ['mov_in_flight_video', 'mov_in_flight_audio'])   # the last 18: log version 2
 SLOT0, SLOT_STRIDE, SLOTS = 0x44C00000, 0x220D000, 4
 PATTERNS = ('RGGB', 'GRBG', 'GBRG', 'BGGR')
 CFA_CODE = {'R': 0, 'G': 1, 'B': 2}

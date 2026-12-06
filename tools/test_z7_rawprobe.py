@@ -25,15 +25,17 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import decode_z7_rawprobe as rp  # noqa: E402
 import z7_raw12_to_dng as rd  # noqa: E402
+import z7_raw_rec_to_dng as rr  # noqa: E402
 
 __all__ = ['LayoutTests', 'DecodeTests', 'BenchMathTests', 'NewerHeaderTests', 'TruncationTests', 'Raw12Tests',
-           'CfaTests', 'DngTests']
+           'CfaTests', 'DngTests', 'RawRecLogTests', 'RawRecFileTests']
 M = 0xffffffff
 HFIELDS = '''magic version header_bytes data_offset file_bytes data_used data_size records flags boot_ms boot_us_lo
     boot_us_hi now_ms now_us_lo now_us_hi ticks saves save_errors last_save_ms file_index clips samples index_events
     byte_samples crops crop_files crop_errors snaps bench_attempts bench_result bench_phases bench_ms movie_entries
     gated_clips early_ticks events l1_mmio max_poll_gap_ms index_skips valid_frames marker_ms trigger_delete
-    bank_map_ok reserved0'''.split()                                     # words 0..43, then reserved[212]
+    bank_map_ok reserved0 raw_clips raw_frames raw_dropped raw_torn raw_late raw_errors raw_max_write_us
+    cpsr'''.split()                                                      # words 0..51, then reserved[204]
 CROP_ORDER = ('result clip tries bank bank_address src_w src_h stride x0 y0 crop_w crop_h copy_us index_before '
               'index_after bank_now stride_now sensor_mode type_word progress_ms span_us').split()   # e[2..22], z7_rvp_grab
 # raw_probe.h values, written out here
@@ -169,12 +171,15 @@ class LogWriter:
     def crop(self, ms, **f):
         self.rec(8, ms, struct.pack('<24I', *([f.get(k, 0) for k in CROP_ORDER] + [0, 0, 0])))
 
+    def frame(self, ms, seen, gap, write_us, ordinal, actual, bank, cur, after, flags, result=0):
+        self.rec(9, ms, struct.pack('<5I4BI', seen & M, gap, write_us, ordinal, actual, bank, cur, after, flags, result))
+
     def build(self, **head):
         data = b''.join(self.recs)
-        h = dict(magic=0x5652375a, version=1, header_bytes=0x400, data_offset=0x400, file_bytes=0x400 + len(data),
+        h = dict(magic=0x5652375a, version=2, header_bytes=0x400, data_offset=0x400, file_bytes=0x400 + len(data),
                  data_used=len(data), data_size=229376, records=len(self.recs))
         h.update(head)
-        words = [h.get(k, 0) for k in HFIELDS] + [0] * 212
+        words = [h.get(k, 0) for k in HFIELDS] + [0] * 204
         return struct.pack('<256I', *words) + data
 
 
@@ -283,7 +288,8 @@ def crop_file(width=640, height=360, x0=712, y0=402, pixels=None, stride=None):
                 src_format=2, x0=x0, y0=y0, bank_index=2, bank_address=BANKS[2], clip=1, ms=27000, us_lo=1234,
                 copy_us=900, index_before=3, index_after=3, tries=1, geom_control=2, sensor_mode=7,
                 type_word=0x18, progress_ms=2100)
-    words = [head.get(k, 0) for k in rd.CROP_FIELDS] + BANKS * 2 + sample_values(3, 2100) + [0] * (64 - 45)
+    words = ([head.get(k, 0) for k in rd.CROP_FIELDS] + BANKS * 2 + sample_values(3, 2100) +
+             [0] * (64 - len(rp.SAMPLE_ADDRS)))
     words += [0, 1, 0, 0]                                     # log_index, crop_number, reserved
     return struct.pack('<104I', *words).ljust(4096, b'\0') + rows, pixels
 
@@ -333,11 +339,13 @@ class LayoutTests(unittest.TestCase):
     def test_sizes_match_static_asserts(self):
         self.assertEqual(rp.HEADER.size, 0x400)
         self.assertEqual((rp.EVENT.size, rp.INDEX.size, rp.BYTES.size, rp.BENCH.size), (28, 28, 92, 92))
+        self.assertEqual((rp.FRAME.size, rp.RF_HEAD.size, rp.RESERVED_AT), (36, 0x70, 0xd0))
+        self.assertEqual(len(rp.SAMPLE_ADDRS_V1), 45)
         self.assertEqual(rd.crop_file_bytes(640, 360), 349696)
         self.assertEqual(rp.ENUMS['RVP_CROP_BYTES'], 349696)
         self.assertEqual(rd.CROP_HEAD_SIZE, 0x1a0)
         self.assertEqual(len(rp.SNAP_ADDRS), 340)
-        self.assertEqual(len(rp.SAMPLE_ADDRS), 45)
+        self.assertEqual(len(rp.SAMPLE_ADDRS), 63)
         self.assertEqual(len(rd.SAMPLE_NAMES), len(rp.SAMPLE_ADDRS))
         self.assertEqual(rp.HEADER_WORDS, HFIELDS)
         self.assertEqual(rp.CROP_WORDS, CROP_ORDER)
@@ -354,7 +362,8 @@ class LayoutTests(unittest.TestCase):
         for name, value in rp.ALL_ENUMS.items():
             self.assertIn(name, enums, name)
             self.assertEqual(value, enums[name], name)
-        for group in ('RVP_R_', 'RVP_E_', 'RVP_B_', 'RVP_C_', 'RVP_SNAP_', 'RVP_END_', 'RVP_S_', 'RVP_G_', 'RVP_PUT_'):
+        for group in ('RVP_R_', 'RVP_E_', 'RVP_B_', 'RVP_C_', 'RVP_SNAP_', 'RVP_END_', 'RVP_S_', 'RVP_G_', 'RVP_PUT_',
+                      'RVP_RO_', 'RVP_RC_', 'RVP_F_', 'RVP_REC_'):
             missing = [k for k in enums if k.startswith(group) and k not in rp.ALL_ENUMS]
             self.assertEqual(missing, [], group)
         self.assertEqual(enums['RVP_CROP_BYTES'], rd.crop_file_bytes(enums['RVP_CROP_W'], enums['RVP_CROP_H']))
@@ -365,7 +374,7 @@ class LayoutTests(unittest.TestCase):
         text, enums = self._c()
         asserted = c_static_sizes(text)
         self.assertEqual(asserted, {'z7_rvp_header': 0x400, 'z7_rvp_event': 28, 'z7_rvp_index': 28,
-                                    'z7_rvp_bytes': 92, 'z7_rvp_bench': 92})
+                                    'z7_rvp_bytes': 92, 'z7_rvp_bench': 92, 'z7_rvp_frame': 36})
         for name, layout in rp.LAYOUTS.items():
             fields, size = c_struct(text, name, enums)
             self.assertEqual(layout.offsets(), fields, name)
@@ -856,6 +865,219 @@ class DngTests(unittest.TestCase):
             p.write_bytes(crop[:100])
             code, _ = quiet(rd.main, [str(p)])
             self.assertEqual(code, 2)
+
+
+# ---- step 2: the RAW recorder ---------------------------------------------------------------------------------
+E_RAW_OPEN, E_RAW_CLOSE, E_CPU = 15, 16, 17
+RO_OK, RO_RATE, RC_END, RC_SLOW = 1, 9, 1, 7
+F_LATE, F_SKIP = 2, 4
+REC_BYTES = 3641344
+MOVQ, MOVFLIGHT = 0xa1f71190, 0xa1f71d88
+RF_FIELDS = ('magic version header_bytes record_bytes w h stride format frame_bytes clip log_index file_number '
+             'sensor_mode type_word us_lo us_hi ms control period_us reserved0').split()     # z7_rvp_rf_head, 0x00..0x4c
+
+
+def bytes_off(row):
+    return row * S1080 + (S1080 // 2 // 192) * 192
+
+
+def patched_samples(index, progress, over):
+    """sample_values with some words set by address."""
+    vals = sample_values(index, progress)
+    pos = {a: k for k, a in enumerate(rp.SAMPLE_ADDRS)}
+    for a, v in over.items():
+        vals[pos[a]] = v
+    return vals
+
+
+def raw_log(frames=40, missing_after=10, late_at=20, bytes_at=(5, 30), close=(RC_END, 0), file_index=0):
+    """A version 2 log: one clip, 20 INDEX changes while arming, RAW_OPEN, FRAME records (one frame missing after
+    missing_after, LATE at late_at), BYTES right before the FRAME of the same bank at bytes_at, RAW_CLOSE."""
+    w = LogWriter()
+    w.table(5000, 1, rp.SNAP_ADDRS)
+    w.table(5000, 2, rp.SAMPLE_ADDRS)
+    w.event(5000, E_CPU, 0x6000001f)
+    w.event(25000, E_REC_START, 1, 0x70, 0, 7)
+    w.event(25000, 14, 1, 0)
+    ms, us, idx, nsamp = 25000, US0, 0, 0
+    for i in range(20):
+        prev, idx = idx, (idx + 1) % 4
+        us, ms = (us + PERIOD) & M, ms + 33
+        w.index(ms, us, 0xff if i == 0 else prev, idx, (idx + 3) % 4, 0, BANKS[idx], BANKS[idx] + 0x378200, 3)
+        if i % 5 == 0:
+            w.sample(ms, us, 1, patched_samples(idx, ms - 25000, {MOVQ + 8: i, MOVFLIGHT: i & 1}))
+    w.event(ms, E_RAW_OPEN, 1, 1, RO_OK, 33000)
+    row, checks = 3, []
+    for j in range(frames):
+        step = 2 if j == missing_after else 1
+        idx = (idx + step) % 4
+        us, ms = (us + PERIOD * step) & M, ms + 33 * step
+        bank = (idx + 3) % 4
+        if j in bytes_at:
+            data = bytes((j * 7 + t) & 0xff for t in range(64))
+            w.bytes_(ms, us, bank, BANKS[bank] + bytes_off(row), bytes_off(row), row, data)
+            checks.append((j, bytes_off(row), data))
+            row += 97
+        w.frame(ms, us, 1200, 13400, j, REC_BYTES, bank, idx, idx, (F_LATE if j == late_at else 0) |
+                (F_SKIP if step > 1 else 0))
+        if j % 15 == 0:
+            w.sample(ms, us, 1, patched_samples(idx, ms - 25000, {MOVQ + 8: 20 + j, MOVFLIGHT: 1}))
+    w.event(ms + 5, E_RAW_CLOSE, close[0], frames, close[1], 0x10003)
+    w.event(ms + 10, E_REC_END, 1, 1, ms + 10 - 25000, 20 + frames)
+    head = dict(flags=NATIVE | NAMED | MMIO_OK, file_index=file_index, clips=1, now_ms=ms + 10,
+                samples=sum(1 for r in w.recs if r[0] == 3), index_events=20 + frames,
+                byte_samples=len(bytes_at), events=sum(1 for r in w.recs if r[0] == 7), l1_mmio=0x20000c12,
+                valid_frames=20 + frames, raw_clips=1, raw_frames=frames, raw_dropped=1 if missing_after < frames else 0,
+                raw_late=1 if late_at < frames else 0, raw_errors=1 if close[1] else 0, raw_max_write_us=13400,
+                cpsr=0x6000001f)
+    return w, head, checks
+
+
+def rf_file(frames, w=W1080, h=H1080, stride=S1080, record=REC_BYTES, tail=b'', log_index=0, number=1, clip=1):
+    head = dict(magic=0x4652375a, version=1, header_bytes=4096, record_bytes=record, w=w, h=h, stride=stride, format=2,
+                frame_bytes=stride * h, clip=clip, log_index=log_index, file_number=number, sensor_mode=7,
+                type_word=0x18, us_lo=1234, us_hi=0, ms=26000, control=2, period_us=33000, reserved0=0)
+    hb = struct.pack('<28I', *([head[f] for f in RF_FIELDS] + BANKS * 2)).ljust(4096, b'\0')
+    return hb + b''.join(bytes(f).ljust(record, b'\0') for f in frames) + tail
+
+
+class RawRecLogTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        w, head, cls.checks = raw_log()
+        cls.data = w.build(**head)
+        cls.r = rp.decode(cls.data)
+        cls.x = cls.r['clips'][0]['raw']
+
+    def test_clean_decode(self):
+        r = self.r
+        self.assertEqual(r['problems'], [])
+        self.assertEqual(r['notes'], [])
+        self.assertEqual(r['counts']['FRAME'], 40)
+        self.assertEqual(r['header']['raw_frames'], 40)
+        self.assertIn('mode SYS', r['header']['cpsr_text'])
+        self.assertEqual(r['tables'][2], rp.SAMPLE_ADDRS)
+
+    def test_raw_summary(self):
+        x = self.x
+        self.assertEqual(x['file'], 'Z7RF01.RAW')
+        self.assertEqual(x['period_lower_bound_us'], 33000)
+        self.assertEqual((x['frames'], x['missing'], x['expected']), (40, 1, 41))
+        self.assertEqual(x['missing_at'], [{'after_ordinal': 9, 'missing': 1}])
+        self.assertEqual(x['flags'], {'LATE': 1, 'SKIP': 1})
+        self.assertEqual((x['trusted'], x['untrusted_ordinals']), (39, [20]))
+        self.assertTrue(x['ordinals_ok'])
+        self.assertEqual(x['nearest_rate'], 29.97)
+        self.assertEqual(x['write_us']['median'], 13400)
+        self.assertAlmostEqual(x['write_mbps_median'], 271.7, places=1)
+        self.assertEqual(x['closes'][0]['reason'], 'END')
+        self.assertEqual(x['problems'], [])
+        self.assertEqual([(c['ordinal'], c['offset'], bytes(c['data'])) for c in x['byte_checks']],
+                         [(j, off, d) for j, off, d in self.checks])
+
+    def test_movq_summary(self):
+        q = self.r['clips'][0]['movq']
+        self.assertEqual(q['changing_words'][0]['offset'], 8)
+        self.assertEqual(q['samples'], 7)
+        self.assertGreater(q['video_in_flight'], 0.5)
+
+    def test_report_and_json(self):
+        buf = io.StringIO()
+        rp.report(self.r, buf)
+        text = buf.getvalue()
+        self.assertIn('RAW recorder: 1 file(s) named, 40 frames written', text)
+        self.assertIn('clip 1 RAW file Z7RF01.RAW opened: frame period at least 33000 us', text)
+        self.assertIn('RAW file closed: END (recording ended), 40 frames, close ok', text)
+        self.assertIn('40 of 41 frames', text)
+        self.assertIn('CPSR at the first worker tick 0x6000001f: mode SYS', text)
+        json.dumps(rp.to_json(self.r))
+
+    def test_problems(self):
+        w, head, _ = raw_log(frames=12, close=(RC_SLOW, 0x80000001))
+        head['raw_frames'] = 11
+        r = rp.decode(w.build(**head))
+        x = r['clips'][0]['raw']
+        self.assertIn('close returned 0x80000001: no more RAW files this power-on', x['problems'])
+        self.assertIn('header raw_frames 11, 12 FRAME records', r['notes'])
+        w2 = LogWriter()
+        w2.frame(100, 1, 0, 13000, 0, REC_BYTES, 0, 1, 1, 0)
+        r2 = rp.decode(w2.build())
+        self.assertIn('1 FRAMES records outside a REC_START/REC_END pair', r2['problems'])
+
+    def test_rate_event_text(self):
+        e = {'kind': 15, 'kind_name': 'RAW_OPEN', 'a': 2, 'b': 0, 'c': RO_RATE, 'd': 16600}
+        self.assertIn('not armed: frame period too short', rp.event_text(e))
+        self.assertIn('16600', rp.event_text(e))
+
+    def test_version1_log(self):
+        w = LogWriter()
+        w.table(5000, 2, rp.SAMPLE_ADDRS_V1)
+        w.sample(5000, 1, 0, [0] * 45)
+        r = rp.decode(w.build(version=1, samples=1))
+        self.assertEqual(r['problems'], [])
+        self.assertNotIn('raw_frames', r['header'])
+        r = rp.decode(w.build(version=1, samples=1, raw_frames=3))
+        self.assertTrue(any('reserved in version 1' in p for p in r['problems']))
+        r = rp.decode(w.build(version=3, samples=1))
+        self.assertTrue(any('knows versions 1 and 2' in p for p in r['problems']))
+
+
+class RawRecFileTests(unittest.TestCase):
+    def run_tool(self, d, frames, log=None, extra=(), **kw):
+        p = Path(d) / 'Z7RF01.RAW'
+        p.write_bytes(rf_file(frames, **kw))
+        args = [str(p), '--json', str(Path(d) / 'out.json')] + list(extra)
+        if log is not None:
+            (Path(d) / 'Z7RVP.DAT').write_bytes(log)
+            args += ['--log', str(Path(d) / 'Z7RVP.DAT')]
+        code, text = quiet(rr.main, args)
+        return code, text, (json.loads((Path(d) / 'out.json').read_text()) if code == 0 else None)
+
+    def test_byte_checks_against_the_log(self):
+        w, head, checks = raw_log(frames=4, missing_after=99, late_at=3, bytes_at=(1, 3))
+        frames = [bytearray(S1080 * H1080) for _ in range(4)]
+        for j, off, data in checks:
+            frames[j][off:off + 64] = data if j != 3 else bytes(64)      # record 3 (LATE) differs
+        with tempfile.TemporaryDirectory() as d:
+            code, text, js = self.run_tool(d, frames, w.build(**head), tail=b'\1' * 1000)
+        self.assertEqual(code, 0, text)
+        self.assertEqual(js['records'], 4)
+        self.assertEqual([(c['ordinal'], c['trusted'], c['result']) for c in js['log']['byte_checks']],
+                         [(1, True, 'match'), (3, False, 'MISMATCH')])
+        self.assertIn('1 match, 0 mismatch in trusted frames, 1 mismatch in untrusted frames', text)
+        self.assertIn('the cut last record (1000 bytes) is skipped', text)
+        self.assertEqual(js['frames'][3]['flags'], ['LATE'])
+        self.assertTrue(js['frames'][3]['same_as_prev'])     # records 2 and 3 are both all zero
+        self.assertFalse(js['frames'][1]['same_as_prev'])
+
+    def test_small_frames_to_dng_and_png(self):
+        fw, fh, st = 64, 32, 96
+        frames = []
+        for k in range(3):
+            px = [252 + ((x * 37 + y * 11 + k * 101) % 3000) for y in range(fh) for x in range(fw)]
+            frames.append(pack12(px))
+        frames[1] = frames[0]
+        with tempfile.TemporaryDirectory() as d:
+            code, text, js = self.run_tool(d, frames, extra=['--dng', '--png', '--frames', '0-1,2', '--every', '2'],
+                                           w=fw, h=fh, stride=st, record=4096)
+            out = Path(d) / 'Z7RF01_frames'
+            names = sorted(p.name for p in out.iterdir())
+            tags, _, _ = read_tiff((out / 'Z7RF01_000000.dng').read_bytes())
+        self.assertEqual(code, 0, text)
+        self.assertIn('w 64 (the recorder writes 2070)', text)
+        self.assertEqual(names, ['Z7RF01_000000.dng', 'Z7RF01_000000.png', 'Z7RF01_000002.dng', 'Z7RF01_000002.png'])
+        self.assertEqual((tags[256][1][0], tags[257][1][0]), (64, 32))
+        self.assertTrue(js['frames'][1]['same_as_prev'])
+        self.assertFalse(js['frames'][2]['same_as_prev'])
+
+    def test_bad_files(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / 'x.RAW'
+            p.write_bytes(b'\0' * 50)
+            self.assertEqual(quiet(rr.main, [str(p)])[0], 2)
+            p.write_bytes(rf_file([])[:4096].replace(struct.pack('<I', 0x4652375a), b'XXXX', 1))
+            self.assertEqual(quiet(rr.main, [str(p)])[0], 2)
+        self.assertEqual(rr.parse_frames('0-3,7,9-20', 10), [0, 1, 2, 3, 7, 9])
 
 
 def write_samples(d):

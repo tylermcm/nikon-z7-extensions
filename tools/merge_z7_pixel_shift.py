@@ -70,7 +70,9 @@ def load(path):
     sizes = r.sizes
     my, mx = max(8, sizes.crop_top_margin), max(8, sizes.crop_left_margin)
     info = dict(pattern=pat, wb=np.array(r.camera_whitebalance[:3], np.float32), cam=np.linalg.inv(cam_rgb).astype(np.float32),
-                crop_margin=(my, mx), crop_size=(raw.shape[0]-2*my,raw.shape[1]-2*mx))
+                crop_margin=(my, mx), crop_size=(raw.shape[0]-2*my,raw.shape[1]-2*mx),
+                raw_white=int(r.white_level),normalization_span=float(r.white_level)-float(black.mean()),
+                black_rgb=[float(black[0]),float((black[1]+black[3])/2),float(black[2])])
     return r, lin, info
 
 
@@ -196,6 +198,8 @@ def main(argv=None):
     p.add_argument('--shifts', help='image shifts "dx,dy;dx,dy;dx,dy" for frames 2-4; fractional values allowed')
     p.add_argument('--shift-report', type=Path, help='reuse a measure_z7_raw_shift.py JSON report for these exact files')
     p.add_argument('--alignment', choices=('subpixel', 'integer'), default='subpixel')
+    p.add_argument('--phase-layout',choices=('measured','commanded'),default='measured',help='16/32 shots: commanded uses the known Nikon capture order with bounded smooth drift and measured registration')
+    p.add_argument('--raw-exports',action='store_true',help='16/32-shot computer merge: also export linear DNG and NEFX')
     p.add_argument('--photometric', choices=('local', 'match', 'none'), default='local', help='coarse spatial illumination matching (default: local); match uses global ratios only')
     a = p.parse_args(argv)
     if len(a.photos) not in (4,8,16,32):
@@ -203,6 +207,8 @@ def main(argv=None):
     a.output.mkdir(parents=True, exist_ok=True)
     if a.shifts and a.shift_report:
         p.error('choose --shifts or --shift-report')
+    if len(a.photos)<16 and (a.raw_exports or a.phase_layout!='measured'):
+        p.error('--raw-exports and --phase-layout commanded currently require 16/32 shots')
     if len(a.photos)>=16:
         from merge_z7_pixel_shift_highres import run
         return run(a,p)

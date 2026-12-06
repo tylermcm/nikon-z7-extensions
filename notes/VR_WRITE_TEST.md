@@ -1,7 +1,6 @@
 # VR write test 1 (one stabilizer chip value, RAM only): camera test
 
-Status: **built and checked in the emulator, not staged.** Staging needs your
-own typed OK, given after you read the safety analysis.
+Status: **camera-run December 6: passed.** The result is at the end.
 
 Module `f143f8a6…` (101,960 bytes). It is survey 2 (`b8245906`, your
 combined trap focus and pixel shift build plus the read-only VR chip survey)
@@ -111,3 +110,29 @@ undo) until you let go.
 - The 146 survey checks, 153 trap-focus checks and 22 pixel-shift placement
   checks pass unchanged; 194 unit tests pass; the survey decoder reads all
   December 5 files exactly as before.
+
+## Camera result (December 6)
+
+The test ran on the first power-on, about 24 seconds in, and finished with
+every check passed. Three files came back: the result file and one survey
+file per power-on.
+
+- Three writes, all answered; no errors and no unanswered requests (282
+  survey reads on the test power-on, 96 on the second).
+- The check write (100) left both settings tables exactly as at power-on,
+  so the write lands where intended and changes nothing else.
+- The test write changed exactly one value: `0x005E` read back as 50, and
+  the rest of both tables stayed the same.
+- 50 stayed in place for about 31 seconds. All 14 checks during that time
+  read 50, so neither the chip nor Nikon's firmware rewrote it.
+- The undo put 100 back, and both tables matched the power-on copy again.
+- A full read of the chip's memory at the end differed from the start only
+  in live data that also changes in runs where nothing is written.
+- Second power-on: `0x005E` was 100 again and both tables matched Nikon's.
+  The value was not saved to the chip's flash.
+
+So a module can change one stabilizer chip setting in RAM through Nikon's own
+request, keep it, read it back and undo it, and a power-off always brings
+back Nikon's values. This test was not meant to change photos, and it does
+not show whether a different value helps.
+

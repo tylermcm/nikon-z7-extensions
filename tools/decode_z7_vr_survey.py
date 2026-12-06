@@ -17,7 +17,10 @@ new file each power-on (Z7VRMAP.DAT, then Z7VRMAP1..9.DAT; header file_index):
       that stopped early keeps only what it read (bytes == valid).
 
 Output (a new directory under .private/): summary.json, and one .bin per
-record holding exactly the bytes read. With --defaults DIR (holding
+record holding exactly the bytes read. Files from the VR write test build
+(plugins/vr_write_test.h, result file: tools/decode_z7_vr_write.py) also hold
+reason 5 records: the sets 3 (blocks A and B) and 4 (0x0058..0x0067), and
+full dumps. With --defaults DIR (holding
 vr_paramA_default.bin and vr_paramB_default.bin) each full dump's parameter
 blocks are compared with the chip program's ROM defaults.
 """
@@ -44,8 +47,9 @@ RECORD_FIELDS = ('magic', 'reason', 'set', 'seq', 'press', 'index', 'start_ms', 
                  'bytes', 'valid', 'reads', 'read_ms_max', 'vr_mode', 'focal', 'lens', 'd2')
 RECORD_FORMAT = '<IHHIHH' + 'I' * 12
 assert struct.calcsize(RECORD_FORMAT) == RECORD_BYTES
-REASONS = {1: 'boot', 2: 'vr-mode', 3: 'half-press', 4: 'lens'}
-SETS = {1: 'full', 2: 'half-press'}
+REASONS = {1: 'boot', 2: 'vr-mode', 3: 'half-press', 4: 'lens', 5: 'write-test'}
+SETS = {1: 'full', 2: 'half-press', 3: 'blocks-a-b', 4: 'write-field'}
+WRITE_SETS = {3: [(0x0000, 0x0b00), (0x2000, 0x0100)], 4: [(0x0058, 0x0010)]}   # fixed in vr_survey.h
 FLAGS = {1: 'native', 2: 'bound', 4: 'stopped', 8: 'area-full', 16: 'descriptor-copied'}
 STOPS = {0: None, 1: 'two timeouts', 2: 'three device errors', 3: 'firmware mismatch', 4: 'no free file name'}
 GATES = {1: 'pixel shift', 2: 'VR move', 4: 'merge', 8: 'trap', 16: 'capture', 32: 'movie', 64: 'half-press',
@@ -106,6 +110,8 @@ def parse(data):
         if offset + RECORD_BYTES > end:
             raise ValueError('record header runs past the data')
         r = dict(zip(RECORD_FIELDS, struct.unpack_from(RECORD_FORMAT, data, offset)))
+        if r['set'] in WRITE_SETS and r['set'] not in ranges:
+            ranges[r['set']] = WRITE_SETS[r['set']]
         if r['magic'] != RECORD_MAGIC or r['set'] not in ranges or r['bytes'] != r['valid'] or r['bytes'] % 4:
             raise ValueError('bad record at 0x%x' % offset)
         total = sum(n for _, n in ranges[r['set']])

@@ -57,12 +57,14 @@ brightens photo live view by about 2 EV; photos and movie mode are
 unchanged. Remaining: the EVF, My Menu and Recent settings codes, and Reset
 custom settings. See [STARLIGHT_VIEW_TEST.md](notes/STARLIGHT_VIEW_TEST.md).
 
-Trap focus is Custom Setting a14, drawn with Nikon's own a14 code images. The
-first build is dry: it never releases the shutter. On the camera (December 5)
-MF focusing with a half-press sends AF reports and the trap clicked on the
-first pass through focus, but it clicked again while held there. Next: a real
-trap that takes the photo, decided on the AF report itself, once per
-half-press. See [TRAP_A14_TEST.md](notes/TRAP_A14_TEST.md).
+Trap focus is Custom Setting a14, drawn with Nikon's own a14 code images, and
+since December 5 it takes the photo. In MF with a half-press, the trap presses
+the shutter through Nikon's own full-press path on the first in-focus report:
+one photo per half-press, single frame only, OFF at every power-on. On the camera, build `d46a1521` took six photos, one per half-press,
+and the combined build `a194c556` passed again (released December 5). Remaining:
+long exposures, other lenses, Exposure delay mode, buffer and card full, the
+names of Nikon's busy conditions, and My Menu, Recent settings and Reset custom
+settings. See [TRAP_FIRE_TEST.md](notes/TRAP_FIRE_TEST.md).
 
 [`tools/extract_z7_menu_images.py`](tools/extract_z7_menu_images.py) extracts
 all 5,381 menu images from the owner's own C 3.80 update and names the Custom
@@ -83,6 +85,9 @@ the PC (NX Studio develops the NEFX as a merged raw), awaiting a camera run.
 where each frame landed and merges it there: on a printed page at f/8 it used
 12 of 15 frames, and the camera's DNG equals a PC re-run byte for byte. Text
 pages show no visible gain yet
-([LCD_MERGE16_LK2_TEST.md](notes/LCD_MERGE16_LK2_TEST.md)). Next: a quality
+([LCD_MERGE16_LK2_TEST.md](notes/LCD_MERGE16_LK2_TEST.md)). Since December 5 a
+group selects single frame through Nikon's own release-mode settings and
+restores them afterwards; a group started from Continuous L at -1 EV passed on
+the camera. Next: a quality
 test on finer detail, 32-shot merges, then calibration for each shot count. No
 model-specific native setters are copied from the Z7 II.

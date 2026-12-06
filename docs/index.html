@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nikon Z7 Extensions — Pixel Shift &amp; Custom Firmware for the Original Nikon Z7</title>
-<meta name="description" content="Starlight view and pixel shift on the original Nikon Z7, right in Nikon's menus and tested on my camera. Plus a shutter sound in silent mode, upside-down photo playback, custom grids, battery percentage and a tool for Nikon's own menu pictures. Open-source firmware extensions for the Z7 (C 3.80).">
+<meta name="description" content="Starlight view, pixel shift and trap focus on the original Nikon Z7, right in Nikon's menus and tested on my camera. Plus a shutter sound in silent mode, upside-down photo playback, custom grids, battery percentage and a tool for Nikon's own menu pictures. Open-source firmware extensions for the Z7 (C 3.80).">
 <meta name="keywords" content="Nikon Z7 pixel shift, Nikon Z7 custom firmware, Nikon Z7 firmware mod, Nikon Z7 silent shutter sound, Nikon Z7 firmware hack, Nikon Z7 Starlight view, Nikon Z7 trap focus, Nikon Z7 menu icons, Z7 extensions, IBIS pixel shift">
 <link rel="canonical" href="https://tylermcm.github.io/nikon-z7-extensions/">
 <meta name="robots" content="index, follow">
@@ -25,7 +25,7 @@
   "@type": "SoftwareSourceCode",
   "name": "Nikon Z7 Extensions",
   "alternateName": ["nikon-z7-extensions", "WonderLanternZ7"],
-  "description": "Experimental, source-only firmware extensions for the original Nikon Z7 (firmware C 3.80): pixel shift with in-camera merge, Starlight view, shutter sound in Silent photography, upside-down photo playback, custom framing grids, battery percentage, LCD DISP presets and a menu image extractor.",
+  "description": "Experimental, source-only firmware extensions for the original Nikon Z7 (firmware C 3.80): pixel shift with in-camera merge, Starlight view, trap focus, shutter sound in Silent photography, upside-down photo playback, custom framing grids, battery percentage, LCD DISP presets and a menu image extractor.",
   "codeRepository": "https://github.com/tylermcm/nikon-z7-extensions",
   "url": "https://tylermcm.github.io/nikon-z7-extensions/",
   "programmingLanguage": ["C", "Python"],
@@ -43,7 +43,7 @@
     {"@type": "Question", "name": "Can I get the Nikon Z7's menu icons?",
      "acceptedAnswer": {"@type": "Answer", "text": "Yes, from your own copy of Nikon's Z7 C 3.80 update. The extractor in this project pulls out all 5,381 menu pictures, including the Custom Setting codes, so new settings can use Nikon's own icons. The pictures are Nikon's, so they aren't shared here."}},
     {"@type": "Question", "name": "Does the Nikon Z7 have trap focus?",
-     "acceptedAnswer": {"@type": "Answer", "text": "Not yet. A first test puts Trap focus at Custom Setting a14. In manual focus with the shutter button held halfway, it clicks when the subject comes into focus, but it doesn't take the photo yet."}},
+     "acceptedAnswer": {"@type": "Answer", "text": "Not from Nikon. With this project, yes: Custom Setting a14 Trap focus. In manual focus with the shutter button held halfway, the camera takes one photo when the subject comes into focus. It works in single frame only. It's tested on my Z7, but still experimental."}},
     {"@type": "Question", "name": "Can the Z7 play a shutter sound in silent mode?",
      "acceptedAnswer": {"@type": "Answer", "text": "Yes, with the LCD module. It plays a WAV from the card every time you take a photo. You pick the volume (off to 9) and the sound (up to ten)."}},
     {"@type": "Question", "name": "Why does my Z7 show upside-down photos the wrong way up?",
@@ -134,19 +134,27 @@
     <p class="lede">
       The first Z7 never got pixel shift. It also never got a shutter sound you
       can hear in silent mode, or upside-down photos that play back the right way
-      up. This project adds those, plus custom grids, a battery percentage and a
-      few other things. It all comes from small modules that load off the SD
-      card and lean on Nikon's own firmware underneath.
+      up. This project adds those, plus trap focus, custom grids, a battery
+      percentage and a few other things. It all comes from small modules that
+      load off the SD card and lean on Nikon's own firmware underneath.
     </p>
     <div class="cta">
       <a class="btn primary" href="https://github.com/tylermcm/nikon-z7-extensions/blob/main/notes/RELEASE_NOTES_2026-11-28_PIXEL_SHIFT_HARDWARE_VERIFIED.md">Read the release notes</a>
       <a class="btn" href="https://github.com/tylermcm/nikon-z7-extensions">Source on GitHub</a>
     </div>
     <p>
-      <strong>New (December 5):</strong> a tool that pulls every menu picture out
-      of your own copy of Nikon's update, 16-shot merges in the camera, and a
-      first test of trap focus.
-      <a href="https://github.com/tylermcm/nikon-z7-extensions/releases/tag/v0.4.0-menu-images-preview.1">December 5 release notes</a>.
+      <strong>New (December 5):</strong> trap focus now takes the photo. Turn on
+      Custom Setting a14, hold the shutter button halfway in manual focus, and the
+      camera takes one shot when the subject comes into focus. Pixel shift also
+      picks single frame properly now, so it no longer refuses negative exposure
+      compensation.
+      <a href="https://github.com/tylermcm/nikon-z7-extensions/releases/tag/v0.5.0-trap-focus-preview.1">Trap focus release notes</a>.
+    </p>
+    <p>
+      <strong>Earlier on December 5:</strong> a tool that pulls every menu picture
+      out of your own copy of Nikon's update, 16-shot merges in the camera, and a
+      first, dry test of trap focus.
+      <a href="https://github.com/tylermcm/nikon-z7-extensions/releases/tag/v0.4.0-menu-images-preview.1">Menu pictures release notes</a>.
     </p>
   </div>
 
@@ -196,7 +204,6 @@
         <strong>*The fine print.</strong> It's hardware verified on my one
         camera, on a tripod, pointed at something that doesn't move. Some honest limits:
         <ul>
-          <li>The menu row's name shows up blank on the camera right now. The option works; I'm still chasing the label.</li>
           <li>32 shots uses the same code as 16, but I haven't run it on the camera yet.</li>
           <li>The in-camera merge is slow: about 4 minutes for 8 shots and about 10 for 16.</li>
           <li>It's still experimental, source-only firmware research. Read the risk notice first.</li>
@@ -214,12 +221,12 @@
           <tbody>
             <tr><td>Starlight view (photo Lv), Custom Setting d9</td><td><span class="tag ok">Works on my Z7</span></td><td>Brightens photo live view in the dark, like Nikon's newer bodies. Photos and movie mode stay as they are.</td></tr>
             <tr><td>Pixel shift (Photo shooting menu + in-camera merge)</td><td><span class="tag ok">Works on my Z7</span></td><td>4, 8 or 16 shots, AE bracketing, new folder, OK to cancel. Merges 4, 8 or 16 shots to TIF and DNG on the camera; 16 shots make a 2x image. Settings put back after each group.</td></tr>
+            <tr><td>Trap focus, Custom Setting a14</td><td><span class="tag ok">Works on my Z7</span></td><td>In manual focus with the shutter button held halfway, it takes one photo when the subject comes into focus. Single frame only; off at every power-on.</td></tr>
             <tr><td>Shutter sound in silent mode</td><td><span class="tag ok">Works on my Z7</span></td><td>Clicks on every photo and burst frame. Volume off to 9, and up to ten sounds you drop in a <code>SHUTTER</code> folder.</td></tr>
             <tr><td>Upside-down photos</td><td><span class="tag ok">Works on my Z7</span></td><td>Saved with the right orientation and shown the right way up in playback.</td></tr>
             <tr><td>Custom framing grids</td><td><span class="tag ok">Works on my Z7</span></td><td>4×4, 3×3, golden ratio, center cross, 6×6 or off, and it remembers your pick.</td></tr>
             <tr><td>Battery percentage on the rear screen</td><td><span class="tag ok">Works on my Z7</span></td><td>Turn it on or off; the setting sticks.</td></tr>
             <tr><td>Four DISP presets</td><td><span class="tag ok">Works on my Z7</span></td><td>Choose what each DISP screen shows.</td></tr>
-            <tr><td>Trap focus, Custom Setting a14</td><td><span class="tag exp">Early test</span></td><td>In manual focus with the shutter button held halfway, it clicks when the subject comes into focus. It doesn't take the photo yet.</td></tr>
             <tr><td>Menu picture extractor (for module makers)</td><td><span class="tag ok">Works</span></td><td>Pulls all 5,381 menu pictures out of your own copy of Nikon's update, so new settings can use Nikon's own icons. No Nikon images are shared.</td></tr>
             <tr><td>AF-area buttons</td><td><span class="tag exp">Not camera-tested yet</span></td><td>One press on Fn1, Fn2, AF-ON, the sub-selector or the movie button switches AF-area mode.</td></tr>
           </tbody>
@@ -237,7 +244,7 @@
       <details><summary>Can I get the Nikon Z7's menu icons?</summary>
         <p>Yes, from your own copy of Nikon's Z7 C 3.80 update. <a href="https://github.com/tylermcm/nikon-z7-extensions/blob/main/notes/Z7_MENU_IMAGES.md">The extractor</a> pulls out all 5,381 menu pictures, including the Custom Setting codes, so new settings can use Nikon's own icons. The pictures are Nikon's, so I don't share them.</p></details>
       <details><summary>Does the Nikon Z7 have trap focus?</summary>
-        <p>Not yet. A first test puts Trap focus at Custom Setting a14. In manual focus with the shutter button held halfway, it clicks when the subject comes into focus, but it doesn't take the photo yet.</p></details>
+        <p>Not from Nikon. With this, yes: Custom Setting a14 Trap focus. In manual focus with the shutter button held halfway, the camera takes one photo when the subject comes into focus, one per half-press. It works in single frame only. It's tested on my Z7, but still experimental. See <a href="https://github.com/tylermcm/nikon-z7-extensions/blob/main/notes/TRAP_FIRE_TEST.md">the trap focus notes</a>.</p></details>
       <details><summary>Can the Z7 play a shutter sound in silent mode?</summary>
         <p>Yes, with the LCD module. It plays a WAV from the card every time you take a photo. You pick the volume and the sound.</p></details>
       <details><summary>Why does my Z7 show upside-down photos the wrong way up?</summary>

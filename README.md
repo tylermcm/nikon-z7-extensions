@@ -1,4 +1,4 @@
-# Nikon Z7 Extensions — Starlight View, Pixel Shift, Shutter Sound and Custom Grids for the Original Nikon Z7
+# Nikon Z7 Extensions — Starlight View, Pixel Shift, Trap Focus, Shutter Sound and Custom Grids for the Original Nikon Z7
 
 *Formerly known as WonderLanternZ7.*
 
@@ -8,6 +8,8 @@ Experimental, source-only firmware extensions for the **original Nikon Z7
   that brightens photo live view in the dark, as on Nikon's newer bodies;
 - **pixel shift**, hardware verified: 4/8/16-shot groups from Nikon's Photo
   shooting menu, with an in-camera merge to TIF and DNG;
+- **trap focus**, hardware verified: Custom Setting a14 takes one photo
+  when the subject comes into focus, in manual focus and single frame;
 - a **shutter sound in Silent photography**;
 - **upside-down photo orientation** and in-camera playback;
 - custom framing grids, rear-LCD battery percentage, configurable LCD DISP
@@ -29,7 +31,20 @@ This is not an official Nikon or Wonder Lantern release. Component licenses,
 credits and notices are preserved; see [CREDITS.md](CREDITS.md) and
 [UPSTREAMS.json](UPSTREAMS.json).
 
-## News: every menu picture in the original Nikon Z7 (December 5, 2026)
+## News: trap focus takes the photo on the original Nikon Z7 (December 5, 2026)
+
+The original Z7 now has a real **trap focus**: **MENU → Custom Settings →
+a14 Trap focus**. In manual focus, hold the shutter button halfway and turn
+the focus ring; when the camera reports the subject in focus, the module
+presses the shutter through Nikon's own full-press path and takes one photo
+per half-press. It works in single frame only and is OFF at every power-on.
+On the camera it took six photos, one per half-press, and it passed again
+with the pixel shift fix. That fix makes pixel shift select single frame through Nikon's
+own release-mode settings, so it no longer refuses negative exposure
+compensation. Read the
+**[trap focus release note](notes/RELEASE_NOTES_2026-12-05_TRAP_FOCUS.md)**.
+
+## Earlier: every menu picture in the original Nikon Z7 (December 5, 2026)
 
 A new tool, `tools/extract_z7_menu_images.py`, pulls all 5,381 menu
 images out of your own copy of Nikon's C 3.80 update: icons, Custom

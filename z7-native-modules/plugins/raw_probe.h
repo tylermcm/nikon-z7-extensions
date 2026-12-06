@@ -25,8 +25,8 @@
  *    logged (with the bank address, cursor and status registers). Samples of
  *    the frame source registers, recorder words and mask words every 20 ms
  *    for 48 samples, then every 500 ms. MMIO is read only while the phase
- *    byte is 1 in movie mode and Nikon's stop-pending word 0xA261D6F0 still
- *    holds its value from the clip start (upstream's guard), checked with
+ *    byte is 1 in movie mode and Nikon's stop-pending word 0xA261D6F0 is 0
+ *    (the same rule as upstream), checked with
  *    IRQs off right before each group of reads, and only if the page table
  *    maps section 0x200. RAM snapshots
  *    (page table entries, pools, heaps, vector slot, config structs, fps
@@ -373,8 +373,8 @@ static uint32_t z7_rvp_mmio_ok(void)
 {
     uint32_t e=RVP_W(RVP_L1+4u*0x200u);
     RVP_H.l1_mmio=e;
-    if ((e&3u)==0u) return 0;
-    if ((e&3u)==2u && (e>>20)!=0x200u) return 0;
+    if ((e&3u)==0u || (e&3u)==3u) return 0;   /* fault or reserved (no LPAE on the A9) */
+    if ((e&3u)==2u && (e>>20)!=0x200u) return 0;   /* a section must be the identity one; a page table is Nikon's own map of this block */
     return 1;
 }
 static uint32_t z7_rvp_identity(uint32_t a, uint32_t n)
@@ -391,12 +391,12 @@ static uint32_t z7_rvp_identity(uint32_t a, uint32_t n)
  * stride formula, four banks repeated in the eight registers, each inside the
  * slot region and its page table sections identity normal memory. */
 /* Recording in movie mode right now, and no stop requested: Nikon's
- * stop-pending word still holds the value it had when the clip started
- * (upstream reads no frame register once it is set). Checked again, with
+ * stop-pending word is 0, as upstream requires before every frame register
+ * read (its value at clip start is logged, event 14). Checked again, with
  * IRQs off, right before each group of MMIO reads. */
 static uint32_t z7_rvp_live(void)
 {
-    return RVP_B(RVP_PHASE)==1u && RVP_B(RVP_MOVIE)!=0u && RVP_W(RVP_PSTOP)==z7_rvp_pstop0;
+    return RVP_B(RVP_PHASE)==1u && RVP_B(RVP_MOVIE)!=0u && RVP_W(RVP_PSTOP)==0u;
 }
 static uint32_t z7_rvp_geom(struct z7_rvp_geom *g)
 {
@@ -662,6 +662,7 @@ static void z7_rvp_crop_write(void)
     struct z7_rvp_crop_head *c=(struct z7_rvp_crop_head *)(void *)z7_rvp_crop;
     z7_rvp_name(p,"A:\\Z7RC",'0'+RVP_H.file_index,'0'+c->crop_number,"RAW");
     if (z7_rvp_exists(p)) { z7_rvp_crop_pending=0; z7_rvp_crop_waits=0; z7_rvp_event(RVP_E_CROP_SKIP,c->crop_number,0,0,0); return; }
+    c->log_index=RVP_H.file_index;   /* the log named by now, as in the file name */
     uint64_t t0=z7_rvp_us();
     uint32_t r=z7_rvp_put(p,z7_rvp_crop,RVP_CROP_HEAD+c->data_bytes);
     if (r==RVP_PUT_GATED && ++z7_rvp_crop_waits<3u) {   /* nothing made: the worker tries again when the card is free */

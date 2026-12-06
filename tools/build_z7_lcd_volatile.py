@@ -47,6 +47,7 @@ def main():
     p.add_argument('--trap-fire',action='store_true',help='Experimental a14 trap: native input-task shutter path with fail-closed admission')
     p.add_argument('--vr-survey',action='store_true',help='--trap-fire plus a READ-ONLY VR chip RAM survey (F040 reads only, Z7VRMAP.DAT on the card)')
     p.add_argument('--vr-motion',action='store_true',help='--trap-fire plus the RAM-ONLY body-VR motion logger (copies Nikon\'s IBIS history from main RAM, sends nothing to the chip; Z7VRMOT.DAT on the card)')
+    p.add_argument('--raw-rec',action='store_true',help='--raw-probe plus the RAW recorder step 2: 1080p at 30 fps or less, each completed sensor bank written to Z7RF<log><n>.RAW in one call while recording (at most 450 frames or 15 s per clip, 4 clips per power-on)')
     p.add_argument('--raw-probe',action='store_true',help='--trap-fire plus the RAW video probe step 1: once-per-card write benchmark (only while Z7RVB.RUN is on the card), read-only frame source probe while recording, one center crop per clip written after recording (Z7RVP.DAT, Z7RCnn.RAW)')
     p.add_argument('--vr-write',action='store_true',help='--vr-survey plus VR write test 1: once per card, chip RAM 0x005E 100 -> 50 for 30 s and back via F041 (Z7VRWR.DAT)')
     p.add_argument('--lv-boost',action='store_true',help='EXPERIMENTAL: --pixel-merge-nefx plus the live-view boost probe (lv_boost.h: every other live color upload gets +2 EV, log Z7LVB.DAT on the card)')
@@ -152,14 +153,17 @@ def main():
     if a.vr_motion:
         assert not any(v for k,v in vars(a).items() if k not in ('vr_motion','pixel_merge_nefx','output')),'vr-motion builds on the trap-fire line only'
         a.trap_fire=True
+    if a.raw_rec:
+        assert not any(v for k,v in vars(a).items() if k not in ('raw_rec','pixel_merge_nefx','output')),'raw-rec builds on the raw-probe line only'
+        a.raw_probe=True
     if a.raw_probe:
-        assert not any(v for k,v in vars(a).items() if k not in ('raw_probe','pixel_merge_nefx','output')),'raw-probe builds on the trap-fire line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('raw_probe','raw_rec','pixel_merge_nefx','output')),'raw-probe builds on the trap-fire line only'
         a.trap_fire=True
     if a.vr_survey:
         assert not any(v for k,v in vars(a).items() if k not in ('vr_survey','vr_write','pixel_merge_nefx','output')),'vr-survey builds on the trap-fire line only'
         a.trap_fire=True
     if a.trap_fire:
-        assert not any(v for k,v in vars(a).items() if k not in ('trap_fire','vr_survey','vr_write','vr_motion','raw_probe','pixel_merge_nefx','output')),'trap-fire builds on the a14 line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('trap_fire','vr_survey','vr_write','vr_motion','raw_probe','raw_rec','pixel_merge_nefx','output')),'trap-fire builds on the a14 line only'
         a.pixel_merge_nefx=True
     if a.merge_awake:
         assert not any(v for k,v in vars(a).items() if k not in ('merge_awake','pixel_merge_nefx','output')),'merge-awake builds on the Starlight line only'
@@ -285,6 +289,8 @@ def main():
         source=ROOT/'z7-native-modules/plugins/lcd_vr_motion_checkpoint.c'
     if a.raw_probe:
         source=ROOT/'z7-native-modules/plugins/lcd_raw_probe_checkpoint.c'
+    if a.raw_rec:
+        source=ROOT/'z7-native-modules/plugins/lcd_raw_rec_checkpoint.c'
     if a.video_rotation:
         source=ROOT/'z7-native-modules/plugins/lcd_video_rotation_checkpoint.c'
     if a.playback_log:
@@ -376,6 +382,9 @@ def main():
     if a.raw_probe:
         meta['configuration'].update(raw_probe=True,raw_probe_file='Z7RVP.DAT',raw_probe_trigger='Z7RVB.RUN',raw_probe_crop='Z7RCnn.RAW',
                                      chip_writes=False,chip_commands=False,mmio_writes=False,card_writes_while_recording=False)
+    if a.raw_rec:
+        meta['configuration'].update(raw_rec=True,raw_rec_file='Z7RFnn.RAW',raw_rec_modes='1080p at 30 fps or less',raw_rec_max_frames=450,
+                                     raw_rec_max_ms=15000,raw_rec_max_clips=4,card_writes_while_recording=True)
     if a.vr_write:
         meta['configuration'].update(vr_write=True,chip_writes=True,vr_write_opcode=0xf041,vr_write_address=0x5e,vr_write_length=2,
                                      vr_write_values=[100,50],vr_write_file='Z7VRWR.DAT')

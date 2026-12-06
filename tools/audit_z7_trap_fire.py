@@ -140,12 +140,22 @@ def audit(module,out):
     gates=[('MF',0xa24e33f4,1),('half',0xa18b89e0,0),('full',0xa18b89e4,1),
       ('inhibit',0xa238c238,1),('movie-byte',0xa201d510,1),('menu-state',0xa182ed2c,1),
       ('playback-state',0xa183de04,1),('SDK-capture',0xa18b83c0,1),('SDK-slot',0xa238bb28,1),
-      ('release-mode',0xa24e2e24,1),('self-timer',0xa24e1b84,1),('BODY-source',0xa238c22c,3),
+      ('release-mode',0xa24e2e24,1),('BODY-source',0xa238c22c,3),
       ('AF-source',0xa238c284,5),('native-capture-A',0xa238b7c0,1),('native-capture-B',0xa238b878,1)]
     for n,a,v in gates:
         f=armed();f.write(a,v);f.focus();check('gate-'+n,f.down_entries==0 and f.record()[5]==3)
     for n in ('z7_pn_mode','z7_pm_running','z7_pm_requested','z7_pn_job_active','z7_pn_full_pending','z7_pn_full_owned','z7_pn_exposure_owned','z7_tf_properties'):
         f=armed();f.put(n,0 if n=='z7_tf_properties' else 1);f.focus();check('gate-'+n,f.down_entries==0 and f.record()[5]==3)
+    # Property 0x008 read 6 on the camera with no self-timer; it is recorded only.
+    f=armed();f.write(0xa24e1b84,6);f.focus();r=f.record()
+    check('property-008-recorded-not-gated',f.down_entries==1 and r[5]==0 and r[13+13]==6)
+    # Camera state at every 4fb6f5b0 refusal: MF, half held, single frame,
+    # property 0x008 = 6, BODY 1, AF mask 4, shutter field 42, no conditions.
+    f=fresh();f.put('z7_tf_properties',0);f.properties[8]=6;f.write(0xa24e1b84,6)
+    f.invoke('z7_td_worker',context='worker');ready=f.get('z7_tf_properties')==1
+    f.invoke('z7_td_set',1,context='ui');f.edge(0);f.write(0xa201d4ec,42);f.focus();r=f.record()
+    check('camera-4fb6f5b0-refused-state-now-fires',ready and f.down_entries==1 and r[5]==0 and
+          r[13:34]==(0,1,0,0,0,0,4,4,0,0,0,0,0,6,1,4,0,0,0,1,42))
     f=armed();f.focus();r=f.record()
     check('plain-MF-single-frame-fires-without-injection',f.down_entries==1 and r[5]==0 and r[31]==0 and r[33]==40)
     for bit in (8,9,10,0x11):

@@ -47,7 +47,7 @@ def decode(data):
     return result
 
 FIRE_GATES=('focus','half','full','af_on','inhibit','movie_byte','menu_state','playback_state',
-            'owned_menu','SDK_capture','SDK_slot','pixel_flags','release_mode','self_timer',
+            'owned_menu','SDK_capture','SDK_slot','pixel_flags','release_mode','prop_008',
             'body','AF_mask','native_capture_A','native_capture_B','native_job_proof','properties_verified')
 FIRE_GATES_V2=FIRE_GATES[:18]+('native_conditions','properties_verified','shutter_display')
 FIRE_RESULTS={0:'down attempted',1:'stale epoch or report',2:'disabled or changed settings',3:'gate refused',4:'binding changed'}

@@ -31,7 +31,20 @@ This is not an official Nikon or Wonder Lantern release. Component licenses,
 credits and notices are preserved; see [CREDITS.md](CREDITS.md) and
 [UPSTREAMS.json](UPSTREAMS.json).
 
-## News: trap focus takes the photo on the original Nikon Z7 (December 5, 2026)
+## News: first subject-detection models for birds, people and animals (December 7, 2026)
+
+Three small head detectors, for **birds**, **people** and **animals**, in the
+exact format of the bird AF detector from JKWTCN's Z7 II extensions. Retrained
+on public datasets, the bird model finds birds about 2.5 times as often as
+upstream's at the same false-lock rate (30.6% against 12.3% of test frames,
+at 10% false locks), and the same small network now finds people too
+(26.9%). Animals are weak so far (13.6%). The weights give exactly the same
+results in upstream's own C code, but they are **not on the camera yet**:
+they were trained and tested on a PC, on web photos. Porting the detector to
+the original Z7 comes next. Read the
+**[subject detection release note](notes/RELEASE_NOTES_2026-12-07_SUBJECT_DETECTOR.md)**.
+
+## Earlier: trap focus takes the photo on the original Nikon Z7 (December 5, 2026)
 
 The original Z7 now has a real **trap focus**: **MENU → Custom Settings →
 a14 Trap focus**. In manual focus, hold the shutter button halfway and turn

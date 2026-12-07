@@ -15,7 +15,8 @@ import torch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import zdet
-from train import picks
+from train import picks, DEV
+from calibration import gate_for_scores
 
 POS = [(96, 64), (0, 0), (192, 128), (0, 128), (192, 0), (96, 0), (0, 64), (192, 64), (96, 128)]
 
@@ -36,8 +37,10 @@ def _order(lx, ly):
     return inv
 
 
-def run(layers, F, H, I, gates):
+def run(layers, F, H, I, gates, records=None):
     N = len(F)
+    if N == 0:
+        raise ValueError('replay requires at least one frame')
     # scan picks at all 9 origins: [N,9,4] in frame coords
     P = []
     for (x, y) in POS:
@@ -76,6 +79,10 @@ def run(layers, F, H, I, gates):
         tx, ty = tp[:, 0] + lx, tp[:, 1] + ly
         same = torch.hypot(tx - fp_[:, 0], ty - fp_[:, 1]) <= torch.clamp(0.5 * fp_[:, 2], min=4.0)
         track_ok = lock_ok & (tp[:, 3] >= g) & on_head(tx, ty) & same
+        if records is not None:
+            records.append(dict(gate=int(g), positive=has.tolist(), negative=negf.tolist(),
+                                lock_ok=lock_ok.tolist(), lock_wrong=lock_bad.tolist(),
+                                track_ok=track_ok.tolist(), lock=lock.tolist()))
         npos, nneg = int(has.sum()), int(negf.sum())
         out.append(dict(gate=int(g), n_pos=npos, n_neg=nneg,
                         lock=float((lock & has).sum() / npos), lock_ok=float((lock_ok & has).sum() / npos),
@@ -89,7 +96,8 @@ def run(layers, F, H, I, gates):
 
 
 def main():
-    torch.cuda.set_per_process_memory_fraction(float(os.environ.get('Z7DET_GPU_FRACTION', '0.11')))
+    if DEV.startswith('cuda'):
+        torch.cuda.set_per_process_memory_fraction(float(os.environ.get('Z7DET_GPU_FRACTION', '0.11')))
     ap = argparse.ArgumentParser()
     ap.add_argument('frames')
     ap.add_argument('weights', nargs='+')
@@ -107,15 +115,15 @@ def main():
         else:                                   # capacity study: RUN/best.pt:WIDTH, QAT twin
             from train import WideNet
             path, width = w.rsplit(':', 1)
-            layers = WideNet(float(width)).cuda()
-            layers.load_state_dict(torch.load(path, map_location='cuda'))
+            layers = WideNet(float(width)).to(DEV)
+            layers.load_state_dict(torch.load(path, map_location=DEV))
             layers.eval()
             gate = 0
         gates = [gate] + [int(g) for g in a.gates.split(',') if g]
         res, P, negf = run(layers, F, H, I, gates)
         # gates that give a frame-level false-lock rate
-        best = P[negf][..., 3].amax(1).sort(descending=True).values
-        fg = [int(best[min(len(best) - 1, int(f * len(best)))]) + 1 for f in map(float, a.fps.split(','))]
+        best = P[negf][..., 3].amax(1).numpy()
+        fg = [gate_for_scores(best, f) for f in map(float, a.fps.split(','))]
         res2, _, _ = run(layers, F, H, I, fg)
         for r, f in zip(res2, a.fps.split(',')):
             r['target_false_lock'] = float(f)

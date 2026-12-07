@@ -1,0 +1,32 @@
+<!doctype html><meta charset="utf-8"><title>Z7 bird label review</title>
+<style>body{font:16px system-ui;background:#14202b;color:#edf3f7;margin:24px}button,input,select{font:inherit;padding:7px;margin:4px}canvas{max-width:100%;background:#080c10;touch-action:none;border:1px solid #607080}aside{max-width:1100px}a{color:#8ed4ff}.warning{color:#ffce7a}#notes{width:80%}</style>
+<h1>Z7 bird label review · bird-head-v1</h1>
+<p class="warning">Working annotations only. One review does not qualify an image for the benchmark. Save your work before closing.</p>
+<aside><button id="prev">Previous</button><button id="next">Next</button><span id="identity"></span>
+<p id="credit"></p><a id="source" target="_blank" rel="noreferrer">Source and rights evidence</a>
+<p>Drag a tight head-core rectangle (exclude beak and neck), or an ignore region. Coordinates are stored in original-image pixels.</p>
+<label>Region <select id="kind"><option>head</option><option>ignore</option></select></label>
+<label>Pose <select id="pose"><option>profile-left</option><option>profile-right</option><option>frontal</option><option>rear</option><option>oblique</option><option>unknown</option></select></label>
+<label>Occlusion <select id="occlusion"><option>none</option><option>partial</option><option>heavy</option><option>unknown</option></select></label>
+<button id="undo">Undo last region</button><button id="clear">Clear this image</button>
+<canvas id="canvas"></canvas>
+<p id="regions"></p>
+<label>Scene <select id="presence"><option value="unreviewed">Unreviewed</option><option value="positive">Positive</option><option value="negative">Confirmed no birds</option><option value="ignore">Unscorable bird(s)</option></select></label>
+<label><input id="exhaustive" type="checkbox">I inspected the whole image and labeled every bird head or uncertain bird region</label>
+<p><input id="notes" placeholder="Uncertainty, clipping, motion blur, rights or duplicate concerns"></p>
+<label>Reviewer <input id="reviewer" placeholder="Your reviewer ID"></label>
+<button id="download">Download working JSONL</button>
+<p>Existing reviews become stale whenever labels change. Downloaded decisions are drafts; use reviewset.py record-review after checking the saved labels. Rights and training-overlap status are never approved by this page.</p></aside>
+<script>
+'use strict';
+const rows=__MANIFEST__;let index=0,image=new Image(),start=null,loaded=false;
+const $=id=>document.getElementById(id),canvas=$('canvas'),ctx=canvas.getContext('2d');
+function persist(){const r=rows[index];r.presence=$('presence').value;r.guide_version='bird-head-v1';r.notes=$('notes').value;r.review_draft={reviewer:$('reviewer').value,exhaustive:$('exhaustive').checked};}
+function draw(){ctx.clearRect(0,0,canvas.width,canvas.height);if(!loaded)return;ctx.drawImage(image,0,0,canvas.width,canvas.height);for(const r of rows[index].regions){ctx.strokeStyle=r.kind==='head'?'#48ff71':'#ff6868';ctx.lineWidth=2;const b=r.box,s=canvas.width/image.naturalWidth;ctx.strokeRect(b[0]*s,b[1]*s,(b[2]-b[0])*s,(b[3]-b[1])*s);} $('regions').textContent=rows[index].regions.length+' regions; original '+image.naturalWidth+' × '+image.naturalHeight;}
+function show(){const r=rows[index];loaded=false;start=null;r.regions ||= [];$('identity').textContent=`${index+1}/${rows.length}: ${r.source}`;$('credit').textContent=[r.species,r.author,r.license,r.rights_status].filter(Boolean).join(' · ');$('source').href=r.source_url;$('presence').value=r.presence||'unreviewed';$('notes').value=r.notes||'';$('exhaustive').checked=r.review_draft?.exhaustive||false;image=new Image();image.onload=()=>{loaded=true;const s=Math.min(1,1050/image.naturalWidth,700/image.naturalHeight);canvas.width=Math.round(image.naturalWidth*s);canvas.height=Math.round(image.naturalHeight*s);draw();};image.onerror=()=>{$('regions').textContent='Image missing: '+r.image;ctx.clearRect(0,0,canvas.width,canvas.height);};image.src=r.image;}
+function point(event){const b=canvas.getBoundingClientRect();return [(event.clientX-b.left)/b.width*image.naturalWidth,(event.clientY-b.top)/b.height*image.naturalHeight];}
+canvas.onpointerdown=e=>{if(!loaded)return;start=point(e);canvas.setPointerCapture(e.pointerId);};
+canvas.onpointerup=e=>{if(!start||!loaded)return;const end=point(e),w=image.naturalWidth,h=image.naturalHeight;const b=[Math.max(0,Math.min(start[0],end[0])),Math.max(0,Math.min(start[1],end[1])),Math.min(w,Math.max(start[0],end[0])),Math.min(h,Math.max(start[1],end[1]))];if(b[2]-b[0]>=1&&b[3]-b[1]>=1)rows[index].regions.push({kind:$('kind').value,box:b.map(n=>Math.round(n*100)/100),pose:$('pose').value,occlusion:$('occlusion').value});start=null;$('exhaustive').checked=false;draw();};
+$('prev').onclick=()=>{persist();index=(index+rows.length-1)%rows.length;show();};$('next').onclick=()=>{persist();index=(index+1)%rows.length;show();};$('undo').onclick=()=>{rows[index].regions.pop();$('exhaustive').checked=false;draw();};$('clear').onclick=()=>{if(confirm('Clear all regions on this image?')){rows[index].regions=[];$('exhaustive').checked=false;draw();}};
+$('download').onclick=()=>{persist();const blob=new Blob([rows.map(r=>JSON.stringify(r)).join('\n')+'\n'],{type:'application/x-ndjson'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='bird-review-working.jsonl';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};show();
+</script>

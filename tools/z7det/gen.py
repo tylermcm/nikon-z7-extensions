@@ -20,6 +20,7 @@ import argparse, json, math, os, sys, time
 import numpy as np
 import cv2
 from multiprocessing import Pool
+from provenance import partition_paths, source_id, fold_paths
 
 cv2.setNumThreads(1)
 ROOT = os.path.expanduser('~/z7det/data')
@@ -270,12 +271,12 @@ def make_negative(img, rng, bg):
 G = {}
 
 
-def init(kind, split, out, n, seed):
+def init(kind, split, out, n, seed, bgpaths):
     G['kind'], G['split'] = kind, split
     G['tiles'] = np.load(os.path.join(out, 'tiles.npy'), mmap_mode='r+')
     G['heads'] = np.load(os.path.join(out, 'heads.npy'), mmap_mode='r+')
     G['ign'] = np.load(os.path.join(out, 'ign.npy'), mmap_mode='r+')
-    G['bgpaths'] = negative_paths(split, kind)
+    G['bgpaths'] = bgpaths
     G['seed'] = seed
 
 
@@ -321,8 +322,10 @@ def work(task):
             if res:
                 t, H, I = res
                 T[o] = t
-                if len(H): Hd[o, :min(K, len(H))] = np.array(H[:K], np.float32)
-                if len(I): Ig[o, :min(K, len(I))] = np.array(I[:K], np.float32)
+                if len(H) > Hd.shape[1] or len(I) > Ig.shape[1]:
+                    raise ValueError('label capacity exceeded; refusing to drop annotations')
+                if len(H): Hd[o, :len(H)] = np.array(H, np.float32)
+                if len(I): Ig[o, :len(I)] = np.array(I, np.float32)
             else:
                 T[o] = bg.tile()
             o += 1
@@ -339,10 +342,20 @@ def main():
     ap.add_argument('--negper', type=int, default=4)
     ap.add_argument('--workers', type=int, default=40)
     ap.add_argument('--seed', type=int, default=1)
+    ap.add_argument('--partition', choices=['all', 'selection', 'test'], default='all',
+                    help='Photo-disjoint halves of val, including backgrounds; independent of crop seed')
+    ap.add_argument('--fold', type=int, help='Optional photo fold, applied to heads and backgrounds')
+    ap.add_argument('--folds', type=int, default=3)
     ap.add_argument('--frame', action='store_true', help='make whole 384x256 face frames instead of tiles')
     ap.add_argument('--no-pets', action='store_true')
     ap.add_argument('--pets-rep', type=int, default=1)
     a = ap.parse_args()
+    if a.fold is not None and (a.folds < 2 or not 0 <= a.fold < a.folds or a.partition != 'all'):
+        ap.error('--fold requires 0 <= fold < folds, folds >= 2 and --partition all')
+    if a.partition != 'all' and a.split != 'val':
+        ap.error('--partition selection/test requires val')
+    if min(a.per, a.negper, a.workers) < 1 or a.neg < 0:
+        ap.error('per, negper and workers must be positive; neg must be nonnegative')
     global TW, TH
     if a.frame:
         TW, TH = 384, 256
@@ -358,14 +371,29 @@ def main():
             print('pets records', len(pr), flush=True)
             recs += pr * max(1, a.pets_rep)
     negs = negative_paths(a.split, a.kind)
+    if a.partition != 'all':
+        keep = set(partition_paths([r[0] for r in recs], ROOT, a.partition))
+        recs = [r for r in recs if r[0] in keep]
+        negs = partition_paths(negs, ROOT, a.partition)
+    if a.fold is not None:
+        keep = set(fold_paths([r[0] for r in recs], ROOT, a.fold, a.folds))
+        recs = [r for r in recs if r[0] in keep]
+        negs = fold_paths(negs, ROOT, a.fold, a.folds)
+    bgpaths = list(negs)
+    if not recs or not bgpaths:
+        ap.error('partition has no positive records or background images')
     rng = np.random.default_rng(a.seed)
     nneg_img = (a.neg + a.negper - 1) // a.negper
     negs = [negs[i] for i in rng.permutation(len(negs))[:nneg_img]]
+    capacity = max([K] + [len(h[1]) if isinstance(h, tuple) else len(h) + len(ig)
+                              for _, h, ig in recs])
     N = len(recs) * a.per + len(negs) * a.negper
+    if os.path.exists(a.out) and os.listdir(a.out):
+        ap.error('output directory must be empty to preserve existing samples')
     os.makedirs(a.out, exist_ok=True)
     np.lib.format.open_memmap(os.path.join(a.out, 'tiles.npy'), 'w+', np.uint8, (N, TH, TW))
-    np.lib.format.open_memmap(os.path.join(a.out, 'heads.npy'), 'w+', np.float32, (N, K, 3))
-    np.lib.format.open_memmap(os.path.join(a.out, 'ign.npy'), 'w+', np.float32, (N, K, 4))
+    np.lib.format.open_memmap(os.path.join(a.out, 'heads.npy'), 'w+', np.float32, (N, capacity, 3))
+    np.lib.format.open_memmap(os.path.join(a.out, 'ign.npy'), 'w+', np.float32, (N, capacity, 4))
     tasks, o = [], 0
     for i in range(0, len(recs), 16):
         ch = recs[i:i + 16]
@@ -377,12 +405,21 @@ def main():
     assert o == N
     print('%s %s: %d records -> %d pos tiles, %d neg images -> %d neg tiles' % (a.kind, a.split, len(recs), npos, len(negs), N - npos), flush=True)
     done = 0
-    with Pool(a.workers, initializer=init, initargs=(a.kind, a.split, a.out, N, a.seed)) as pool:
+    with Pool(a.workers, initializer=init, initargs=(a.kind, a.split, a.out, N, a.seed, bgpaths)) as pool:
         for n in pool.imap_unordered(work, tasks, chunksize=1):
             done += n
             if done % 20000 < n:
                 print('  %d/%d %.0fs' % (done, N, time.time() - t0), flush=True)
-    json.dump(dict(kind=a.kind, split=a.split, n=N, npos=npos, records=len(recs), per=a.per,
+    with open(os.path.join(a.out, 'sources.json'), 'w') as f:
+        json.dump(dict(version=1, partition=a.partition,
+                       sources=sorted({source_id(p, ROOT) for p in [r[0] for r in recs] + bgpaths})), f, indent=2)
+    with open(os.path.join(a.out, 'samples.jsonl'), 'w') as f:
+        for role, items, per in [('positive', recs, a.per), ('negative', negs, a.negper)]:
+            for item in items:
+                path = item[0] if role == 'positive' else item
+                for _ in range(per):
+                    f.write(json.dumps(dict(source=source_id(path, ROOT), role=role, kind=a.kind)) + '\n')
+    json.dump(dict(fold=a.fold, folds=a.folds if a.fold is not None else None, label_capacity=capacity, renderer='composite', partition=a.partition, kind=a.kind, split=a.split, n=N, npos=npos, records=len(recs), per=a.per,
                    neg_images=len(negs), negper=a.negper, seed=a.seed), open(os.path.join(a.out, 'meta.json'), 'w'))
     print('done %d tiles in %.0fs' % (N, time.time() - t0), flush=True)
 

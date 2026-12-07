@@ -5,6 +5,7 @@ import os, shutil, subprocess, sys, tempfile
 import numpy as np
 import torch
 import zdet
+from train import DEV
 
 UP = os.environ.get('Z7DET_UPSTREAM', os.path.expanduser('~/z7det/upstream'))   # folder with upstream's C headers
 
@@ -82,16 +83,16 @@ def main():
     np_out = np.stack([zdet.forward_np(layers, zdet.prep(f, int(o[0]), int(o[1])), stats) for f, o in zip(frames, origins)])
     np_picks = np.array([zdet.select(o, ox=int(org[0]), oy=int(org[1])) for o, org in zip(np_out, origins)])
     # 4. float64 GPU
-    ex = zdet.ExactNet(layers)
-    tiles = torch.stack([torch.from_numpy(np.ascontiguousarray(f[o[1]:o[1] + 128, o[0]:o[0] + 192])) for f, o in zip(frames, origins)]).cuda()
+    ex = zdet.ExactNet(layers, DEV)
+    tiles = torch.stack([torch.from_numpy(np.ascontiguousarray(f[o[1]:o[1] + 128, o[0]:o[0] + 192])) for f, o in zip(frames, origins)]).to(DEV)
     g_out = ex(zdet.prep_torch(tiles)).permute(0, 2, 3, 1).cpu().numpy().astype(np.int64)
     # 5. QAT float32 twin (not required to be exact)
     with torch.no_grad():
-        q_out = (net.cuda()(zdet.prep_torch(tiles) / zdet.S) * zdet.S).round().permute(0, 2, 3, 1).cpu().numpy().astype(np.int64)
+        q_out = (net.to(DEV)(zdet.prep_torch(tiles) / zdet.S) * zdet.S).round().permute(0, 2, 3, 1).cpu().numpy().astype(np.int64)
     print('frames', len(frames), 'max |sum|', max(stats), '(int32 limit 2147483647)')
     print('C == numpy outputs:', np.array_equal(c_out.astype(np.int64), np_out))
     print('C == numpy picks:  ', np.array_equal(c_picks.astype(np.int64), np_picks))
-    print('C == GPU float64:  ', np.array_equal(c_out.astype(np.int64), g_out))
+    print('C == torch float64 (%s):' % DEV, np.array_equal(c_out.astype(np.int64), g_out))
     print('QAT twin max |diff| %d, cells differing %.4f%%' % (np.abs(q_out - np_out).max(),
           100 * (q_out != np_out).any(-1).mean()))
     ok = rt and np.array_equal(c_out.astype(np.int64), np_out) and np.array_equal(c_out.astype(np.int64), g_out) \

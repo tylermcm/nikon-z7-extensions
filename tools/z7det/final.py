@@ -10,6 +10,9 @@ import torch
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import zdet
 from replay import run
+from train import DEV
+from calibration import gate_for_scores
+from provenance import check_disjoint
 
 UPSTREAM = os.path.expanduser('~/z7det/upstream/bird_direct_weights.h')
 
@@ -20,12 +23,12 @@ def load(d):
 
 def gate_for(layers, F, H, I, rate):
     _, P, negf = run(layers, F, H, I, [0])
-    best = P[negf][..., 3].amax(1).sort(descending=True).values
-    return int(best[min(len(best) - 1, int(rate * len(best)))]) + 1
+    return gate_for_scores(P[negf][..., 3].amax(1).numpy(), rate)
 
 
 def main():
-    torch.cuda.set_per_process_memory_fraction(float(os.environ.get('Z7DET_GPU_FRACTION', '0.11')))
+    if DEV.startswith('cuda'):
+        torch.cuda.set_per_process_memory_fraction(float(os.environ.get('Z7DET_GPU_FRACTION', '0.11')))
     ap = argparse.ArgumentParser()
     ap.add_argument('out')
     ap.add_argument('specs', nargs='+')
@@ -35,6 +38,7 @@ def main():
     report = {}
     for spec in a.specs:
         kind, sel, test, cands = spec.split(':')
+        check_disjoint(sel, test)
         cands = cands.split(',')
         SF, SH, SI = load(sel)
         TF, TH, TI = load(test)

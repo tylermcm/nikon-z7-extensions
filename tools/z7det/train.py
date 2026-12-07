@@ -12,9 +12,10 @@ import torch.nn.functional as F
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import zdet
+from calibration import gate_for_scores
 
 S = zdet.S
-DEV = 'cuda'
+DEV = os.environ.get('Z7DET_DEVICE', 'cuda' if torch.cuda.is_available() else 'cpu')
 GY, GX = torch.meshgrid(torch.arange(32), torch.arange(48), indexing='ij')
 SIZES_T = torch.tensor(zdet.SIZES, dtype=torch.float32)
 TOPK, TOPW = 0, 0.0
@@ -27,7 +28,12 @@ def load(dirs):
         H.append(np.load(os.path.join(d, 'heads.npy')))
         I.append(np.load(os.path.join(d, 'ign.npy')))
     T = torch.from_numpy(np.concatenate([np.asarray(t) for t in T]))
-    return T, torch.from_numpy(np.concatenate(H)), torch.from_numpy(np.concatenate(I))
+    # Different source collections can require different annotation capacities.
+    def padded(rows):
+        capacity = max(a.shape[1] for a in rows)
+        return np.concatenate([np.pad(a, ((0, 0), (0, capacity-a.shape[1]), (0, 0)),
+                                      constant_values=np.nan) for a in rows])
+    return T, torch.from_numpy(padded(H)), torch.from_numpy(padded(I))
 
 
 def phase_t(side):
@@ -178,8 +184,7 @@ def evaluate(layers, T, H, I, gate=None, fp=None, tol=0.5):
     negt = ~has & ~torch.isfinite(I[..., 0]).any(1)
     sc = P[:, 3]
     if gate is None:
-        s = torch.sort(sc[negt], descending=True).values
-        gate = int(s[min(len(s) - 1, int(fp * len(s)))]) + 1 if len(s) else -513
+        gate = gate_for_scores(sc[negt].numpy(), fp)
     on = sc >= gate
     r = dict(gate=int(gate), n_pos=int(has.sum()), n_neg=int(negt.sum()),
              recall=float((hit & on & has).sum() / has.sum()),
@@ -188,10 +193,9 @@ def evaluate(layers, T, H, I, gate=None, fp=None, tol=0.5):
              pos_wrong=float((on & has & ~hit & ~in_ign).sum() / has.sum()),
              side_ratio_med=float(side_ratio[hit & has].median()) if (hit & has).any() else float('nan'))
     # recall at a few FP rates
-    s = torch.sort(sc[negt], descending=True).values
     for f in (0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.35):
-        g = s[min(len(s) - 1, int(f * len(s)))]
-        r['recall@fp%g' % f] = float((hit & (sc > g) & has).sum() / has.sum())
+        g = gate_for_scores(sc[negt].numpy(), f)
+        r['recall@fp%g' % f] = float((hit & (sc >= g) & has).sum() / has.sum())
     # by label size bucket (largest head per tile)
     big = torch.where(hv, hc[..., 2], torch.zeros_like(hc[..., 2])).amax(1)
     for lo, hi in ((4, 12), (12, 24), (24, 48), (48, 104)):
@@ -288,7 +292,8 @@ def run_eval(a):
 
 def main():
     # the GPU is shared with other services: hard cap this process at about 1.8 GB
-    torch.cuda.set_per_process_memory_fraction(float(os.environ.get('Z7DET_GPU_FRACTION', '0.11')))
+    if DEV.startswith('cuda'):
+        torch.cuda.set_per_process_memory_fraction(float(os.environ.get('Z7DET_GPU_FRACTION', '0.11')))
     ap = argparse.ArgumentParser()
     ap.add_argument('cmd', choices=['train', 'eval'])
     ap.add_argument('--data')

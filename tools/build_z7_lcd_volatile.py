@@ -51,6 +51,11 @@ def main():
     p.add_argument('--raw-rec',action='store_true',help='--raw-probe plus the RAW recorder step 2: 1080p at 30 fps or less, each completed sensor bank written to Z7RF<log><n>.RAW in one call while recording (at most 450 frames or 15 s per clip, 4 clips per power-on)')
     p.add_argument('--raw-probe',action='store_true',help='--trap-fire plus the RAW video probe step 1: once-per-card write benchmark (only while Z7RVB.RUN is on the card), read-only frame source probe while recording, one center crop per clip written after recording (Z7RVP.DAT, Z7RCnn.RAW)')
     p.add_argument('--vr-write',action='store_true',help='--vr-survey plus VR write test 1: once per card, chip RAM 0x005E 100 -> 50 for 30 s and back via F041 (Z7VRWR.DAT)')
+    p.add_argument('--starlight-menu-repair',action='store_true',help='Opt-in Starlight module with recovery when native menus reuse the custom page text slots')
+    p.add_argument('--starlight-trigger-repair',action='store_true',help='Starlight menu repair plus the byte-width photo/movie guard for the pixel-shift shutter trigger')
+    p.add_argument('--starlight-reference-calibration',action='store_true',help='Diagnostic reference/test positions with manual-lens support; not a mergeable pixel-shift group')
+    p.add_argument('--starlight-manual-lens',action='store_true',help='Diagnostic trigger repair with non-CPU lens aperture handling')
+    p.add_argument('--starlight-guard-log',action='store_true',help='Trigger repair plus read-only capture stop snapshots in the existing Z7PIX.DAT log')
     p.add_argument('--lv-boost',action='store_true',help='EXPERIMENTAL: --pixel-merge-nefx plus the live-view boost probe (lv_boost.h: every other live color upload gets +2 EV, log Z7LVB.DAT on the card)')
     profiles.add_argument('--persistent',action='store_true',help='Build the v1 display-preference journal trial; grid layout stays in RAM')
     profiles.add_argument('--startup-grid',action='store_true',help='Build the persistence comparison with initial grid invalidation limited to actual deltas')
@@ -103,6 +108,21 @@ def main():
     profiles.add_argument('--sound-lab',action='store_true',help='EXPERIMENTAL: shutter-sound build whose volume row also offers levels 8/9 and driver tone values')
     profiles.add_argument('--movie-orientation',action='store_true',help='Offline cumulative API72 build with guarded movie orientation publication; task quiescence and hardware unverified')
     a=p.parse_args();out=require_private_output(a.output)
+    if a.starlight_menu_repair:
+        assert not any(v for k,v in vars(a).items() if k not in ('starlight_menu_repair','output')),'starlight-menu-repair is a standalone profile'
+        a.starlight=True
+    if a.starlight_trigger_repair:
+        assert not any(v for k,v in vars(a).items() if k not in ('starlight_trigger_repair','output')),'starlight-trigger-repair is a standalone profile'
+        a.starlight=True
+    if a.starlight_reference_calibration:
+        assert not any(v for k,v in vars(a).items() if k not in ('starlight_reference_calibration','output')),'starlight-reference-calibration is a standalone profile'
+        a.starlight=True
+    if a.starlight_manual_lens:
+        assert not any(v for k,v in vars(a).items() if k not in ('starlight_manual_lens','output')),'starlight-manual-lens is a standalone profile'
+        a.starlight=True
+    if a.starlight_guard_log:
+        assert not any(v for k,v in vars(a).items() if k not in ('starlight_guard_log','output')),'starlight-guard-log is a standalone profile'
+        a.starlight=True
     if a.movie_shutter_log:
         assert not any(v for k,v in vars(a).items() if k not in ('movie_shutter_log','pixel_merge_nefx','output')), 'movie-shutter-log builds on the NEFX line only'
         a.pixel_merge_nefx=True
@@ -173,7 +193,7 @@ def main():
         assert not any(v for k,v in vars(a).items() if k not in ('merge_awake','pixel_merge_nefx','output')),'merge-awake builds on the Starlight line only'
         a.pixel_merge_nefx=True
     if a.starlight:
-        assert not any(v for k,v in vars(a).items() if k not in ('starlight','pixel_merge_nefx','output')),'starlight builds on the NEFX line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('starlight','starlight_menu_repair','starlight_trigger_repair','starlight_guard_log','starlight_manual_lens','starlight_reference_calibration','pixel_merge_nefx','output')),'starlight builds on the NEFX line only'
         a.pixel_merge_nefx=True
     if a.lv_boost:
         assert not any(v for k,v in vars(a).items() if k not in ('lv_boost','pixel_merge_nefx','output')),'lv-boost builds on the NEFX line only'
@@ -297,6 +317,16 @@ def main():
         source=ROOT/'z7-native-modules/plugins/lcd_raw_rec_checkpoint.c'
     if a.raw_menu:
         source=ROOT/'z7-native-modules/plugins/lcd_raw_menu_checkpoint.c'
+    if a.starlight_menu_repair:
+        source=ROOT/'z7-native-modules/plugins/lcd_starlight_menu_repair_checkpoint.c'
+    if a.starlight_trigger_repair:
+        source=ROOT/'z7-native-modules/plugins/lcd_starlight_trigger_repair_checkpoint.c'
+    if a.starlight_guard_log:
+        source=ROOT/'z7-native-modules/plugins/lcd_starlight_guard_log_checkpoint.c'
+    if a.starlight_manual_lens:
+        source=ROOT/'z7-native-modules/plugins/lcd_starlight_manual_lens_checkpoint.c'
+    if a.starlight_reference_calibration:
+        source=ROOT/'z7-native-modules/plugins/lcd_starlight_reference_calibration_checkpoint.c'
     if a.video_rotation:
         source=ROOT/'z7-native-modules/plugins/lcd_video_rotation_checkpoint.c'
     if a.playback_log:
@@ -397,6 +427,16 @@ def main():
     if a.vr_write:
         meta['configuration'].update(vr_write=True,chip_writes=True,vr_write_opcode=0xf041,vr_write_address=0x5e,vr_write_length=2,
                                      vr_write_values=[100,50],vr_write_file='Z7VRWR.DAT')
+    if a.starlight_menu_repair or a.starlight_trigger_repair or a.starlight_guard_log or a.starlight_manual_lens or a.starlight_reference_calibration:
+        meta['configuration']['menu_page_label_recovery']=True
+    if a.starlight_trigger_repair or a.starlight_guard_log or a.starlight_manual_lens or a.starlight_reference_calibration:
+        meta['configuration']['pixel_photo_mode_byte']=True
+    if a.starlight_reference_calibration:
+        meta['configuration']['reference_calibration_targets']=[[0,0],[20,0],[0,0],[0,18],[0,0],[10,0],[0,0],[0,9],[0,0],[20,18],[0,0],[10,9],[0,0],[20,0],[0,0],[0,0]]
+    if a.starlight_manual_lens or a.starlight_reference_calibration:
+        meta['configuration']['manual_lens_aperture_policy']=True
+    if a.starlight_guard_log or a.starlight_manual_lens or a.starlight_reference_calibration:
+        meta['configuration']['capture_guard_log']=True
     if 'z7_about_mark' in meta['symbols']:
         meta['module_id']='%08X'%module_id(packet,meta,functions)
     meta['configuration']['pixel_nikon_menu']=a.pixel_nikon_menu

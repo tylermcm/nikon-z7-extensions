@@ -92,6 +92,15 @@ enum { VS_STEP_X=21, VS_STEP_Y=18 };   /* upstream's Z7II values */
 #endif
 static void z7_vs_target(uint32_t frame, int *x, int *y)
 {
+#ifdef Z7_PIXEL_REFERENCE_CALIBRATION
+    /* Diagnostic reference/target pairs, NOT a pixel-shift merge lattice.
+     * Each test position is bracketed by zero-command frames, so drift can
+     * be estimated locally. Same approach, waits, guards and restore path. */
+    static const uint8_t reference_targets[16][2]={
+        {0,0},{20,0},{0,0},{0,18},{0,0},{10,0},{0,0},{0,9},
+        {0,0},{20,18},{0,0},{10,9},{0,0},{20,0},{0,0},{0,0}};
+    *x=reference_targets[frame&15u][0];*y=reference_targets[frame&15u][1];return;
+#endif
     *x=VS_STEP_X*(int)z7_vs_corner[frame&3u][0]; *y=VS_STEP_Y*(int)z7_vs_corner[frame&3u][1];
 #ifdef Z7_PIXEL_MENU
     /* Four Bayer corners at each of four half-pixel offsets. 32 repeats
@@ -281,6 +290,9 @@ static uint32_t z7_vr_touched(void) { return (VM_W(VR_SW0)&VR_SHUTTER_BITS)
     || __atomic_load_n(&z7_pm_cancel,__ATOMIC_ACQUIRE)
 #endif
     ; }
+#ifdef Z7_PIXEL_GUARD_DIAGNOSTICS
+#include "pixel_guard_log.h"
+#endif
 static void z7_vr_note_event(uint32_t frame)
 {
     if (z7_vm_log.entries>=VM_ENTRIES) return;
@@ -388,7 +400,15 @@ static void z7_vr_series(void)
     uint32_t free_polls=0;
     for (uint32_t i=0;i<100u && free_polls<5u;++i) { z7_vm_sleep(100); free_polls=z7_vr_touched() ? 0u : free_polls+1u; }
     z7_vm_record(VR_PH_FREE,free_polls,0,0);
-    if (free_polls<5u) { z7_vm_log.flags|=VR_NOT_FREED; z7_vs_finish(); return; }
+    if (free_polls<5u) {
+#ifdef Z7_PIXEL_GUARD_DIAGNOSTICS
+        z7_pn_guard_snapshot(5);
+#endif
+        z7_vm_log.flags|=VR_NOT_FREED; z7_vs_finish(); return;
+    }
+#ifdef Z7_PIXEL_GUARD_DIAGNOSTICS
+    z7_pn_guard_snapshot(1);
+#endif
 #ifdef Z7_PIXEL_SHIFT_V1
 #ifdef Z7_PIXEL_NIKON_MENU
     uint32_t settle_started=z7_pn_now();
@@ -399,12 +419,22 @@ static void z7_vr_series(void)
     for (uint32_t i=0;i<VS_SETTLE_START_MS/100u;++i) {
 #endif
         z7_vm_sleep(100);
-        if (z7_vr_touched()) { z7_vm_log.flags|=VR_TOUCHED; z7_vs_finish(); return; }
+        if (z7_vr_touched()) {
+#ifdef Z7_PIXEL_GUARD_DIAGNOSTICS
+            z7_pn_guard_snapshot(6);
+#endif
+            z7_vm_log.flags|=VR_TOUCHED; z7_vs_finish(); return;
+        }
     }
 #endif
     uint32_t frame=0;
 #ifdef Z7_PIXEL_NIKON_MENU
-    if (!z7_pm_capture_ready()) { z7_vs_finish();return; }
+    if (!z7_pm_capture_ready()) {
+#ifdef Z7_PIXEL_GUARD_DIAGNOSTICS
+        z7_pn_guard_snapshot(2);
+#endif
+        z7_vs_finish();return;
+    }
     while (frame<Z7_VS_FRAME_COUNT) {
         if (!(frame&(z7_pn_job_shots-1u))) {
             uint32_t group=frame>>z7_pn_job_shift;
@@ -413,7 +443,12 @@ static void z7_vr_series(void)
                 if (!(z7_vm_log.flags&VM_RESTORED) || z7_vr_touched()) break;
                 z7_pm_running=1;z7_vm_stage=4;
             }
+#ifdef Z7_PIXEL_GUARD_DIAGNOSTICS
+            if (!z7_pn_group_exposure(group)) { z7_pn_guard_snapshot(3);break; }
+            if (!z7_pn_start_folder()) { z7_pn_guard_snapshot(4);break; }
+#else
             if (!z7_pn_group_exposure(group) || !z7_pn_start_folder()) break;
+#endif
             z7_pn_log_exposure();z7_vm_save();
             if (z7_pn_log_error) { z7_pn_job_error=4;break; }
             if (group) {
@@ -434,7 +469,12 @@ static void z7_vr_series(void)
                 z7_vm_log.flags&=~(VM_MOVE_SENT|VM_MOVE_ACK|VM_MOVE_FOLLOWED|VM_CENTRE_SENT|VM_CENTRE_ACK|VM_CENTRE_FOLLOWED|VM_RESTORED);
             }
         }
-        if (!z7_vr_frame(frame)) break;
+        if (!z7_vr_frame(frame)) {
+#ifdef Z7_PIXEL_GUARD_DIAGNOSTICS
+            z7_pn_guard_snapshot(7);
+#endif
+            break;
+        }
         ++frame;
         if (!(frame&(z7_pn_job_shots-1u))) z7_vm_log.groups_complete=frame>>z7_pn_job_shift;
     }

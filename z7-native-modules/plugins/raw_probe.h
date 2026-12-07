@@ -182,10 +182,11 @@ enum { RVP_SNAP_LOAD=1u, RVP_SNAP_MOVIE=2u, RVP_SNAP_REC_START=3u, RVP_SNAP_REC_
 enum { RVP_E_TRIGGER=1u, RVP_E_BENCH_START=2u, RVP_E_BENCH_END=3u, RVP_E_TRIGGER_DELETE=4u, RVP_E_MOVIE=5u,
        RVP_E_REC_START=6u, RVP_E_REC_END=7u, RVP_E_NO_MMIO=8u, RVP_E_CROP_FILE=9u, RVP_E_CROP_SKIP=10u,
        RVP_E_LEFTOVER=11u, RVP_E_GATED=12u, RVP_E_CROP_WAIT=13u, RVP_E_PSTOP=14u, RVP_E_RAW_OPEN=15u,
-       RVP_E_RAW_CLOSE=16u, RVP_E_CPU=17u };
+       RVP_E_RAW_CLOSE=16u, RVP_E_CPU=17u, RVP_E_RAW_SETTING=18u };
 /* RAW_OPEN results (c) and RAW_CLOSE reasons (a); FRAME flags. */
 enum { RVP_RO_OK=1u, RVP_RO_GATE=2u, RVP_RO_EXISTS=3u, RVP_RO_CREATE=4u, RVP_RO_HEAD=5u, RVP_RO_UNNAMED=6u,
-       RVP_RO_CLIPS=7u, RVP_RO_GEOM=8u, RVP_RO_RATE=9u, RVP_RO_MEDIA=10u, RVP_RO_LOG=11u, RVP_RO_STUCK=12u };
+       RVP_RO_CLIPS=7u, RVP_RO_GEOM=8u, RVP_RO_RATE=9u, RVP_RO_MEDIA=10u, RVP_RO_LOG=11u, RVP_RO_STUCK=12u,
+       RVP_RO_OFF=13u };
 /* Close reasons; RVP_RC_ERROR and above count as errors. */
 enum { RVP_RC_END=1u, RVP_RC_GATE=2u, RVP_RC_CAP=3u, RVP_RC_GEOM=4u, RVP_RC_TIME=5u, RVP_RC_LOGFULL=6u, RVP_RC_SLOW=7u,
        RVP_RC_ERROR=8u, RVP_RC_WRITE=8u, RVP_RC_SHORT=9u, RVP_RC_STALL=10u };
@@ -739,6 +740,12 @@ static void z7_rvp_clip(uint32_t st)
     uint32_t narm=0, arm_gap=0;   /* longest read-to-read bound while arming (from before one read to after the next) */
     uint64_t arm_us=0, prev_seen=0;
 #endif
+#ifdef Z7_RAW_REC_MENU
+    if (z7_rvm_menu || !(z7_rvm_on&1u)) {   /* the Movie shooting menu row is OFF (or not published) as the clip starts */
+        rawst=2u; tries=RVP_CROP_TRIES;     /* no RAW file and no crop for this clip */
+        z7_rvp_event(RVP_E_RAW_OPEN,clip,0,RVP_RO_OFF,z7_rvm_menu);
+    }
+#endif
     struct z7_rvp_geom g;
     for (;;) {
         uint32_t t=z7_pn_now();
@@ -865,6 +872,41 @@ static uint32_t z7_rvp_put(const char *p, const void *buf, uint32_t bytes)
     if (!r && closed) r=closed;
     return r;
 }
+#ifdef Z7_RAW_REC_MENU
+/* RAW movie recording (raw_movie_menu.h) on the card: the marker file
+ * A:\Z7RAW.ON, present = ON. Read once with the log name; a toggle made
+ * before that read wins. Written or deleted once the value has held for
+ * RVM_SETTLE_MS, only when the card is free, at most RVM_MAX_ERRORS failures. */
+#define RVM_FILE "A:\\Z7RAW.ON"
+enum { RVM_SETTLE_MS=1000u, RVM_MAX_ERRORS=3u, RVM_READ=1u, RVM_SAVED=2u };
+static uint32_t z7_rvm_loaded, z7_rvm_saved, z7_rvm_seen, z7_rvm_seen_ms, z7_rvm_errors;
+static _Alignas(64) char z7_rvm_text[64]="Z7 RAW movie recording is ON. \r\n";
+_Static_assert(sizeof("Z7 RAW movie recording is ON. \r\n")==33u,"marker text: 32 bytes");
+static void z7_rvm_load(uint32_t now)
+{
+    if (z7_rvm_loaded) return;
+    uint32_t on=z7_rvp_exists(RVM_FILE);
+    if (!z7_rvm_toggles) z7_rvm_on=on;
+    z7_rvm_loaded=1; z7_rvm_saved=on; z7_rvm_seen=z7_rvm_on&1u; z7_rvm_seen_ms=now;
+    z7_rvp_event(RVP_E_RAW_SETTING,RVM_READ,on,z7_rvm_on&1u,z7_rvm_menu);
+}
+static uint32_t z7_rvm_due(uint32_t now)
+{
+    if (!z7_rvm_loaded || z7_rvm_errors>=RVM_MAX_ERRORS) return 0;
+    uint32_t on=z7_rvm_on&1u;
+    if (on!=z7_rvm_seen) { z7_rvm_seen=on; z7_rvm_seen_ms=now; return 0; }
+    return on!=z7_rvm_saved && now-z7_rvm_seen_ms>=RVM_SETTLE_MS;
+}
+static void z7_rvm_sync(void)
+{
+    uint32_t on=z7_rvm_seen, r;
+    if (on) r=z7_rvp_put(RVM_FILE,z7_rvm_text,32u);
+    else { r=z7_rvp_delete(RVM_FILE); if (r && !z7_rvp_exists(RVM_FILE)) r=0; }
+    if (r==RVP_PUT_GATED) return;   /* nothing made: the next free tick */
+    if (r) ++z7_rvm_errors; else z7_rvm_saved=on;
+    z7_rvp_event(RVP_E_RAW_SETTING,RVM_SAVED,on,r,z7_rvm_toggles);
+}
+#endif
 static uint32_t z7_rvp_pick(void)
 {
     for (uint32_t k=0;k<RVP_NAMES;++k) {
@@ -1064,6 +1106,9 @@ __attribute__((noinline,used)) static void z7_rvp_worker(void)
     }
     if (!z7_rvp_named) {                         /* named, trigger looked up, then the first save */
         if (now-RVP_H.boot_ms<RVP_BOOT_MS || z7_rvp_card_block(st,now)) return;
+#ifdef Z7_RAW_REC_MENU
+        z7_rvm_load(now);
+#endif
         if (!z7_rvp_pick()) { z7_rvp_off=1; RVP_H.flags|=RVP_NO_NAME; return; }
         z7_rvp_armed=z7_rvp_exists("A:\\Z7RVB.RUN");
         if (z7_rvp_armed) RVP_H.flags|=RVP_TRIGGER;
@@ -1087,6 +1132,13 @@ __attribute__((noinline,used)) static void z7_rvp_worker(void)
         z7_rvp_save(z7_pn_now(),z7_rvp_state(),1);   /* only if the card is still free */
         return;
     }
+#ifdef Z7_RAW_REC_MENU
+    if (z7_rvm_due(now)) {                       /* the menu value changed: the marker file */
+        if (z7_rvp_card_block(st,now) || !z7_rvp_quiet(now)) return;
+        z7_rvm_sync();
+        return;
+    }
+#endif
     if (z7_rvp_armed && !movie && !(st&RVP_S_ACTIVE) && !(st>>16) && now-RVP_H.boot_ms>=RVP_BENCH_BOOT_MS &&
         now-z7_rvp_busy_ms>=RVP_BENCH_IDLE_MS && !z7_rvp_card_block(st,now) && z7_rvp_quiet(now)) {
         if (!z7_rvp_announced) {                 /* the log says a benchmark starts, then it runs on a later tick */

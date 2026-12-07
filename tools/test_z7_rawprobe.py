@@ -1010,6 +1010,20 @@ class RawRecLogTests(unittest.TestCase):
         self.assertIn('not armed: frame period too short', rp.event_text(e))
         self.assertIn('16600', rp.event_text(e))
 
+    def test_raw_menu_event_text(self):
+        off = {'kind': 15, 'kind_name': 'RAW_OPEN', 'a': 1, 'b': 0, 'c': rp.RAW_OPEN_RESULTS['RVP_RO_OFF'], 'd': 0}
+        self.assertIn('OFF not opened: RAW movie recording is OFF in the Movie shooting menu (menu row published)',
+                      rp.event_text(off))
+        off['d'] = 4
+        self.assertIn('(menu row not published (status 4))', rp.event_text(off))
+        read = {'kind': 18, 'kind_name': 'RAW_SETTING', 'a': 1, 'b': 1, 'c': 1, 'd': 0}
+        self.assertEqual(rp.event_text(read),
+                         'RAW movie recording read: A:\\Z7RAW.ON present, setting ON, menu row published')
+        saved = {'kind': 18, 'kind_name': 'RAW_SETTING', 'a': 2, 'b': 0, 'c': 0, 'd': 2}
+        self.assertEqual(rp.event_text(saved), 'RAW movie recording saved OFF (A:\\Z7RAW.ON deleted): ok, 2 toggles')
+        saved.update(b=1, c=rp.PUT_RESULTS['RVP_PUT_GATED'])
+        self.assertIn('ON (A:\\Z7RAW.ON written): error 0x52565047 (GATED', rp.event_text(saved))
+
     def test_version1_log(self):
         w = LogWriter()
         w.table(5000, 2, rp.SAMPLE_ADDRS_V1)

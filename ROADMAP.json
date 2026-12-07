@@ -147,6 +147,14 @@
       "local_review": "notes/SUBJECT_TRACKING_RESEARCH.md"
     },
     {
+      "id": "subject-detection",
+      "name": "Subject detection AF (birds, people, animals)",
+      "status": "research",
+      "remaining": "Dec 7: head detectors for birds, people and animals trained on a PC in the exact format of upstream's bird AF detector (4219f34): about 5,600 int16 weights, 3.6 M multiply-adds per 192x128 tile of the 384x256 face frame; exact in upstream's C inference. Replay of upstream's search-and-lock logic at 10% false locks: birds 30.6% (upstream 12.3%), people 26.9%, animals 13.6%; a 2x wide network gives 41.1/33.7/19.9% at about 3x the compute. Weights in tools/z7det/models (non-commercial data terms). Released Dec 7 as v0.6.0-subject-detector-preview.1. Remaining: port upstream's bird AF plumbing to the Z7 (face-frame buffer, AF hooks, display), a camera build that records real face frames to tune the gates and measure the domain gap, timing on the Z7's single EXPEED 6, better animal data.",
+      "local_review": "notes/SUBJECT_DETECTOR.md",
+      "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/4219f346ab150dad02ee51d987ccdcd9a607865f/docs/bird-af.md"
+    },
+    {
       "id": "trap-focus",
       "name": "Trap focus",
       "status": "partial",
@@ -223,8 +231,9 @@
     {
       "id": "raw-video",
       "name": "RAW video recording / CinemaDNG",
-      "status": "idea",
-      "remaining": "Added upstream after the f298964 pin (preview.49-52, Nov 28-29). Upstream plugins/movie_raw is ~300 KB: RAW12 frames (3826x2158 lossless / uncompressed, 2070x1166 for 1080p) streamed to CFexpress with NVMe/PCI timing, exFAT prefetch and size segments into a .ZRV container, PCM audio and MOV sync, converted on a PC to CinemaDNG (tools/zrv_cinemadng). Not reviewed for the original Z7; a port means re-deriving the card bandwidth path. Large, not started.",
+      "status": "in_progress",
+      "remaining": "Own original-Z7 recorder, with upstream's movie_raw as prior art. Step 1 probe (--raw-probe, cfd5be9e) ran twice on the camera Dec 6: sustained card writes about 208 MB/s (1080p30 go; 1080p60 and 4K24 marginal; 4K30 no-go), frame source and format found, raw crops are real images. Step 2 recorder (--raw-rec): its first camera run (651ae58b) wrote clean 1080p RAW frames next to Nikon's MP4 but stopped each file after 8 frames (the slow-card check counted the slow first write). The fix (7107416d) and an OFF/ON row in the Movie shooting menu (--raw-menu, 0e088948) await a camera run. PC export to CinemaDNG lined up with the MP4 (tools/z7_raw_video_export.py). Remaining: a full 15 s clip next to the MP4, the first-frame timing rule, longer clips, Resolve import. 1080p at 30p or less is the realistic goal; 4K at 30p is too fast for the card tested.",
+      "local_review": "notes/RAW_VIDEO_REC_TEST.md",
       "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/8916ac34ede308aa713fda9d54c790f33749b910/docs/movie-raw.md"
     },
     {

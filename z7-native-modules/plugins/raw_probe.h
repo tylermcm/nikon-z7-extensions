@@ -89,7 +89,9 @@
  *    capture, gate, time and log checks also run at every poll. The file is
  *    closed as soon as recording is no longer live, on any error or short write, on a
  *    write over 100 ms or a moving average over 22 ms (the card not keeping
- *    up: Nikon's MOV writer shares the file service), after 450 frames or
+ *    up: Nikon's movie writer shares the file service; the average starts
+ *    at the third write, since the first writes of a new file are slow, and
+ *    is tested after 8 writes in it), after 450 frames or
  *    15 s, or when the log has under 8 KiB left; at most 4 RAW clips per
  *    power-on, none after a close that failed (one close per file, never
  *    retried). The header write needs the check again after the create
@@ -163,6 +165,7 @@ enum {
     RVP_REC_W=2070u, RVP_REC_H=1166u, RVP_REC_STRIDE=3120u, RVP_REC_BYTES=3641344u, RVP_REC_HEAD=4096u,
     RVP_REC_ARM=8u, RVP_REC_MIN_US=25000u, RVP_REC_ARM_GAP_US=20000u, RVP_REC_AFTER_MS=500u, RVP_REC_MAX_FRAMES=450u,
     RVP_REC_MAX_MS=15000u, RVP_REC_MAX_CLIPS=4u, RVP_REC_LATE_US=90000u, RVP_REC_STALL_US=100000u, RVP_REC_SLOW_US=22000u,
+    RVP_REC_WARM=2u,
     RVP_REC_LOG_RESERVE=8192u, RVP_REC_MAGIC=0x4652375au /* "Z7RF" */, RVP_REC_VERSION=1u,
     /* XQD media (Z7-CARD-MAP.md): the file ops table pointer and its write entry. */
     RVP_XQD_OPS=0xa18016e8u, RVP_XQD_WRITE_OP=0x102725ebu,
@@ -705,11 +708,15 @@ static uint32_t z7_rvp_rec_frame(uint32_t cur, uint32_t moved, uint64_t seen, ui
     if (flags&RVP_F_TORN) ++RVP_H.raw_torn;
     if (flags&RVP_F_LATE) ++RVP_H.raw_late;
     if (dt>RVP_H.raw_max_write_us) RVP_H.raw_max_write_us=dt;
-    z7_rvp_rf_avg=z7_rvp_rf_frames==1u ? dt : z7_rvp_rf_avg-z7_rvp_rf_avg/8u+dt/8u;   /* moving average of the write time */
+    /* Moving average of the write time from the third write: the first writes of a new file are
+     * slow (camera run 1: 74 and 41.5 ms, then 10-19 ms); seeding the average with them closed
+     * every file at frame 8. STALL below still bounds every write, these included. */
+    if (z7_rvp_rf_frames>RVP_REC_WARM)
+        z7_rvp_rf_avg=z7_rvp_rf_frames==RVP_REC_WARM+1u ? dt : z7_rvp_rf_avg-z7_rvp_rf_avg/8u+dt/8u;
     if (r) return RVP_RC_WRITE;
     if (actual!=RVP_REC_BYTES) return RVP_RC_SHORT;
     if (dt>RVP_REC_STALL_US) return RVP_RC_STALL;   /* one slow call: no more RAW this clip */
-    if (z7_rvp_rf_frames>=8u && z7_rvp_rf_avg>RVP_REC_SLOW_US) return RVP_RC_SLOW;   /* the card is not keeping up: leave it to Nikon */
+    if (z7_rvp_rf_frames>=RVP_REC_WARM+8u && z7_rvp_rf_avg>RVP_REC_SLOW_US) return RVP_RC_SLOW;   /* the card is not keeping up: leave it to Nikon */
     if (z7_rvp_rf_frames>=RVP_REC_MAX_FRAMES) return RVP_RC_CAP;
     return 0;
 }

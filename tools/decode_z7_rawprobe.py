@@ -138,7 +138,7 @@ ENUMS = {
     'RVP_REC_W': 2070, 'RVP_REC_H': 1166, 'RVP_REC_STRIDE': 3120, 'RVP_REC_BYTES': 3641344, 'RVP_REC_HEAD': 4096,
     'RVP_REC_ARM': 8, 'RVP_REC_MIN_US': 25000, 'RVP_REC_ARM_GAP_US': 20000, 'RVP_REC_AFTER_MS': 500,
     'RVP_REC_MAX_FRAMES': 450, 'RVP_REC_MAX_MS': 15000, 'RVP_REC_MAX_CLIPS': 4, 'RVP_REC_LATE_US': 90000,
-    'RVP_REC_STALL_US': 100000, 'RVP_REC_SLOW_US': 22000, 'RVP_REC_LOG_RESERVE': 8192, 'RVP_REC_MAGIC': 0x4652375a,
+    'RVP_REC_STALL_US': 100000, 'RVP_REC_SLOW_US': 22000, 'RVP_REC_WARM': 2, 'RVP_REC_LOG_RESERVE': 8192, 'RVP_REC_MAGIC': 0x4652375a,
     'RVP_REC_VERSION': 1, 'RVP_XQD_OPS': 0xa18016e8, 'RVP_XQD_WRITE_OP': 0x102725eb, 'RVP_MOVQ': 0xa1f71190,
     'RVP_MOVFLIGHT': 0xa1f71cf0 + 0x98,
 }
@@ -167,7 +167,7 @@ RO_TEXT = {1: 'opened', 2: 'not opened: recording not live, a capture or a modul
            '(above 30 fps)', 10: 'not opened: not XQD media', 11: 'not opened: log too full',
            12: 'not opened: an earlier close failed'}
 RC_TEXT = {1: 'recording ended', 2: 'a capture, a module gate or not live', 3: '450-frame cap', 4: 'frame geometry '
-           'changed', 5: '15 s cap', 6: 'log nearly full', 7: 'card not keeping up (average write over 22 ms)',
+           'changed', 5: '15 s cap', 6: 'log nearly full', 7: 'card not keeping up (average write over 22 ms from the third write)',
            8: 'write error', 9: 'short write', 10: 'one write over 100 ms'}
 BENCH_RESULTS = {'RVP_B_NONE': 0, 'RVP_B_PASS': 1, 'RVP_B_MEM': 2, 'RVP_B_CREATE': 3, 'RVP_B_WRITE': 4,
                  'RVP_B_SHORT': 5, 'RVP_B_STALL': 6, 'RVP_B_CLOSE': 7, 'RVP_B_DELETE': 8, 'RVP_B_GATE': 9,

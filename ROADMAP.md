@@ -91,3 +91,19 @@ restores them afterwards; a group started from Continuous L at -1 EV passed on
 the camera. Next: a quality
 test on finer detail, 32-shot merges, then calibration for each shot count. No
 model-specific native setters are copied from the Z7 II.
+
+Subject detection (December 7): head detectors for birds, people and
+animals, trained on a PC in the exact format of the Z7 II project's bird AF
+detector. In a replay of that project's search-and-lock logic, at 10% false
+locks, the bird model finds 30.6% of bird frames against 12.3% for the
+original weights; people reach 26.9% and animals 13.6%. Nothing runs on the
+camera yet. Next: port the detector's plumbing to the original Z7, record
+real face frames to set the gates, and time it on the Z7. See
+[SUBJECT_DETECTOR.md](notes/SUBJECT_DETECTOR.md).
+
+RAW video (December 6): a probe build measured the card at about 208 MB/s
+sustained, enough for 1080p at 30p, and found the sensor's raw frames while
+recording. The first recorder build wrote clean 1080p RAW frames next to
+Nikon's MP4 but stopped each file after 8 frames; the fix and a Movie
+shooting menu OFF/ON row await a camera run. See
+[RAW_VIDEO_REC_TEST.md](notes/RAW_VIDEO_REC_TEST.md).

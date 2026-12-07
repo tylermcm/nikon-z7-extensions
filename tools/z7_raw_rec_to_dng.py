@@ -20,9 +20,10 @@ A last record cut short (recording ended, card pulled) is reported; it is used o
   python z7_raw_rec_to_dng.py Z7RF01.RAW [--log Z7RVP.DAT] [--out DIR] [--dng] [--png] [--frames 0-9,20]
       [--every N] [--frame-cfa RGGB] [--black 252] [--white 4095] [--identity-matrix] [--no-numpy]
 
-Pixels, CFA, levels and color as z7_raw12_to_dng.py (upstream's unpack order; RGGB at the bank origin, the
-Z7 II value, which the step-1 crops looked right with; black 252; Z 7II still matrix, uncalibrated). Pure Python
-and the standard library; numpy speeds up the unpack when importable.
+Pixels, CFA, levels and color as z7_raw12_to_dng.py (upstream's unpack order; RGGB at the bank origin, checked
+against the camera's MP4 on run 1; black 252; Adobe's Z 7 still matrix, not calibrated for video). Pure Python and
+the standard library; numpy speeds up the unpack when importable. For an editable movie (a CinemaDNG sequence on the
+MP4's timeline, with its sound) use z7_raw_video_export.py.
 """
 import argparse
 import hashlib
@@ -260,7 +261,7 @@ def main(argv=None):
         sel = sel[::a.every]
         out = a.out or a.raw.with_name(a.raw.stem + '_frames')
         out.mkdir(parents=True, exist_ok=True)
-        matrix = rd.IDENTITY_MATRIX if a.identity_matrix else rd.Z7II_MATRIX
+        matrix = rd.IDENTITY_MATRIX if a.identity_matrix else rd.Z7_MATRIX
         for k in sel:
             fr = frame_bytes_at(data, h, k)
             px = rd.unpack_raw12(fr, h['w'], h['h'], h['stride'], use_numpy=use_numpy)

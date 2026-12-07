@@ -15,16 +15,18 @@ bytes b0 b1 b2 -> p0 = b0 | (b1 & 15) << 8, p1 = (b1 >> 4) | b2 << 4.
 
 CFA: --frame-cfa (default RGGB: upstream's CFA word 0x02010100, plugins_movie_raw_movie_raw_record.c lines 256/275,
 DNG CFAPattern 0,1,1,2 in dng.rs line 413) is the pattern at the bank (full-frame) origin. The crop's pattern is that
-pattern shifted by (y0 & 1, x0 & 1). --cfa sets the crop's pattern directly. The CFA phase is UNVERIFIED on the Z7:
-the Z7 1080p raster starts at sensor (6,5) where the Z7 II's starts at (2,2) (odd row), so the bank-origin pattern
-may be GBRG in 1080p (4K: (8,8) against (4,4), likely unchanged).
+pattern shifted by (y0 & 1, x0 & 1). --cfa sets the crop's pattern directly. RGGB at the bank origin is
+camera-checked for the Z7 1080p raster: on RAW recorder run 1 (December 6) the developed frames match the colors of
+the camera's own MP4 with RGGB (correlation 0.82 and 0.86 for R/G and B/G) and not with the other three orders
+(negative). The 4K raster is not checked.
 
 Levels: black 252 by default (upstream records BLACK_LEVEL 252 with a dark reference, record.c line 280; its
 converter falls back to 256), white 4095 (dng.rs WHITE_LEVEL). The printed stats include a black estimate from
 the lowest percentile (only meaningful if part of the crop is really black, for example with the lens cap on).
 
-Color: ColorMatrix1 is upstream's Nikon Z 7II still-image matrix (dng.rs lines 390-391; the Z7 and Z7 II share
-the 45.7 MP sensor), NOT calibrated for this readout; --identity-matrix writes an identity matrix instead.
+Color: ColorMatrix1 is Adobe's Nikon Z 7 matrix (D65): LibRaw 0.22 gives these numbers for a Z7 NEF, the same as
+upstream's Z 7II matrix (dng.rs lines 390-391; one 45.7 MP sensor). It is a still-image matrix, not calibrated for
+this readout; --identity-matrix writes an identity matrix instead.
 AsShotNeutral is a gray-world estimate from the crop (--neutral R G B overrides). Good enough for a quick look
 and for checking signal, CFA phase and levels; not for color work.
 
@@ -71,7 +73,8 @@ SAMPLE_NAMES = (['progress', 'type', 'phase', 'mphase', 'pstop', 'sensor', 'mask
 SLOT0, SLOT_STRIDE, SLOTS = 0x44C00000, 0x220D000, 4
 PATTERNS = ('RGGB', 'GRBG', 'GBRG', 'BGGR')
 CFA_CODE = {'R': 0, 'G': 1, 'B': 2}
-Z7II_MATRIX = (13705, -6004, -1400, -5464, 13568, 2062, -940, 1706, 7618)     # / 10000, upstream dng.rs 390-391
+Z7_MATRIX = (13705, -6004, -1400, -5464, 13568, 2062, -940, 1706, 7618)       # / 10000, Adobe Nikon Z 7 (LibRaw)
+Z7II_MATRIX = Z7_MATRIX              # the same numbers (upstream dng.rs 390-391); the old name kept for callers
 IDENTITY_MATRIX = (10000, 0, 0, 0, 10000, 0, 0, 0, 10000)
 NEAR = 16          # "near 0" = 0..15, "near white" = white-15..white
 
@@ -259,7 +262,7 @@ def _rat(x):
     return (int(round(x * 1000000)), 1000000)
 
 
-def dng_bytes(px, w, h, pattern, black=DEFAULT_BLACK, white=DEFAULT_WHITE, matrix=Z7II_MATRIX,
+def dng_bytes(px, w, h, pattern, black=DEFAULT_BLACK, white=DEFAULT_WHITE, matrix=Z7_MATRIX,
               neutral=(1.0, 1.0, 1.0), description=''):
     pixels = array('H', px)
     if sys.byteorder != 'little':
@@ -334,7 +337,8 @@ def slot_text(addr):
 def cfa_note(head):
     size = (head['src_w'], head['src_h'])
     if size == (2070, 1166):
-        what = 'this is the 1080p raster: the Z7 1080p raster starts at sensor (6,5), the Z7 II one at (2,2)'
+        return ('note: this is the 1080p raster; RGGB at the bank origin is checked against the camera\'s own MP4 '
+                '(RAW recorder run 1: the other three orders give the wrong colors).')
     elif size == (3826, 2158):
         what = 'this is the 4K raster: Z7 origin (8,8) against the Z7 II (4,4), so likely unchanged'
     else:
@@ -440,11 +444,11 @@ def main(argv=None):
     out = a.out or a.crop.with_suffix('.dng')
     desc = 'Z7 RAW probe crop: clip %d, bank %d, %dx%d at (%d,%d) of %dx%d, CFA %s' % (
         head['clip'], head['bank_index'], w, h, head['x0'], head['y0'], head['src_w'], head['src_h'], pattern)
-    blob = dng_bytes(px, w, h, pattern, a.black, a.white, IDENTITY_MATRIX if a.identity_matrix else Z7II_MATRIX,
+    blob = dng_bytes(px, w, h, pattern, a.black, a.white, IDENTITY_MATRIX if a.identity_matrix else Z7_MATRIX,
                      neutral, desc)
     out.write_bytes(blob)
     print('wrote %s: %d x %d 16-bit CFA DNG, %d bytes (ColorMatrix1 %s)' % (
-        out, w, h, len(blob), 'identity' if a.identity_matrix else 'Z 7II still matrix from upstream, uncalibrated'))
+        out, w, h, len(blob), 'identity' if a.identity_matrix else 'Adobe Nikon Z 7 still matrix, not calibrated for video'))
     if a.png:
         png, pw, ph, gain = quicklook(px, w, h, pattern, a.black, a.white, neutral, a.png_gain)
         a.png.write_bytes(png)

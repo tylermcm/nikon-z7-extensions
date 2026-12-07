@@ -291,6 +291,16 @@ static void z7_pmg_record(uint32_t shots,uint32_t groups,uint32_t photos)
 {
     if (z7_pmg_state==PMG_RUNNING) return;
     z7_pmg_ready=0;z7_pmg_loaded=1;
+#ifdef Z7_PIXEL_REFERENCE_CALIBRATION
+    /* Reference-calibration positions are not a merge lattice, and 4/8-shot
+     * prefixes of the table would pass the checks below. Never record them:
+     * the card's ordinary record (Z7PSM.DAT) is left as it is and comes back
+     * at the next power-on. Until then the merge row shows no group, as
+     * before, and the calibration measurement (pixel_cal_measure.h) still
+     * runs and reports there. */
+    (void)shots;(void)groups;(void)photos;
+    return;
+#endif
 #ifdef Z7_PIXEL_MERGE8
     /* 4- and 8-shot groups (8 repeats the four corners). */
 #if Z7_PIXEL_MERGE16

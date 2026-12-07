@@ -163,6 +163,16 @@ mergeable group. Four/eight/32 choices in this diagnostic candidate also follow
 prefixes/repetitions of this table; use exactly 16 for the intended experiment.
 The existing manual-lens profile remains the rollback and normal capture build.
 
+Integration guard (added by the maintainers on merging PR #9, not part of the
+contribution): in this profile a completed group is never recorded for the
+in-camera merge. Four- and eight-shot runs capture the start of the table and
+would otherwise pass the ordinary merge-record checks. The card's existing
+merge record (`Z7PSM.DAT`) is not overwritten; for the rest of that power-on
+the merge row shows no group, and the earlier ordinary group returns at the
+next power-on. Shot count, AE bracketing and every capture setting are
+unchanged, and the camera's own frame measurement (`A:\PSC_nnnn.CSV` after a
+16- or 32-shot group, `pixel_cal_measure.h`) still runs. Checked offline only.
+
 Reference candidate offline validation:
 
 - Module size: 77,612 bytes for the tested historical build.

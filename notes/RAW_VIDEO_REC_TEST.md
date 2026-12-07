@@ -5,6 +5,9 @@ the step-1 RAW video probe (`cfd5be9e`, camera-tested twice) plus the RAW
 recorder (`z7-native-modules/plugins/raw_probe.h`, part 4). It sits on the
 combined trap-fire build (trap focus a14 plus pixel shift), as step 1 did.
 
+The follow-up build `0e088948` (`--raw-menu`) adds an OFF/ON switch for this
+recorder in Nikon's Movie shooting menu: [RAW_MOVIE_MENU_TEST.md](RAW_MOVIE_MENU_TEST.md).
+
 While Nikon records a **1920x1080 movie at 30p or 24p**, the module also
 writes every sensor frame it catches, uncompressed packed 12-bit RAW, to its
 own file `Z7RFnn.RAW` in the card root. Nikon's movie (MP4) is recorded as

@@ -161,6 +161,9 @@ static uint32_t z7_pn_photo_prepare(void)
 #ifdef Z7_STARLIGHT
 #include "starlight_menu.h"
 #endif
+#ifdef Z7_RAW_REC_MENU
+#include "raw_movie_menu.h"
+#endif
 static void z7_pn_photo_publish(void)
 {
     W(PN_PHOTO_OBJECT+40)=(uint32_t)(uintptr_t)z7_pn_photo_meta;
@@ -168,5 +171,8 @@ static void z7_pn_photo_publish(void)
     W(PN_PHOTO_OBJECT+16)=(uint32_t)(uintptr_t)z7_pn_photo_callbacks;
 #ifdef Z7_STARLIGHT
     z7_slv_menu_publish();  /* Custom Setting d9; cannot fail the module */
+#endif
+#ifdef Z7_RAW_REC_MENU
+    z7_rvm_publish();       /* Movie shooting menu row; cannot fail the module */
 #endif
 }

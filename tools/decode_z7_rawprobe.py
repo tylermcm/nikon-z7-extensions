@@ -27,7 +27,10 @@ structs are the format (little-endian; u32 words unless noted):
   REC_START event comes before them (until its REC_END). Version 2 events:
   15 RAW_OPEN (clip, file number, RVP_RO_* result, detail), 16 RAW_CLOSE
   (RVP_RC_* reason, frames, close result, fd), 17 CPU (CPSR at the first
-  worker tick). The SAMPLE table adds Nikon's movie chunk queue (16 words at
+  worker tick), 18 RAW_SETTING (--raw-menu builds: 1 = read, A:\Z7RAW.ON
+  present, value, menu status; 2 = saved, value, result, toggles). There
+  RAW_OPEN result 13 OFF means the Movie shooting menu row was OFF (d: menu
+  status, 0 = row published) when the clip started. The SAMPLE table adds Nikon's movie chunk queue (16 words at
   0xA1F71190) and its two chunks-in-flight words (0xA1F71D88, video and audio).
   The per-clip RAW report counts frames, missing frames (from the frame
   times), TORN/LATE/SKIP/ENDED flags (such frames are untrusted), write times
@@ -151,11 +154,12 @@ SNAP_REASONS = {'RVP_SNAP_LOAD': 1, 'RVP_SNAP_MOVIE': 2, 'RVP_SNAP_REC_START': 3
 EVENT_KINDS = {'RVP_E_TRIGGER': 1, 'RVP_E_BENCH_START': 2, 'RVP_E_BENCH_END': 3, 'RVP_E_TRIGGER_DELETE': 4,
                'RVP_E_MOVIE': 5, 'RVP_E_REC_START': 6, 'RVP_E_REC_END': 7, 'RVP_E_NO_MMIO': 8,
                'RVP_E_CROP_FILE': 9, 'RVP_E_CROP_SKIP': 10, 'RVP_E_LEFTOVER': 11, 'RVP_E_GATED': 12,
-               'RVP_E_CROP_WAIT': 13, 'RVP_E_PSTOP': 14, 'RVP_E_RAW_OPEN': 15, 'RVP_E_RAW_CLOSE': 16, 'RVP_E_CPU': 17}
+               'RVP_E_CROP_WAIT': 13, 'RVP_E_PSTOP': 14, 'RVP_E_RAW_OPEN': 15, 'RVP_E_RAW_CLOSE': 16, 'RVP_E_CPU': 17,
+               'RVP_E_RAW_SETTING': 18}
 END_REASONS = {'RVP_END_IDLE': 1, 'RVP_END_MOVIE': 2, 'RVP_END_GATE': 3, 'RVP_END_LONG': 4}
 RAW_OPEN_RESULTS = {'RVP_RO_OK': 1, 'RVP_RO_GATE': 2, 'RVP_RO_EXISTS': 3, 'RVP_RO_CREATE': 4, 'RVP_RO_HEAD': 5,
                     'RVP_RO_UNNAMED': 6, 'RVP_RO_CLIPS': 7, 'RVP_RO_GEOM': 8, 'RVP_RO_RATE': 9, 'RVP_RO_MEDIA': 10,
-                    'RVP_RO_LOG': 11, 'RVP_RO_STUCK': 12}
+                    'RVP_RO_LOG': 11, 'RVP_RO_STUCK': 12, 'RVP_RO_OFF': 13}
 RAW_CLOSE_REASONS = {'RVP_RC_END': 1, 'RVP_RC_GATE': 2, 'RVP_RC_CAP': 3, 'RVP_RC_GEOM': 4, 'RVP_RC_TIME': 5,
                      'RVP_RC_LOGFULL': 6, 'RVP_RC_SLOW': 7, 'RVP_RC_ERROR': 8, 'RVP_RC_WRITE': 8, 'RVP_RC_SHORT': 9,
                      'RVP_RC_STALL': 10}
@@ -165,7 +169,8 @@ RO_TEXT = {1: 'opened', 2: 'not opened: recording not live, a capture or a modul
            6: 'not opened: the log has no name', 7: 'not opened: 4 RAW clips already this power-on',
            8: 'not opened: a bank is not identity-mapped for a whole record', 9: 'not armed: frame period too short '
            '(above 30 fps)', 10: 'not opened: not XQD media', 11: 'not opened: log too full',
-           12: 'not opened: an earlier close failed'}
+           12: 'not opened: an earlier close failed',
+           13: 'not opened: RAW movie recording is OFF in the Movie shooting menu'}
 RC_TEXT = {1: 'recording ended', 2: 'a capture, a module gate or not live', 3: '450-frame cap', 4: 'frame geometry '
            'changed', 5: '15 s cap', 6: 'log nearly full', 7: 'card not keeping up (average write over 22 ms from the third write)',
            8: 'write error', 9: 'short write', 10: 'one write over 100 ms'}
@@ -1343,6 +1348,12 @@ def check_counts(h, r):
                 r['notes'].append('header %s %d, %d FRAME records flagged %s' % (key, hd[key], n, flag))
 
 
+def menu_status_text(s):
+    """z7_rvm_menu: 0 once the Movie shooting menu row is published, else the
+    check that failed (raw_movie_menu.h rvm_prepare)."""
+    return 'menu row published' if s == 0 else 'menu row not published (status %d)' % s
+
+
 def event_text(e, file_index=0):
     k, a, b, c, d = e['kind_name'], e['a'], e['b'], e['c'], e['d']
     if k == 'TRIGGER':
@@ -1391,7 +1402,8 @@ def event_text(e, file_index=0):
                   RAW_OPEN_RESULTS['RVP_RO_GEOM']: 'bank 0x%08x' % d,
                   RAW_OPEN_RESULTS['RVP_RO_CREATE']: 'create returned 0x%08x' % d,
                   RAW_OPEN_RESULTS['RVP_RO_HEAD']: 'write returned 0x%08x' % d,
-                  RAW_OPEN_RESULTS['RVP_RO_GATE']: 'after the create: file closed empty' if d else 'before the create'
+                  RAW_OPEN_RESULTS['RVP_RO_GATE']: 'after the create: file closed empty' if d else 'before the create',
+                  RAW_OPEN_RESULTS['RVP_RO_OFF']: menu_status_text(d)
                   }.get(c, 'detail 0x%08x' % d)
         return 'clip %d RAW file%s: %s %s (%s)' % (a, name, RO_NAME.get(c, '?'), what, detail)
     if k == 'RAW_CLOSE':
@@ -1399,6 +1411,14 @@ def event_text(e, file_index=0):
             RC_NAME.get(a, a), RC_TEXT.get(a, '?'), b, 'ok' if c == 0 else 'FAILED 0x%08x' % c, d)
     if k == 'CPU':
         return 'CPSR at the first worker tick %s' % cpsr_text(a)
+    if k == 'RAW_SETTING':
+        if a == 1:
+            return 'RAW movie recording read: A:\\Z7RAW.ON %s, setting %s, %s' % (
+                'present' if b else 'absent', 'ON' if c else 'OFF', menu_status_text(d))
+        if a == 2:
+            return 'RAW movie recording saved %s: %s, %d toggles' % (
+                'ON (A:\\Z7RAW.ON written)' if b else 'OFF (A:\\Z7RAW.ON deleted)',
+                'ok' if c == 0 else 'error 0x%08x%s' % (c, ' (%s)' % PUT_NAME[c] if c in PUT_NAME else ''), d)
     return 'kind %d: 0x%08x 0x%08x 0x%08x 0x%08x' % (e['kind'], a, b, c, d)
 
 

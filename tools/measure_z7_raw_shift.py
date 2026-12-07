@@ -39,7 +39,7 @@ def measure(files, tile=512, grid=(5, 7), rows=None):
     for name in ('R', 'G', 'G2', 'B'):
         h, w = data[0][name].shape
         top, bottom = (0, h) if rows is None else rows
-        rows = []
+        channel_rows = []
         for k in range(1, len(files)):
             r = []
             for ty in range(grid[0]):
@@ -55,10 +55,10 @@ def measure(files, tile=512, grid=(5, 7), rows=None):
                     r.append((dx, dy, pk))
             a = np.array(r)
             g = a[a[:, 2] >= np.median(a[:, 2])]
-            rows.append(dict(photo=Path(files[k]).name, dx=round(2 * float(np.median(g[:, 0])), 2), dy=round(2 * float(np.median(g[:, 1])), 2),
+            channel_rows.append(dict(photo=Path(files[k]).name, dx=round(2 * float(np.median(g[:, 0])), 2), dy=round(2 * float(np.median(g[:, 1])), 2),
                              iqr_x=round(2 * float(np.subtract(*np.percentile(g[:, 0], [75, 25]))), 2),
                              iqr_y=round(2 * float(np.subtract(*np.percentile(g[:, 1], [75, 25]))), 2), tiles=int(len(g))))
-        out[name] = rows
+        out[name] = channel_rows
     return out
 
 

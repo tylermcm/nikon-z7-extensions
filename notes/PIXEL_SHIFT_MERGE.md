@@ -72,8 +72,61 @@ The TIFF is an RGB export, not an NEFX or an NX Studio pixel-shift group.
 
 Synthetic 16/32-shot tests recover the intended full-colour lattice, and a
 synthetic end-to-end 16-shot export checks TIFF dimensions and Windows file
-cleanup. **No real Z7 16/32-shot set has been captured or merged yet.** The
-half-step calibration and resulting image quality still require camera tests.
+cleanup. At the time of those initial tests no real Z7 16/32-shot set had been merged.
+The later capture, calibration and export work is recorded below.
 
 Design follows JKWTCN's MIT Z7 II pixel-shift work. The original-Z7 bindings,
 illumination matching, registration and computer merge are independent work.
+
+## Measured registration with a calibrated commanded phase layout
+
+The reference-bracketed original-Z7 series E confirms full and half
+steps close to their intended size while the zero-command image baseline
+moves. See [the calibration investigation](PIXEL_SHIFT_CALIBRATION.md).
+For the later wireless-release series G, measured drift crosses the
+nearest-half-grid boundary and the default classifier assigns only fourteen
+unique phase bins. This is a limitation of independently rounding each frame
+when the underlying calibrated phase order is known.
+
+The host merger now has an explicit `--phase-layout commanded` option for the
+module's known 16/32-frame capture order. It retains the planned phase assignment
+and uses the actual measured image shifts for same-colour-plane registration.
+It requires drift relative to that order to remain within 0.5 raw pixels on each
+axis, with adjacent-frame drift changes no larger than 0.20 pixels. The sixteen
+planned phases must still be covered equally. The default measured-layout
+checks are unchanged. This option is only appropriate for a known, calibrated
+capture order; it cannot establish that an arbitrary set really moved through
+the planned positions. It is not a demosaiced-image stack.
+
+The registration resamples each same-colour plane using the existing Lanczos-3
+interpolator. It cannot promise alias-free recovery or that a 182 MP output
+contains 182 MP of independently resolved detail. A synthetic smooth scene with
+0.31/-0.23 px accumulated drift recovers its intended RGB lattice within 0.05%
+of full scale. Tests also reject excessive or abrupt drift. Inspect real outputs
+for scene movement, illumination changes and interpolation artefacts.
+
+`--raw-exports` additionally writes `merged.dng` and `merged.nefx` for a 16/32-shot
+computer merge. The unbalanced, untone-mapped camera RGB accumulator is restored
+to the original black/white scale, then exported with the existing portable
+DNG/NEFX metadata writers. The host-only `z7_pixel_export_linear.c` enlarges output
+dimensions and DNG strip byte counts, packs NEFX as 14-bit RGB, updates Exif
+pixel dimensions, and records the actual 16/32-shot merge mode. Camera firmware
+and its existing 4/8-shot merge path are unchanged.
+
+The DNG is 16-bit linear camera RGB with black included. NEFX contains those
+same samples divided by four and quantized to 14 bits. TIFF is a developed
+16-bit sRGB RGB export, with camera white balance and a tone curve applied.
+NEFX/NX Studio compatibility of a new 182 MP export needs its own application
+check; earlier native-resolution NEFX checks do not prove that case.
+
+Example, with one complete known-order series and an exact-order shift report:
+
+```sh
+python3 tools/merge_z7_pixel_shift.py examples/input/frame*.NEF \
+  --output .private/builds/example-merge --shift-report examples/input/shifts.json \
+  --phase-layout commanded --raw-exports
+```
+
+Keep the original NEFs. Outputs are created locally before any requested copy to
+removable media. The command should receive exactly 16 or 32 files in capture
+order; a broad glob that mixes groups is not appropriate.

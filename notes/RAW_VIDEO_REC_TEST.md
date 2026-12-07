@@ -81,6 +81,9 @@ see that, power off and report it.
 - `Z7RF3n.RAW`: `tools/z7_raw_rec_to_dng.py Z7RF31.RAW --log Z7RVP3.DAT`
   checks the file against the log (BYTES samples) and lists every frame.
   `--dng` / `--png` write DNG and quick-look frames.
+- For editing: `tools/z7_raw_video_export.py --card <card copy> --out <folder>`
+  writes each RAW file as a CinemaDNG sequence on its MP4's timeline, with
+  the MP4's sound ([RAW_VIDEO_EXPORT.md](RAW_VIDEO_EXPORT.md)).
 - The MP4 files: their frame counts should match their lengths, and they
   should play normally on the PC.
 

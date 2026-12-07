@@ -20,6 +20,8 @@ The C check needs upstream's `bird_fixed_infer.h`, `bird_direct_select.h`, `bird
 and `bird_dot4.h` in the folder named by `Z7DET_UPSTREAM` (default `~/z7det/upstream`).
 Training ran on a V100 with PyTorch 2.x (cu126 build).
 
-Dataset licenses differ (COCO CC BY 4.0 annotations; CUB-200-2011 research use;
-AP-10K CC BY 4.0 per its mirror but non-commercial per MMPose; Oxford-IIIT Pet
-CC BY-SA 4.0). Check them before publishing trained weights.
+Datasets go under `~/z7det/data/` (`cub/CUB_200_2011`, `coco/{train2017,val2017,annotations}`,
+`ap10k/ap10k-pose`, `pets`). Each script takes `--help`.
+
+Trained weights are in [models/](models/README.md), with the training data terms (non-commercial
+research and educational use). Results and method: [notes/SUBJECT_DETECTOR.md](../../notes/SUBJECT_DETECTOR.md).

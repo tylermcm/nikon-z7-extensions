@@ -54,3 +54,15 @@ All three source snapshots are vendored directories, not Git submodules.
 Nikon firmware and other proprietary camera assets are not redistributed by
 these project licenses. This is not an official Nikon, Wonder Lantern or
 JKWTCN release.
+
+## Subject-detector training data
+
+The detector weights in [tools/z7det/models/](tools/z7det/models/README.md)
+use the format of the bird AF detector in JKWTCN's Z7 II extensions
+([`4219f34`](https://github.com/JKWTCN/z7ii-extensions/tree/4219f346ab150dad02ee51d987ccdcd9a607865f), MIT). They
+were trained on CUB-200-2011 (Caltech), COCO 2017 (COCO Consortium), AP-10K
+(Yu et al.) and Oxford-IIIT Pet (Oxford VGG). The weights contain no images.
+Because CUB-200-2011 and AP-10K (as MMPose describes it) carry non-commercial
+terms, the weights are offered for non-commercial research and educational
+use only. The terms and citations are listed in the
+[weights README](tools/z7det/models/README.md#training-data-and-terms).

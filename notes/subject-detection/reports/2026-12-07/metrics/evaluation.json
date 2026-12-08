@@ -1,0 +1,4450 @@
+{
+  "protocol": "Observer/source-disjoint internal holdout; exposed development photos, provisional labels, not blind external validation.",
+  "selected": "seed0",
+  "selection": {
+    "released": {
+      "gate": -107,
+      "metrics": {
+        "correct_lock": {
+          "successes": 3,
+          "samples": 8,
+          "rate": 0.375
+        },
+        "wrong_lock": {
+          "successes": 0,
+          "samples": 8,
+          "rate": 0.0
+        },
+        "false_lock": {
+          "successes": 0,
+          "samples": 8,
+          "rate": 0.0
+        }
+      },
+      "header_sha256": "69377aa69ccf02d8fa31b84fc405331edd2b4a3b1ed3660d18d6a6052013059e"
+    },
+    "seed0": {
+      "gate": -119,
+      "metrics": {
+        "correct_lock": {
+          "successes": 3,
+          "samples": 8,
+          "rate": 0.375
+        },
+        "wrong_lock": {
+          "successes": 0,
+          "samples": 8,
+          "rate": 0.0
+        },
+        "false_lock": {
+          "successes": 0,
+          "samples": 8,
+          "rate": 0.0
+        }
+      },
+      "header_sha256": "d4ca0042812e4246efc462829957e92be4fc7fc4dee3411af6b4aa576c751c85"
+    },
+    "seed1": {
+      "gate": -120,
+      "metrics": {
+        "correct_lock": {
+          "successes": 3,
+          "samples": 8,
+          "rate": 0.375
+        },
+        "wrong_lock": {
+          "successes": 0,
+          "samples": 8,
+          "rate": 0.0
+        },
+        "false_lock": {
+          "successes": 0,
+          "samples": 8,
+          "rate": 0.0
+        }
+      },
+      "header_sha256": "b620adc4516079084708b65c512dc0c655298b9e7ef2c2d38815b02238623460"
+    },
+    "seed2": {
+      "gate": -119,
+      "metrics": {
+        "correct_lock": {
+          "successes": 3,
+          "samples": 8,
+          "rate": 0.375
+        },
+        "wrong_lock": {
+          "successes": 0,
+          "samples": 8,
+          "rate": 0.0
+        },
+        "false_lock": {
+          "successes": 0,
+          "samples": 8,
+          "rate": 0.0
+        }
+      },
+      "header_sha256": "99477cbf39c54378ef1a3e616ef8b53d354abb15fbca23aeb900e978dec126ec"
+    },
+    "full-seed0": {
+      "gate": -84,
+      "metrics": {
+        "correct_lock": {
+          "successes": 3,
+          "samples": 8,
+          "rate": 0.375
+        },
+        "wrong_lock": {
+          "successes": 0,
+          "samples": 8,
+          "rate": 0.0
+        },
+        "false_lock": {
+          "successes": 0,
+          "samples": 8,
+          "rate": 0.0
+        }
+      },
+      "header_sha256": "629af345f184f365b5e26a61782be3dd7281e1fd626bf34c5407960c98796bad"
+    }
+  },
+  "validation": {
+    "seed0": {
+      "gate": -658,
+      "n_pos": 63,
+      "n_neg": 101,
+      "recall": 0.5873016119003296,
+      "top1": 0.5873016119003296,
+      "neg_fp": 0.09900990128517151,
+      "pos_wrong": 0.1111111119389534,
+      "side_ratio_med": 1.1851851851851851,
+      "recall@fp0.005": 0.4285714328289032,
+      "recall@fp0.01": 0.5396825671195984,
+      "recall@fp0.02": 0.5555555820465088,
+      "recall@fp0.05": 0.5873016119003296,
+      "recall@fp0.1": 0.5873016119003296,
+      "recall@fp0.2": 0.5873016119003296,
+      "recall@fp0.35": 0.5873016119003296,
+      "recall_4_12": 0.0,
+      "recall_12_24": 0.0,
+      "recall_24_48": 0.5438596606254578,
+      "recall_48_104": 1.0,
+      "ep": 0,
+      "t": 2,
+      "loss": [
+        2.9445,
+        1.3373,
+        1.0605
+      ]
+    },
+    "seed1": {
+      "gate": -659,
+      "n_pos": 63,
+      "n_neg": 101,
+      "recall": 0.5873016119003296,
+      "top1": 0.5873016119003296,
+      "neg_fp": 0.09900990128517151,
+      "pos_wrong": 0.1111111119389534,
+      "side_ratio_med": 1.1851851851851851,
+      "recall@fp0.005": 0.4285714328289032,
+      "recall@fp0.01": 0.5396825671195984,
+      "recall@fp0.02": 0.5555555820465088,
+      "recall@fp0.05": 0.5873016119003296,
+      "recall@fp0.1": 0.5873016119003296,
+      "recall@fp0.2": 0.5873016119003296,
+      "recall@fp0.35": 0.5873016119003296,
+      "recall_4_12": 0.0,
+      "recall_12_24": 0.0,
+      "recall_24_48": 0.5438596606254578,
+      "recall_48_104": 1.0,
+      "ep": 0,
+      "t": 4,
+      "loss": [
+        2.2649,
+        1.3724,
+        0.9981
+      ]
+    },
+    "seed2": {
+      "gate": -657,
+      "n_pos": 63,
+      "n_neg": 101,
+      "recall": 0.5873016119003296,
+      "top1": 0.5873016119003296,
+      "neg_fp": 0.09900990128517151,
+      "pos_wrong": 0.1111111119389534,
+      "side_ratio_med": 1.1851851851851851,
+      "recall@fp0.005": 0.4285714328289032,
+      "recall@fp0.01": 0.5396825671195984,
+      "recall@fp0.02": 0.5555555820465088,
+      "recall@fp0.05": 0.5873016119003296,
+      "recall@fp0.1": 0.5873016119003296,
+      "recall@fp0.2": 0.5873016119003296,
+      "recall@fp0.35": 0.5873016119003296,
+      "recall_4_12": 0.0,
+      "recall_12_24": 0.0,
+      "recall_24_48": 0.5438596606254578,
+      "recall_48_104": 1.0,
+      "ep": 0,
+      "t": 2,
+      "loss": [
+        2.0062,
+        1.4073,
+        1.2657
+      ]
+    },
+    "full-seed0": {
+      "gate": -593,
+      "n_pos": 63,
+      "n_neg": 101,
+      "recall": 0.5714285969734192,
+      "top1": 0.5714285969734192,
+      "neg_fp": 0.09900990128517151,
+      "pos_wrong": 0.1269841343164444,
+      "side_ratio_med": 1.0740740740740742,
+      "recall@fp0.005": 0.4285714328289032,
+      "recall@fp0.01": 0.5396825671195984,
+      "recall@fp0.02": 0.5714285969734192,
+      "recall@fp0.05": 0.5714285969734192,
+      "recall@fp0.1": 0.5714285969734192,
+      "recall@fp0.2": 0.5714285969734192,
+      "recall@fp0.35": 0.5714285969734192,
+      "recall_4_12": 0.0,
+      "recall_12_24": 0.0,
+      "recall_24_48": 0.5263158082962036,
+      "recall_48_104": 1.0,
+      "ep": 0,
+      "t": 4,
+      "loss": [
+        2.9445,
+        1.3373,
+        1.0605
+      ]
+    }
+  },
+  "results": {
+    "train": {
+      "released": {
+        "frozen_gate": -107,
+        "metrics": {
+          "correct_lock": {
+            "successes": 5,
+            "samples": 22,
+            "rate": 0.22727272727272727
+          },
+          "wrong_lock": {
+            "successes": 0,
+            "samples": 22,
+            "rate": 0.0
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 19,
+            "rate": 0.0
+          }
+        },
+        "fixed_released_gate": -250,
+        "fixed_gate_metrics": {
+          "correct_lock": {
+            "successes": 5,
+            "samples": 22,
+            "rate": 0.22727272727272727
+          },
+          "wrong_lock": {
+            "successes": 0,
+            "samples": 22,
+            "rate": 0.0
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 19,
+            "rate": 0.0
+          }
+        },
+        "reviewed_examples": {
+          "fixed_gate_correct": 0,
+          "frozen_gate_correct": 0,
+          "frames": 11
+        }
+      },
+      "seed0": {
+        "frozen_gate": -119,
+        "metrics": {
+          "correct_lock": {
+            "successes": 5,
+            "samples": 22,
+            "rate": 0.22727272727272727
+          },
+          "wrong_lock": {
+            "successes": 0,
+            "samples": 22,
+            "rate": 0.0
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 19,
+            "rate": 0.0
+          }
+        },
+        "fixed_released_gate": -250,
+        "fixed_gate_metrics": {
+          "correct_lock": {
+            "successes": 5,
+            "samples": 22,
+            "rate": 0.22727272727272727
+          },
+          "wrong_lock": {
+            "successes": 0,
+            "samples": 22,
+            "rate": 0.0
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 19,
+            "rate": 0.0
+          }
+        },
+        "reviewed_examples": {
+          "fixed_gate_correct": 0,
+          "frozen_gate_correct": 0,
+          "frames": 11
+        }
+      },
+      "seed1": {
+        "frozen_gate": -120,
+        "metrics": {
+          "correct_lock": {
+            "successes": 5,
+            "samples": 22,
+            "rate": 0.22727272727272727
+          },
+          "wrong_lock": {
+            "successes": 0,
+            "samples": 22,
+            "rate": 0.0
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 19,
+            "rate": 0.0
+          }
+        },
+        "fixed_released_gate": -250,
+        "fixed_gate_metrics": {
+          "correct_lock": {
+            "successes": 5,
+            "samples": 22,
+            "rate": 0.22727272727272727
+          },
+          "wrong_lock": {
+            "successes": 0,
+            "samples": 22,
+            "rate": 0.0
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 19,
+            "rate": 0.0
+          }
+        },
+        "reviewed_examples": {
+          "fixed_gate_correct": 0,
+          "frozen_gate_correct": 0,
+          "frames": 11
+        }
+      },
+      "seed2": {
+        "frozen_gate": -119,
+        "metrics": {
+          "correct_lock": {
+            "successes": 5,
+            "samples": 22,
+            "rate": 0.22727272727272727
+          },
+          "wrong_lock": {
+            "successes": 0,
+            "samples": 22,
+            "rate": 0.0
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 19,
+            "rate": 0.0
+          }
+        },
+        "fixed_released_gate": -250,
+        "fixed_gate_metrics": {
+          "correct_lock": {
+            "successes": 5,
+            "samples": 22,
+            "rate": 0.22727272727272727
+          },
+          "wrong_lock": {
+            "successes": 0,
+            "samples": 22,
+            "rate": 0.0
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 19,
+            "rate": 0.0
+          }
+        },
+        "reviewed_examples": {
+          "fixed_gate_correct": 0,
+          "frozen_gate_correct": 0,
+          "frames": 11
+        }
+      },
+      "full-seed0": {
+        "frozen_gate": -84,
+        "metrics": {
+          "correct_lock": {
+            "successes": 5,
+            "samples": 22,
+            "rate": 0.22727272727272727
+          },
+          "wrong_lock": {
+            "successes": 0,
+            "samples": 22,
+            "rate": 0.0
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 19,
+            "rate": 0.0
+          }
+        },
+        "fixed_released_gate": -250,
+        "fixed_gate_metrics": {
+          "correct_lock": {
+            "successes": 6,
+            "samples": 22,
+            "rate": 0.2727272727272727
+          },
+          "wrong_lock": {
+            "successes": 0,
+            "samples": 22,
+            "rate": 0.0
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 19,
+            "rate": 0.0
+          }
+        },
+        "reviewed_examples": {
+          "fixed_gate_correct": 1,
+          "frozen_gate_correct": 0,
+          "frames": 11
+        }
+      }
+    },
+    "test": {
+      "released": {
+        "frozen_gate": -107,
+        "metrics": {
+          "correct_lock": {
+            "successes": 4,
+            "samples": 8,
+            "rate": 0.5
+          },
+          "wrong_lock": {
+            "successes": 0,
+            "samples": 8,
+            "rate": 0.0
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 10,
+            "rate": 0.0
+          }
+        },
+        "fixed_released_gate": -250,
+        "fixed_gate_metrics": {
+          "correct_lock": {
+            "successes": 4,
+            "samples": 8,
+            "rate": 0.5
+          },
+          "wrong_lock": {
+            "successes": 1,
+            "samples": 8,
+            "rate": 0.125
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 10,
+            "rate": 0.0
+          }
+        }
+      },
+      "seed0": {
+        "frozen_gate": -119,
+        "metrics": {
+          "correct_lock": {
+            "successes": 4,
+            "samples": 8,
+            "rate": 0.5
+          },
+          "wrong_lock": {
+            "successes": 0,
+            "samples": 8,
+            "rate": 0.0
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 10,
+            "rate": 0.0
+          }
+        },
+        "fixed_released_gate": -250,
+        "fixed_gate_metrics": {
+          "correct_lock": {
+            "successes": 4,
+            "samples": 8,
+            "rate": 0.5
+          },
+          "wrong_lock": {
+            "successes": 0,
+            "samples": 8,
+            "rate": 0.0
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 10,
+            "rate": 0.0
+          }
+        }
+      },
+      "seed1": {
+        "frozen_gate": -120,
+        "metrics": {
+          "correct_lock": {
+            "successes": 4,
+            "samples": 8,
+            "rate": 0.5
+          },
+          "wrong_lock": {
+            "successes": 0,
+            "samples": 8,
+            "rate": 0.0
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 10,
+            "rate": 0.0
+          }
+        },
+        "fixed_released_gate": -250,
+        "fixed_gate_metrics": {
+          "correct_lock": {
+            "successes": 4,
+            "samples": 8,
+            "rate": 0.5
+          },
+          "wrong_lock": {
+            "successes": 0,
+            "samples": 8,
+            "rate": 0.0
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 10,
+            "rate": 0.0
+          }
+        }
+      },
+      "seed2": {
+        "frozen_gate": -119,
+        "metrics": {
+          "correct_lock": {
+            "successes": 4,
+            "samples": 8,
+            "rate": 0.5
+          },
+          "wrong_lock": {
+            "successes": 0,
+            "samples": 8,
+            "rate": 0.0
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 10,
+            "rate": 0.0
+          }
+        },
+        "fixed_released_gate": -250,
+        "fixed_gate_metrics": {
+          "correct_lock": {
+            "successes": 4,
+            "samples": 8,
+            "rate": 0.5
+          },
+          "wrong_lock": {
+            "successes": 0,
+            "samples": 8,
+            "rate": 0.0
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 10,
+            "rate": 0.0
+          }
+        }
+      },
+      "full-seed0": {
+        "frozen_gate": -84,
+        "metrics": {
+          "correct_lock": {
+            "successes": 4,
+            "samples": 8,
+            "rate": 0.5
+          },
+          "wrong_lock": {
+            "successes": 0,
+            "samples": 8,
+            "rate": 0.0
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 10,
+            "rate": 0.0
+          }
+        },
+        "fixed_released_gate": -250,
+        "fixed_gate_metrics": {
+          "correct_lock": {
+            "successes": 4,
+            "samples": 8,
+            "rate": 0.5
+          },
+          "wrong_lock": {
+            "successes": 1,
+            "samples": 8,
+            "rate": 0.125
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 10,
+            "rate": 0.0
+          }
+        }
+      }
+    }
+  },
+  "score_only_variants_verified_unchanged_backbone_and_coordinates": true,
+  "selected_training_mode": "score-only",
+  "reviewed_predictions": {
+    "released": [
+      {
+        "frame": 5,
+        "source": "inat-photo:499763170",
+        "candidates": [
+          [
+            234,
+            69,
+            29,
+            -1073
+          ],
+          [
+            138,
+            58,
+            18,
+            -1069
+          ],
+          [
+            342,
+            150,
+            7,
+            -1070
+          ],
+          [
+            70,
+            170,
+            19,
+            -578
+          ],
+          [
+            230,
+            66,
+            24,
+            -711
+          ],
+          [
+            230,
+            66,
+            24,
+            -701
+          ],
+          [
+            70,
+            170,
+            19,
+            -689
+          ],
+          [
+            306,
+            74,
+            34,
+            -730
+          ],
+          [
+            217,
+            154,
+            11,
+            -1062
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 18,
+        "source": "inat-photo:451885280",
+        "candidates": [
+          [
+            238,
+            69,
+            23,
+            -680
+          ],
+          [
+            150,
+            98,
+            39,
+            -1330
+          ],
+          [
+            205,
+            214,
+            12,
+            -906
+          ],
+          [
+            186,
+            210,
+            23,
+            -1114
+          ],
+          [
+            230,
+            61,
+            16,
+            -733
+          ],
+          [
+            230,
+            61,
+            16,
+            -733
+          ],
+          [
+            138,
+            134,
+            92,
+            -739
+          ],
+          [
+            238,
+            69,
+            23,
+            -680
+          ],
+          [
+            205,
+            214,
+            9,
+            -1028
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 30,
+        "source": "inat-photo:487753256",
+        "candidates": [
+          [
+            198,
+            102,
+            47,
+            -433
+          ],
+          [
+            102,
+            6,
+            16,
+            -680
+          ],
+          [
+            202,
+            173,
+            25,
+            -645
+          ],
+          [
+            162,
+            186,
+            45,
+            -788
+          ],
+          [
+            214,
+            58,
+            10,
+            -835
+          ],
+          [
+            198,
+            102,
+            48,
+            -438
+          ],
+          [
+            174,
+            70,
+            22,
+            -846
+          ],
+          [
+            202,
+            173,
+            24,
+            -761
+          ],
+          [
+            202,
+            173,
+            24,
+            -781
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 31,
+        "source": "inat-photo:451571822",
+        "candidates": [
+          [
+            198,
+            83,
+            24,
+            -816
+          ],
+          [
+            186,
+            17,
+            36,
+            -694
+          ],
+          [
+            242,
+            131,
+            43,
+            -866
+          ],
+          [
+            186,
+            149,
+            28,
+            -855
+          ],
+          [
+            198,
+            85,
+            28,
+            -776
+          ],
+          [
+            198,
+            85,
+            31,
+            -535
+          ],
+          [
+            74,
+            174,
+            23,
+            -983
+          ],
+          [
+            198,
+            85,
+            32,
+            -733
+          ],
+          [
+            242,
+            131,
+            43,
+            -866
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 32,
+        "source": "inat-photo:180739118",
+        "candidates": [
+          [
+            258,
+            150,
+            8,
+            -935
+          ],
+          [
+            26,
+            78,
+            12,
+            -1099
+          ],
+          [
+            274,
+            253,
+            49,
+            -959
+          ],
+          [
+            90,
+            210,
+            23,
+            -765
+          ],
+          [
+            214,
+            55,
+            41,
+            -301
+          ],
+          [
+            214,
+            55,
+            44,
+            -470
+          ],
+          [
+            38,
+            178,
+            15,
+            -953
+          ],
+          [
+            258,
+            150,
+            8,
+            -985
+          ],
+          [
+            258,
+            150,
+            8,
+            -983
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 78,
+        "source": "inat-photo:441545567",
+        "candidates": [
+          [
+            167,
+            95,
+            14,
+            -1155
+          ],
+          [
+            167,
+            98,
+            18,
+            -1146
+          ],
+          [
+            282,
+            218,
+            64,
+            -1172
+          ],
+          [
+            6,
+            214,
+            54,
+            -1699
+          ],
+          [
+            225,
+            86,
+            8,
+            -1219
+          ],
+          [
+            167,
+            95,
+            14,
+            -1152
+          ],
+          [
+            167,
+            98,
+            19,
+            -1137
+          ],
+          [
+            225,
+            86,
+            8,
+            -1229
+          ],
+          [
+            282,
+            218,
+            64,
+            -1172
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 91,
+        "source": "inat-photo:64691895",
+        "candidates": [
+          [
+            150,
+            74,
+            36,
+            -873
+          ],
+          [
+            162,
+            66,
+            28,
+            -587
+          ],
+          [
+            226,
+            154,
+            33,
+            -958
+          ],
+          [
+            174,
+            218,
+            19,
+            -679
+          ],
+          [
+            325,
+            42,
+            9,
+            -778
+          ],
+          [
+            162,
+            66,
+            28,
+            -589
+          ],
+          [
+            150,
+            74,
+            36,
+            -873
+          ],
+          [
+            226,
+            154,
+            29,
+            -960
+          ],
+          [
+            174,
+            218,
+            19,
+            -618
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 114,
+        "source": "inat-photo:9750375",
+        "candidates": [
+          [
+            226,
+            138,
+            17,
+            -567
+          ],
+          [
+            150,
+            35,
+            37,
+            -422
+          ],
+          [
+            226,
+            138,
+            16,
+            -597
+          ],
+          [
+            158,
+            218,
+            54,
+            -827
+          ],
+          [
+            326,
+            126,
+            9,
+            -1937
+          ],
+          [
+            150,
+            35,
+            37,
+            -422
+          ],
+          [
+            186,
+            135,
+            8,
+            -957
+          ],
+          [
+            226,
+            138,
+            17,
+            -547
+          ],
+          [
+            226,
+            138,
+            16,
+            -623
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 115,
+        "source": "inat-photo:435260069",
+        "candidates": [
+          [
+            158,
+            70,
+            10,
+            -773
+          ],
+          [
+            174,
+            62,
+            49,
+            -560
+          ],
+          [
+            326,
+            226,
+            68,
+            -872
+          ],
+          [
+            146,
+            154,
+            27,
+            -888
+          ],
+          [
+            198,
+            65,
+            46,
+            -881
+          ],
+          [
+            182,
+            58,
+            70,
+            -272
+          ],
+          [
+            158,
+            70,
+            10,
+            -772
+          ],
+          [
+            210,
+            182,
+            20,
+            -959
+          ],
+          [
+            146,
+            154,
+            27,
+            -888
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 122,
+        "source": "inat-photo:215883513",
+        "candidates": [
+          [
+            106,
+            189,
+            17,
+            -917
+          ],
+          [
+            174,
+            110,
+            12,
+            -1135
+          ],
+          [
+            198,
+            137,
+            9,
+            -789
+          ],
+          [
+            186,
+            138,
+            42,
+            -923
+          ],
+          [
+            210,
+            66,
+            21,
+            -655
+          ],
+          [
+            210,
+            66,
+            23,
+            -427
+          ],
+          [
+            178,
+            178,
+            6,
+            -877
+          ],
+          [
+            197,
+            69,
+            18,
+            -1103
+          ],
+          [
+            222,
+            250,
+            7,
+            -849
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 128,
+        "source": "inat-photo:474206316",
+        "candidates": [
+          [
+            122,
+            126,
+            57,
+            -452
+          ],
+          [
+            122,
+            125,
+            39,
+            -854
+          ],
+          [
+            242,
+            134,
+            38,
+            -743
+          ],
+          [
+            118,
+            133,
+            38,
+            -792
+          ],
+          [
+            246,
+            70,
+            75,
+            -944
+          ],
+          [
+            118,
+            125,
+            20,
+            -896
+          ],
+          [
+            122,
+            126,
+            64,
+            -288
+          ],
+          [
+            242,
+            134,
+            26,
+            -639
+          ],
+          [
+            118,
+            133,
+            38,
+            -701
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      }
+    ],
+    "seed0": [
+      {
+        "frame": 5,
+        "source": "inat-photo:499763170",
+        "candidates": [
+          [
+            234,
+            69,
+            29,
+            -1079
+          ],
+          [
+            138,
+            58,
+            18,
+            -1077
+          ],
+          [
+            342,
+            150,
+            7,
+            -1079
+          ],
+          [
+            70,
+            170,
+            19,
+            -587
+          ],
+          [
+            230,
+            66,
+            24,
+            -720
+          ],
+          [
+            230,
+            66,
+            24,
+            -710
+          ],
+          [
+            70,
+            170,
+            19,
+            -697
+          ],
+          [
+            306,
+            74,
+            34,
+            -737
+          ],
+          [
+            217,
+            154,
+            11,
+            -1072
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 18,
+        "source": "inat-photo:451885280",
+        "candidates": [
+          [
+            238,
+            69,
+            23,
+            -688
+          ],
+          [
+            150,
+            98,
+            39,
+            -1334
+          ],
+          [
+            205,
+            214,
+            12,
+            -917
+          ],
+          [
+            186,
+            210,
+            23,
+            -1121
+          ],
+          [
+            230,
+            61,
+            16,
+            -741
+          ],
+          [
+            230,
+            61,
+            16,
+            -741
+          ],
+          [
+            138,
+            134,
+            92,
+            -745
+          ],
+          [
+            238,
+            69,
+            23,
+            -688
+          ],
+          [
+            205,
+            214,
+            9,
+            -1038
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 30,
+        "source": "inat-photo:487753256",
+        "candidates": [
+          [
+            198,
+            102,
+            47,
+            -442
+          ],
+          [
+            102,
+            6,
+            16,
+            -690
+          ],
+          [
+            202,
+            173,
+            25,
+            -653
+          ],
+          [
+            162,
+            186,
+            45,
+            -796
+          ],
+          [
+            214,
+            58,
+            10,
+            -846
+          ],
+          [
+            198,
+            102,
+            48,
+            -447
+          ],
+          [
+            174,
+            70,
+            22,
+            -853
+          ],
+          [
+            202,
+            173,
+            24,
+            -768
+          ],
+          [
+            202,
+            173,
+            24,
+            -789
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 31,
+        "source": "inat-photo:451571822",
+        "candidates": [
+          [
+            198,
+            85,
+            28,
+            -828
+          ],
+          [
+            186,
+            17,
+            36,
+            -703
+          ],
+          [
+            242,
+            131,
+            43,
+            -875
+          ],
+          [
+            186,
+            149,
+            28,
+            -862
+          ],
+          [
+            198,
+            85,
+            28,
+            -783
+          ],
+          [
+            198,
+            85,
+            31,
+            -543
+          ],
+          [
+            74,
+            174,
+            23,
+            -992
+          ],
+          [
+            198,
+            85,
+            32,
+            -740
+          ],
+          [
+            242,
+            131,
+            43,
+            -875
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 32,
+        "source": "inat-photo:180739118",
+        "candidates": [
+          [
+            258,
+            150,
+            8,
+            -944
+          ],
+          [
+            26,
+            78,
+            12,
+            -1107
+          ],
+          [
+            274,
+            253,
+            49,
+            -964
+          ],
+          [
+            90,
+            210,
+            23,
+            -773
+          ],
+          [
+            214,
+            55,
+            41,
+            -313
+          ],
+          [
+            214,
+            55,
+            44,
+            -480
+          ],
+          [
+            38,
+            178,
+            15,
+            -963
+          ],
+          [
+            258,
+            150,
+            8,
+            -994
+          ],
+          [
+            258,
+            150,
+            8,
+            -992
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 78,
+        "source": "inat-photo:441545567",
+        "candidates": [
+          [
+            167,
+            98,
+            19,
+            -1163
+          ],
+          [
+            167,
+            98,
+            18,
+            -1153
+          ],
+          [
+            282,
+            218,
+            64,
+            -1177
+          ],
+          [
+            6,
+            214,
+            54,
+            -1703
+          ],
+          [
+            225,
+            86,
+            8,
+            -1227
+          ],
+          [
+            167,
+            95,
+            14,
+            -1160
+          ],
+          [
+            167,
+            98,
+            19,
+            -1144
+          ],
+          [
+            225,
+            86,
+            8,
+            -1237
+          ],
+          [
+            282,
+            218,
+            64,
+            -1178
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 91,
+        "source": "inat-photo:64691895",
+        "candidates": [
+          [
+            150,
+            74,
+            36,
+            -881
+          ],
+          [
+            162,
+            66,
+            28,
+            -595
+          ],
+          [
+            226,
+            154,
+            33,
+            -964
+          ],
+          [
+            174,
+            218,
+            19,
+            -687
+          ],
+          [
+            325,
+            42,
+            9,
+            -789
+          ],
+          [
+            162,
+            66,
+            28,
+            -596
+          ],
+          [
+            150,
+            74,
+            36,
+            -881
+          ],
+          [
+            226,
+            154,
+            29,
+            -967
+          ],
+          [
+            174,
+            218,
+            19,
+            -626
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 114,
+        "source": "inat-photo:9750375",
+        "candidates": [
+          [
+            226,
+            138,
+            17,
+            -576
+          ],
+          [
+            150,
+            35,
+            37,
+            -432
+          ],
+          [
+            226,
+            138,
+            16,
+            -606
+          ],
+          [
+            158,
+            218,
+            54,
+            -833
+          ],
+          [
+            326,
+            126,
+            9,
+            -1943
+          ],
+          [
+            150,
+            35,
+            37,
+            -432
+          ],
+          [
+            186,
+            135,
+            8,
+            -971
+          ],
+          [
+            226,
+            138,
+            17,
+            -556
+          ],
+          [
+            226,
+            138,
+            16,
+            -631
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 115,
+        "source": "inat-photo:435260069",
+        "candidates": [
+          [
+            158,
+            70,
+            10,
+            -783
+          ],
+          [
+            174,
+            62,
+            49,
+            -569
+          ],
+          [
+            326,
+            226,
+            68,
+            -880
+          ],
+          [
+            146,
+            154,
+            27,
+            -897
+          ],
+          [
+            198,
+            65,
+            46,
+            -888
+          ],
+          [
+            182,
+            58,
+            70,
+            -281
+          ],
+          [
+            158,
+            70,
+            10,
+            -782
+          ],
+          [
+            210,
+            182,
+            20,
+            -967
+          ],
+          [
+            146,
+            154,
+            27,
+            -897
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 122,
+        "source": "inat-photo:215883513",
+        "candidates": [
+          [
+            106,
+            189,
+            17,
+            -925
+          ],
+          [
+            174,
+            110,
+            12,
+            -1143
+          ],
+          [
+            198,
+            137,
+            9,
+            -799
+          ],
+          [
+            186,
+            138,
+            42,
+            -930
+          ],
+          [
+            210,
+            66,
+            21,
+            -664
+          ],
+          [
+            210,
+            66,
+            23,
+            -436
+          ],
+          [
+            178,
+            178,
+            6,
+            -887
+          ],
+          [
+            197,
+            69,
+            18,
+            -1111
+          ],
+          [
+            222,
+            250,
+            7,
+            -858
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 128,
+        "source": "inat-photo:474206316",
+        "candidates": [
+          [
+            122,
+            126,
+            57,
+            -462
+          ],
+          [
+            122,
+            125,
+            39,
+            -859
+          ],
+          [
+            242,
+            134,
+            38,
+            -753
+          ],
+          [
+            118,
+            133,
+            38,
+            -798
+          ],
+          [
+            246,
+            70,
+            75,
+            -950
+          ],
+          [
+            118,
+            125,
+            20,
+            -904
+          ],
+          [
+            122,
+            126,
+            64,
+            -299
+          ],
+          [
+            242,
+            134,
+            26,
+            -651
+          ],
+          [
+            118,
+            133,
+            38,
+            -707
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      }
+    ],
+    "seed1": [
+      {
+        "frame": 5,
+        "source": "inat-photo:499763170",
+        "candidates": [
+          [
+            234,
+            69,
+            29,
+            -1079
+          ],
+          [
+            138,
+            58,
+            18,
+            -1077
+          ],
+          [
+            342,
+            150,
+            7,
+            -1078
+          ],
+          [
+            70,
+            170,
+            19,
+            -586
+          ],
+          [
+            230,
+            66,
+            24,
+            -720
+          ],
+          [
+            230,
+            66,
+            24,
+            -710
+          ],
+          [
+            70,
+            170,
+            19,
+            -697
+          ],
+          [
+            306,
+            74,
+            34,
+            -738
+          ],
+          [
+            217,
+            154,
+            11,
+            -1071
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 18,
+        "source": "inat-photo:451885280",
+        "candidates": [
+          [
+            238,
+            69,
+            23,
+            -688
+          ],
+          [
+            150,
+            98,
+            39,
+            -1335
+          ],
+          [
+            205,
+            214,
+            12,
+            -917
+          ],
+          [
+            186,
+            210,
+            23,
+            -1120
+          ],
+          [
+            230,
+            61,
+            16,
+            -741
+          ],
+          [
+            230,
+            61,
+            16,
+            -741
+          ],
+          [
+            138,
+            134,
+            92,
+            -746
+          ],
+          [
+            238,
+            69,
+            23,
+            -688
+          ],
+          [
+            205,
+            214,
+            9,
+            -1037
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 30,
+        "source": "inat-photo:487753256",
+        "candidates": [
+          [
+            198,
+            102,
+            47,
+            -443
+          ],
+          [
+            102,
+            6,
+            16,
+            -689
+          ],
+          [
+            202,
+            173,
+            25,
+            -653
+          ],
+          [
+            162,
+            186,
+            45,
+            -796
+          ],
+          [
+            214,
+            58,
+            10,
+            -845
+          ],
+          [
+            198,
+            102,
+            48,
+            -448
+          ],
+          [
+            174,
+            70,
+            22,
+            -853
+          ],
+          [
+            202,
+            173,
+            24,
+            -768
+          ],
+          [
+            202,
+            173,
+            24,
+            -788
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 31,
+        "source": "inat-photo:451571822",
+        "candidates": [
+          [
+            198,
+            83,
+            24,
+            -828
+          ],
+          [
+            186,
+            17,
+            36,
+            -703
+          ],
+          [
+            242,
+            131,
+            43,
+            -875
+          ],
+          [
+            186,
+            149,
+            28,
+            -862
+          ],
+          [
+            198,
+            85,
+            28,
+            -783
+          ],
+          [
+            198,
+            85,
+            31,
+            -543
+          ],
+          [
+            74,
+            174,
+            23,
+            -992
+          ],
+          [
+            198,
+            85,
+            32,
+            -741
+          ],
+          [
+            242,
+            131,
+            43,
+            -875
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 32,
+        "source": "inat-photo:180739118",
+        "candidates": [
+          [
+            258,
+            150,
+            8,
+            -943
+          ],
+          [
+            26,
+            78,
+            12,
+            -1107
+          ],
+          [
+            274,
+            253,
+            49,
+            -964
+          ],
+          [
+            90,
+            210,
+            23,
+            -773
+          ],
+          [
+            214,
+            55,
+            41,
+            -313
+          ],
+          [
+            214,
+            55,
+            44,
+            -481
+          ],
+          [
+            38,
+            178,
+            15,
+            -963
+          ],
+          [
+            258,
+            150,
+            8,
+            -993
+          ],
+          [
+            258,
+            150,
+            8,
+            -991
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 78,
+        "source": "inat-photo:441545567",
+        "candidates": [
+          [
+            167,
+            95,
+            14,
+            -1163
+          ],
+          [
+            167,
+            98,
+            18,
+            -1153
+          ],
+          [
+            282,
+            218,
+            64,
+            -1178
+          ],
+          [
+            6,
+            214,
+            54,
+            -1704
+          ],
+          [
+            225,
+            86,
+            8,
+            -1226
+          ],
+          [
+            167,
+            95,
+            14,
+            -1160
+          ],
+          [
+            167,
+            98,
+            19,
+            -1144
+          ],
+          [
+            225,
+            86,
+            8,
+            -1236
+          ],
+          [
+            282,
+            218,
+            64,
+            -1179
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 91,
+        "source": "inat-photo:64691895",
+        "candidates": [
+          [
+            150,
+            74,
+            36,
+            -881
+          ],
+          [
+            162,
+            66,
+            28,
+            -595
+          ],
+          [
+            226,
+            154,
+            33,
+            -965
+          ],
+          [
+            174,
+            218,
+            19,
+            -687
+          ],
+          [
+            325,
+            42,
+            9,
+            -789
+          ],
+          [
+            162,
+            66,
+            28,
+            -597
+          ],
+          [
+            150,
+            74,
+            36,
+            -881
+          ],
+          [
+            226,
+            154,
+            29,
+            -967
+          ],
+          [
+            174,
+            218,
+            19,
+            -626
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 114,
+        "source": "inat-photo:9750375",
+        "candidates": [
+          [
+            226,
+            138,
+            17,
+            -576
+          ],
+          [
+            150,
+            35,
+            37,
+            -432
+          ],
+          [
+            226,
+            138,
+            16,
+            -606
+          ],
+          [
+            158,
+            218,
+            54,
+            -834
+          ],
+          [
+            326,
+            126,
+            9,
+            -1943
+          ],
+          [
+            150,
+            35,
+            37,
+            -432
+          ],
+          [
+            186,
+            135,
+            8,
+            -970
+          ],
+          [
+            226,
+            138,
+            17,
+            -556
+          ],
+          [
+            226,
+            138,
+            16,
+            -631
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 115,
+        "source": "inat-photo:435260069",
+        "candidates": [
+          [
+            158,
+            70,
+            10,
+            -782
+          ],
+          [
+            174,
+            62,
+            49,
+            -569
+          ],
+          [
+            326,
+            226,
+            68,
+            -880
+          ],
+          [
+            146,
+            154,
+            27,
+            -897
+          ],
+          [
+            198,
+            65,
+            46,
+            -889
+          ],
+          [
+            182,
+            58,
+            70,
+            -282
+          ],
+          [
+            158,
+            70,
+            10,
+            -781
+          ],
+          [
+            210,
+            182,
+            20,
+            -967
+          ],
+          [
+            146,
+            154,
+            27,
+            -897
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 122,
+        "source": "inat-photo:215883513",
+        "candidates": [
+          [
+            106,
+            189,
+            17,
+            -924
+          ],
+          [
+            174,
+            110,
+            12,
+            -1142
+          ],
+          [
+            198,
+            137,
+            9,
+            -798
+          ],
+          [
+            186,
+            138,
+            42,
+            -931
+          ],
+          [
+            210,
+            66,
+            21,
+            -664
+          ],
+          [
+            210,
+            66,
+            23,
+            -436
+          ],
+          [
+            178,
+            178,
+            6,
+            -887
+          ],
+          [
+            197,
+            69,
+            18,
+            -1110
+          ],
+          [
+            222,
+            250,
+            7,
+            -857
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 128,
+        "source": "inat-photo:474206316",
+        "candidates": [
+          [
+            122,
+            126,
+            57,
+            -463
+          ],
+          [
+            122,
+            125,
+            39,
+            -859
+          ],
+          [
+            242,
+            134,
+            38,
+            -753
+          ],
+          [
+            118,
+            133,
+            38,
+            -799
+          ],
+          [
+            310,
+            125,
+            47,
+            -950
+          ],
+          [
+            118,
+            125,
+            20,
+            -903
+          ],
+          [
+            122,
+            126,
+            64,
+            -300
+          ],
+          [
+            242,
+            134,
+            26,
+            -650
+          ],
+          [
+            118,
+            133,
+            38,
+            -708
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      }
+    ],
+    "seed2": [
+      {
+        "frame": 5,
+        "source": "inat-photo:499763170",
+        "candidates": [
+          [
+            234,
+            69,
+            29,
+            -1078
+          ],
+          [
+            138,
+            58,
+            18,
+            -1076
+          ],
+          [
+            342,
+            150,
+            7,
+            -1077
+          ],
+          [
+            70,
+            170,
+            19,
+            -586
+          ],
+          [
+            230,
+            66,
+            24,
+            -720
+          ],
+          [
+            230,
+            66,
+            24,
+            -709
+          ],
+          [
+            70,
+            170,
+            19,
+            -696
+          ],
+          [
+            306,
+            74,
+            34,
+            -737
+          ],
+          [
+            217,
+            154,
+            11,
+            -1071
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 18,
+        "source": "inat-photo:451885280",
+        "candidates": [
+          [
+            238,
+            69,
+            23,
+            -687
+          ],
+          [
+            150,
+            98,
+            39,
+            -1334
+          ],
+          [
+            205,
+            214,
+            12,
+            -916
+          ],
+          [
+            186,
+            210,
+            23,
+            -1120
+          ],
+          [
+            230,
+            61,
+            16,
+            -740
+          ],
+          [
+            230,
+            61,
+            16,
+            -740
+          ],
+          [
+            138,
+            134,
+            92,
+            -745
+          ],
+          [
+            238,
+            69,
+            23,
+            -687
+          ],
+          [
+            205,
+            214,
+            9,
+            -1037
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 30,
+        "source": "inat-photo:487753256",
+        "candidates": [
+          [
+            198,
+            102,
+            47,
+            -442
+          ],
+          [
+            102,
+            6,
+            16,
+            -689
+          ],
+          [
+            202,
+            173,
+            25,
+            -652
+          ],
+          [
+            162,
+            186,
+            45,
+            -795
+          ],
+          [
+            214,
+            58,
+            10,
+            -845
+          ],
+          [
+            198,
+            102,
+            48,
+            -447
+          ],
+          [
+            174,
+            70,
+            22,
+            -853
+          ],
+          [
+            202,
+            173,
+            24,
+            -768
+          ],
+          [
+            202,
+            173,
+            24,
+            -788
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 31,
+        "source": "inat-photo:451571822",
+        "candidates": [
+          [
+            198,
+            85,
+            28,
+            -827
+          ],
+          [
+            186,
+            17,
+            36,
+            -702
+          ],
+          [
+            242,
+            131,
+            43,
+            -875
+          ],
+          [
+            186,
+            149,
+            28,
+            -861
+          ],
+          [
+            198,
+            85,
+            28,
+            -782
+          ],
+          [
+            198,
+            85,
+            31,
+            -542
+          ],
+          [
+            74,
+            174,
+            23,
+            -991
+          ],
+          [
+            198,
+            85,
+            32,
+            -740
+          ],
+          [
+            242,
+            131,
+            43,
+            -875
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 32,
+        "source": "inat-photo:180739118",
+        "candidates": [
+          [
+            258,
+            150,
+            8,
+            -943
+          ],
+          [
+            26,
+            78,
+            12,
+            -1106
+          ],
+          [
+            274,
+            253,
+            49,
+            -963
+          ],
+          [
+            90,
+            210,
+            23,
+            -773
+          ],
+          [
+            214,
+            55,
+            41,
+            -312
+          ],
+          [
+            214,
+            55,
+            44,
+            -480
+          ],
+          [
+            38,
+            178,
+            15,
+            -962
+          ],
+          [
+            258,
+            150,
+            8,
+            -993
+          ],
+          [
+            258,
+            150,
+            8,
+            -991
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 78,
+        "source": "inat-photo:441545567",
+        "candidates": [
+          [
+            167,
+            95,
+            14,
+            -1162
+          ],
+          [
+            167,
+            98,
+            18,
+            -1152
+          ],
+          [
+            282,
+            218,
+            64,
+            -1176
+          ],
+          [
+            6,
+            214,
+            54,
+            -1702
+          ],
+          [
+            225,
+            86,
+            8,
+            -1226
+          ],
+          [
+            167,
+            95,
+            14,
+            -1159
+          ],
+          [
+            167,
+            98,
+            19,
+            -1143
+          ],
+          [
+            225,
+            86,
+            8,
+            -1236
+          ],
+          [
+            282,
+            218,
+            64,
+            -1177
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 91,
+        "source": "inat-photo:64691895",
+        "candidates": [
+          [
+            150,
+            74,
+            36,
+            -880
+          ],
+          [
+            162,
+            66,
+            28,
+            -594
+          ],
+          [
+            226,
+            154,
+            33,
+            -964
+          ],
+          [
+            174,
+            218,
+            19,
+            -687
+          ],
+          [
+            325,
+            42,
+            9,
+            -788
+          ],
+          [
+            162,
+            66,
+            28,
+            -596
+          ],
+          [
+            150,
+            74,
+            36,
+            -880
+          ],
+          [
+            226,
+            154,
+            29,
+            -966
+          ],
+          [
+            174,
+            218,
+            19,
+            -625
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 114,
+        "source": "inat-photo:9750375",
+        "candidates": [
+          [
+            226,
+            138,
+            17,
+            -575
+          ],
+          [
+            150,
+            35,
+            37,
+            -431
+          ],
+          [
+            226,
+            138,
+            16,
+            -605
+          ],
+          [
+            158,
+            218,
+            54,
+            -832
+          ],
+          [
+            326,
+            126,
+            9,
+            -1942
+          ],
+          [
+            150,
+            35,
+            37,
+            -431
+          ],
+          [
+            186,
+            135,
+            8,
+            -969
+          ],
+          [
+            226,
+            138,
+            17,
+            -555
+          ],
+          [
+            226,
+            138,
+            16,
+            -631
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 115,
+        "source": "inat-photo:435260069",
+        "candidates": [
+          [
+            158,
+            70,
+            10,
+            -782
+          ],
+          [
+            174,
+            62,
+            49,
+            -568
+          ],
+          [
+            326,
+            226,
+            68,
+            -879
+          ],
+          [
+            146,
+            154,
+            27,
+            -897
+          ],
+          [
+            198,
+            65,
+            46,
+            -888
+          ],
+          [
+            182,
+            58,
+            70,
+            -281
+          ],
+          [
+            158,
+            70,
+            10,
+            -781
+          ],
+          [
+            210,
+            182,
+            20,
+            -966
+          ],
+          [
+            146,
+            154,
+            27,
+            -897
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 122,
+        "source": "inat-photo:215883513",
+        "candidates": [
+          [
+            106,
+            189,
+            17,
+            -924
+          ],
+          [
+            174,
+            110,
+            12,
+            -1142
+          ],
+          [
+            198,
+            137,
+            9,
+            -798
+          ],
+          [
+            186,
+            138,
+            42,
+            -930
+          ],
+          [
+            210,
+            66,
+            21,
+            -663
+          ],
+          [
+            210,
+            66,
+            23,
+            -436
+          ],
+          [
+            178,
+            178,
+            6,
+            -886
+          ],
+          [
+            197,
+            69,
+            18,
+            -1110
+          ],
+          [
+            222,
+            250,
+            7,
+            -857
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 128,
+        "source": "inat-photo:474206316",
+        "candidates": [
+          [
+            122,
+            126,
+            57,
+            -462
+          ],
+          [
+            122,
+            125,
+            39,
+            -858
+          ],
+          [
+            242,
+            134,
+            38,
+            -752
+          ],
+          [
+            118,
+            133,
+            38,
+            -797
+          ],
+          [
+            246,
+            70,
+            75,
+            -949
+          ],
+          [
+            118,
+            125,
+            20,
+            -903
+          ],
+          [
+            122,
+            126,
+            64,
+            -298
+          ],
+          [
+            242,
+            134,
+            26,
+            -650
+          ],
+          [
+            118,
+            133,
+            38,
+            -707
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      }
+    ],
+    "full-seed0": [
+      {
+        "frame": 5,
+        "source": "inat-photo:499763170",
+        "candidates": [
+          [
+            234,
+            69,
+            30,
+            -1082
+          ],
+          [
+            174,
+            42,
+            15,
+            -1102
+          ],
+          [
+            342,
+            150,
+            7,
+            -1090
+          ],
+          [
+            70,
+            170,
+            20,
+            -576
+          ],
+          [
+            230,
+            66,
+            24,
+            -709
+          ],
+          [
+            230,
+            66,
+            24,
+            -700
+          ],
+          [
+            70,
+            170,
+            20,
+            -699
+          ],
+          [
+            306,
+            74,
+            33,
+            -720
+          ],
+          [
+            217,
+            154,
+            11,
+            -1084
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 18,
+        "source": "inat-photo:451885280",
+        "candidates": [
+          [
+            138,
+            134,
+            81,
+            -697
+          ],
+          [
+            162,
+            114,
+            81,
+            -1309
+          ],
+          [
+            205,
+            214,
+            13,
+            -918
+          ],
+          [
+            186,
+            210,
+            26,
+            -1129
+          ],
+          [
+            230,
+            61,
+            16,
+            -751
+          ],
+          [
+            230,
+            61,
+            17,
+            -752
+          ],
+          [
+            138,
+            134,
+            81,
+            -704
+          ],
+          [
+            238,
+            70,
+            23,
+            -704
+          ],
+          [
+            205,
+            214,
+            10,
+            -1037
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 30,
+        "source": "inat-photo:487753256",
+        "candidates": [
+          [
+            198,
+            102,
+            44,
+            -431
+          ],
+          [
+            102,
+            6,
+            16,
+            -688
+          ],
+          [
+            202,
+            173,
+            25,
+            -665
+          ],
+          [
+            162,
+            186,
+            43,
+            -729
+          ],
+          [
+            214,
+            58,
+            10,
+            -872
+          ],
+          [
+            198,
+            102,
+            45,
+            -439
+          ],
+          [
+            174,
+            70,
+            23,
+            -830
+          ],
+          [
+            202,
+            173,
+            24,
+            -791
+          ],
+          [
+            162,
+            186,
+            45,
+            -748
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 31,
+        "source": "inat-photo:451571822",
+        "candidates": [
+          [
+            198,
+            85,
+            28,
+            -837
+          ],
+          [
+            186,
+            17,
+            36,
+            -708
+          ],
+          [
+            242,
+            131,
+            41,
+            -869
+          ],
+          [
+            186,
+            149,
+            27,
+            -842
+          ],
+          [
+            198,
+            85,
+            28,
+            -774
+          ],
+          [
+            198,
+            85,
+            30,
+            -544
+          ],
+          [
+            74,
+            174,
+            25,
+            -995
+          ],
+          [
+            198,
+            85,
+            31,
+            -751
+          ],
+          [
+            242,
+            131,
+            41,
+            -869
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 32,
+        "source": "inat-photo:180739118",
+        "candidates": [
+          [
+            258,
+            150,
+            8,
+            -995
+          ],
+          [
+            26,
+            78,
+            12,
+            -1113
+          ],
+          [
+            274,
+            253,
+            47,
+            -957
+          ],
+          [
+            90,
+            210,
+            23,
+            -754
+          ],
+          [
+            214,
+            55,
+            39,
+            -268
+          ],
+          [
+            214,
+            55,
+            41,
+            -442
+          ],
+          [
+            38,
+            178,
+            16,
+            -974
+          ],
+          [
+            258,
+            150,
+            8,
+            -1039
+          ],
+          [
+            250,
+            154,
+            13,
+            -1026
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 78,
+        "source": "inat-photo:441545567",
+        "candidates": [
+          [
+            167,
+            98,
+            19,
+            -1169
+          ],
+          [
+            167,
+            98,
+            19,
+            -1162
+          ],
+          [
+            282,
+            218,
+            60,
+            -1191
+          ],
+          [
+            6,
+            214,
+            49,
+            -1724
+          ],
+          [
+            225,
+            86,
+            8,
+            -1281
+          ],
+          [
+            167,
+            98,
+            19,
+            -1173
+          ],
+          [
+            167,
+            98,
+            19,
+            -1152
+          ],
+          [
+            225,
+            86,
+            8,
+            -1276
+          ],
+          [
+            282,
+            218,
+            59,
+            -1221
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 91,
+        "source": "inat-photo:64691895",
+        "candidates": [
+          [
+            150,
+            74,
+            34,
+            -871
+          ],
+          [
+            162,
+            66,
+            27,
+            -528
+          ],
+          [
+            226,
+            154,
+            33,
+            -949
+          ],
+          [
+            174,
+            218,
+            19,
+            -716
+          ],
+          [
+            325,
+            42,
+            10,
+            -810
+          ],
+          [
+            162,
+            66,
+            27,
+            -536
+          ],
+          [
+            150,
+            74,
+            34,
+            -871
+          ],
+          [
+            226,
+            154,
+            29,
+            -955
+          ],
+          [
+            174,
+            218,
+            19,
+            -659
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 114,
+        "source": "inat-photo:9750375",
+        "candidates": [
+          [
+            226,
+            138,
+            17,
+            -592
+          ],
+          [
+            150,
+            35,
+            35,
+            -371
+          ],
+          [
+            226,
+            138,
+            16,
+            -631
+          ],
+          [
+            158,
+            218,
+            51,
+            -811
+          ],
+          [
+            326,
+            126,
+            9,
+            -1961
+          ],
+          [
+            150,
+            35,
+            35,
+            -371
+          ],
+          [
+            186,
+            135,
+            8,
+            -1007
+          ],
+          [
+            226,
+            138,
+            17,
+            -574
+          ],
+          [
+            226,
+            138,
+            16,
+            -661
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 115,
+        "source": "inat-photo:435260069",
+        "candidates": [
+          [
+            158,
+            70,
+            10,
+            -816
+          ],
+          [
+            178,
+            58,
+            51,
+            -550
+          ],
+          [
+            330,
+            230,
+            65,
+            -920
+          ],
+          [
+            146,
+            154,
+            28,
+            -909
+          ],
+          [
+            198,
+            65,
+            46,
+            -827
+          ],
+          [
+            182,
+            58,
+            64,
+            -211
+          ],
+          [
+            158,
+            70,
+            10,
+            -817
+          ],
+          [
+            210,
+            182,
+            21,
+            -980
+          ],
+          [
+            146,
+            154,
+            28,
+            -909
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 122,
+        "source": "inat-photo:215883513",
+        "candidates": [
+          [
+            106,
+            189,
+            16,
+            -942
+          ],
+          [
+            174,
+            110,
+            12,
+            -1171
+          ],
+          [
+            198,
+            137,
+            9,
+            -807
+          ],
+          [
+            186,
+            138,
+            39,
+            -937
+          ],
+          [
+            210,
+            66,
+            21,
+            -635
+          ],
+          [
+            210,
+            70,
+            26,
+            -403
+          ],
+          [
+            178,
+            178,
+            6,
+            -929
+          ],
+          [
+            197,
+            69,
+            19,
+            -1107
+          ],
+          [
+            222,
+            250,
+            7,
+            -893
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      },
+      {
+        "frame": 128,
+        "source": "inat-photo:474206316",
+        "candidates": [
+          [
+            122,
+            126,
+            53,
+            -459
+          ],
+          [
+            130,
+            122,
+            39,
+            -852
+          ],
+          [
+            242,
+            134,
+            38,
+            -747
+          ],
+          [
+            118,
+            133,
+            37,
+            -778
+          ],
+          [
+            246,
+            70,
+            69,
+            -941
+          ],
+          [
+            130,
+            122,
+            38,
+            -906
+          ],
+          [
+            122,
+            126,
+            59,
+            -300
+          ],
+          [
+            242,
+            134,
+            27,
+            -677
+          ],
+          [
+            118,
+            133,
+            37,
+            -681
+          ]
+        ],
+        "prediction": null,
+        "outcome": {
+          "labeled": true,
+          "positive": true,
+          "negative": false,
+          "accepted": false,
+          "correct": false,
+          "wrong": false
+        }
+      }
+    ]
+  },
+  "caveats": [
+    "Only 8 selection negative photos: 10% target rounds to zero allowed selection false locks.",
+    "Only 8 positive/10 negative test photos; no broad generalization claim.",
+    "Changing scores can change which spatial cell/tile wins even with coordinate parameters frozen."
+  ]
+}

@@ -128,3 +128,145 @@ single captive-eagle example is not a benchmark and cannot rank the models.
 - [Aircraft documentation](https://github.com/JKWTCN/z7ii-extensions/blob/bcfd45e50b46fd7a8c26b1bd935380d45bd217f1/docs/aircraft-af.md)
 - Shared SDK: `extensions/sdk/core/subject_af.{c,h}`; inference and decoding:
   `extensions/plugins/{bird_af,vehicle_af,aircraft_af}` at the same pin.
+
+## Follow-up: reproducible runner and instruction-set experiment
+
+Rechecked upstream HEAD on December 7, 2026: it is still the pin above. Current
+original-Z7 baseline is main `30183c484f4cab63d423a11cd576ed7ed1e6720a`.
+No pixel-shift integration changes are part of this follow-up.
+
+### Run the actual upstream inference code
+
+`tools/z7det/upstream.py` now archives the selected source paths from a full
+Git commit SHA, compiles the original detector translation units with a local
+host harness, and evaluates byte-exact 384×256 grayscale inputs. It records the
+revision, source/harness hashes, input-pixel hash, compiler version, ROI and
+one ordered prediction per frame. Upstream license texts accompany the output.
+It runs no native prepare, task-start, AF-association or display hooks. Bird
+parallel assistance remains disabled; this is scalar CPU inference.
+
+This runner uses **shipped gates only**. It does not yet implement gate sweeps,
+raw-logit export, an exact NumPy cascade twin, accuracy scoring for rectangular
+objects, or the shared SDK's temporal tracking. Those are required before a fair
+old/new comparison at matched false-lock rates. Object boxes use Q16 center-x,
+center-y, width, height; they are not top-left/bottom-right coordinates.
+
+A run on two constant-gray workflow fixtures completed for all three detectors,
+with no accepted candidates. Those fixtures contain no actual annotated bird,
+car or aircraft and establish no accuracy result. Separate protocol tests use
+synthetic detector sources in a temporary Git repository: they produce a known
+accepted result, check that its geometry survives a stale-epoch call, and ensure
+that the stale call is rejected. That validates the harness protocol, not the
+real models' positive detection behavior or full runtime cancellation.
+
+### UDIV compatibility: now reproduced in CPU emulation
+
+`tools/z7det/upstream_isa.py` compiles a tiny function calling the actual pinned
+`z72_subject_af_div` helper with Zig 0.15.2, targeting `thumb-freestanding-eabi`,
+`cortex_a9`. Capstone disassembly shows:
+
+```text
+push {r7, lr}
+mov r7, sp
+udiv r0, r0, r1
+pop {r7, pc}
+```
+
+With a mapped stack, mapped code and a controlled 9/3 input, Unicorn's
+Cortex-A9 CPU model rejects the UDIV instruction (`UC_ERR_INSN_INVALID`), while
+its Cortex-A15 model returns 3. This independently supports the instruction-set
+port concern; it does not identify the physical camera CPU by measurement or
+validate any original-Z7 native binding. Replace the division helper with a
+verified target-supported implementation and retain arithmetic boundary tests
+before porting the SDK. A successful compiler invocation alone is insufficient:
+the inline `.arch_extension idiv` permits emitting this instruction despite the
+chosen Cortex-A9 compilation target.
+
+### Model storage and scratch-space inventory
+
+Counts from the pinned headers (numeric int16 weight and int32 bias arrays;
+exclude layer tables, alignment and executable code):
+
+| Model | int16 values | int32 values | Array bytes |
+| --- | ---: | ---: | ---: |
+| Legacy direct bird | 5,604 | 308 | 12,440 |
+| Bird cascade, body + head | 13,472 | 697 | 29,732 |
+| Vehicle | 7,348 | 360 | 16,136 |
+| Aircraft | 7,348 | 360 | 16,136 |
+
+The cascade header's five explicit scratch/output arrays total **95,232 bytes**.
+The shared SDK snapshot is another **98,304 bytes**, before display state,
+tracking, stack and task storage. These are source-level array totals, not a
+linked original-Z7 module memory measurement. Scratch arrays are static to each
+detector translation unit; a shared inference task does not automatically make
+all providers share one allocation. Inventory actual resident memory if multiple
+providers are enabled.
+
+### Consequences for the collection/training plan
+
+Keep head-center/size labels and whole-object labels distinct. A cascade-body
+training experiment needs whole-bird boxes as well as head targets; the current
+head-only guide cannot supply those by reinterpretation. Cars/aircraft need
+rectangular object annotations and separate matching rules. First establish
+positive/negative reference outputs and compare at frozen, selection-calibrated
+operating points. The upstream small bird-free sample (10/32 false detections)
+is a reason to test false locks carefully, not evidence that our direct model
+is superior under a different dataset and scoring protocol.
+
+### Three-arm spike including our trained bird model
+
+The host spike now runs our released `bird_dropin.h` (SHA-256
+`69377aa69ccf02d8fa31b84fc405331edd2b4a3b1ed3660d18d6a6052013059e`)
+alongside upstream's pinned cascade. A third exploratory arm uses the same
+upstream body proposal with our unchanged direct model, in a native-scale
+192×128 tile centered on that proposal's crop. This is a crop adapter, not a
+weight swap into the incompatible upstream 64×64 architecture. The direct arm
+uses nine positions, so this comparison is not compute-equivalent or a temporal
+camera replay. Diagnostic stage probes also perform extra inference passes.
+
+Initial run used the existing **provisional** natural-frame workflow pilot:
+one captive golden-eagle image and three grass/gravel/brick texture negatives.
+These are exposed fixtures, not independent validation or representative bird-free
+camera scenes. Frame pixel SHA-256:
+`4543c2a071c919174e787ef4db955df8c6e6a6fa45aff79af1c7c65b847d4564`.
+Local artifacts: `.private/bird-spike-pilot-03/{report.json,predictions.jsonl}`.
+
+| Arm, released gates | Correct locks / positive frames | Wrong locks / positive frames | False locks / negative frames |
+| --- | ---: | ---: | ---: |
+| Our direct model | 0/1 | 0/1 | 0/3 |
+| Upstream cascade | 0/1 | 0/1 | 0/3 |
+| Upstream proposal + our model | 0/1 | 0/1 | 0/3 |
+
+All four upstream body proposals failed the shipped −768 gate. The eagle scored
+−770. A diagnostic run of its upstream head stage produced −140 (above its
+−425 gate); our strongest direct candidate and hybrid candidate scored −299
+(below our −250 gate). Both the upstream diagnostic head center (184,72) and our
+hybrid head center (187,70) lie within the provisional head tolerance, centered
+at approximately (189.46,70.18), side 28.18. These diagnostic candidates are **not
+accepted detections**. They identify the body gate and our head threshold as
+failure points for this fixture; changing gates to rescue this exposed image
+would not establish an improvement. No gates were tuned on it.
+
+The direct and hybrid use the same image-edge bounds for candidate validity.
+Synthetic tests cover scan-order selection, head/fallback precedence, inclusive
+thresholds, body rejection, tied-score calibration budgets, and ignore-aware
+scoring. The actual pinned C callback's acceptance agrees with the diagnostic
+cascade decision for every pilot frame. All 29 AF tests pass. This establishes
+runner behavior, not a real-model positive control or accuracy advantage.
+
+Next evidence needed: separately audited, photo-disjoint selection and test sets
+with multiple bird species, whole-bird boxes plus head labels, head sizes,
+occlusion, flight/perch poses, difficult natural negatives, and training-overlap
+checks. Freeze selection operating points before looking at test results; report
+body proposal recall, head recall conditional on a qualifying proposal, end-to-end
+correct/wrong/false locks and confidence intervals. The hybrid cannot recover a
+bird rejected by its body stage. A future two-stage model trained with our data
+requires body-training labels and compatible head training; this spike preserves
+existing trained weights and does not claim to have trained that architecture.
+
+The later [186-frame exploratory spike](BIRD_CASCADE_SPIKE.md) adds real-model
+accepted positive controls, 46 provisionally labeled positive frames and 45
+visually reviewed natural negatives. It supersedes the four-frame pilot's lack
+of accepted positives. Our direct model remains the recommended baseline; the
+hybrid loses correct locks, while upstream's shipped cascade yields more wrong
+and false locks on this exposed, provisional collection.

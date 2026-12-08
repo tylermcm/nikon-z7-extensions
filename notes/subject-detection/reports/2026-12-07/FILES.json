@@ -1,0 +1,150 @@
+{
+  "README.md": {
+    "bytes": 1355,
+    "sha256": "7e50dddc295ce7e94b52fc65aa8844d1676af8b3befad9d29081a58569d62889"
+  },
+  "images/comparison-1.jpg": {
+    "bytes": 1051211,
+    "sha256": "ed274af67b9807665ab9029a264178f471d0e6dc35348bcecb8fb994a7280ad3"
+  },
+  "images/comparison-2.jpg": {
+    "bytes": 752937,
+    "sha256": "e828314c93df4d7a85ae88686c0799b94be70f7fd28b20b99885a3b7823850bc"
+  },
+  "images/comparison-3.jpg": {
+    "bytes": 512427,
+    "sha256": "4b2b08583af27e6ce18bda0a27988516e45ec69096d06a3e22c67abf36110948"
+  },
+  "images/correct.jpg": {
+    "bytes": 797851,
+    "sha256": "29e730b7edaf8f872be2483a05ed0971a1451865fdc757c867ab782aeb3a2693"
+  },
+  "images/misses-1.jpg": {
+    "bytes": 1015311,
+    "sha256": "49a2d5ae89b87c457b2516bd9fe3f692beda4d3448bcf41497df52b6d213e29a"
+  },
+  "images/misses-2.jpg": {
+    "bytes": 798274,
+    "sha256": "d5d5ce627a53ec174d87f0dab87a0706d3cf9294633647d273fe9f48bae0c8ec"
+  },
+  "images/wrong-locks.jpg": {
+    "bytes": 171505,
+    "sha256": "c5e7417f4c95f34c722effbf4489fef975739702d162464f923e8d306a99f2cc"
+  },
+  "initial-review.html": {
+    "bytes": 4123064,
+    "sha256": "63e2595e712fbff2397ecab0ec93bd2c20c58a0eb5fe0375a263f1b3bb925792"
+  },
+  "initial-three-model-comparison.pdf": {
+    "bytes": 4526350,
+    "sha256": "d2aa6405e95549d750c8009b4a61bec1cf883511a0442a9671793a2e1082fe7c"
+  },
+  "logs/exact-check.log": {
+    "bytes": 238,
+    "sha256": "43dbe25ae9879bd30c5d1c9cd91804c45ea605a47305d70adcd6b06782f8de1c"
+  },
+  "logs/full-seed0.log": {
+    "bytes": 6730,
+    "sha256": "ed0ab466e525fedd19e19ab4ebab15da3d0011ad4267005c804798dd3130267a"
+  },
+  "logs/seed0.log": {
+    "bytes": 12862,
+    "sha256": "d5850e7706e3294f69a10917a2be0d9993964ada87d887314ba84947c7c5057a"
+  },
+  "logs/seed1.log": {
+    "bytes": 12859,
+    "sha256": "3906a3d054968121c411e3f80947ffec083c1cbc56b80ba6766f25243bd84e4e"
+  },
+  "logs/seed2.log": {
+    "bytes": 12856,
+    "sha256": "5bf1776c6283aab49d7cda4664a088d77b2726bb831d7a48373d57eb63479214"
+  },
+  "metrics/crop-diagnostics.jsonl": {
+    "bytes": 84547,
+    "sha256": "fd08c0880c3232bc793ca10e8c8f19cf069b4cabd9a769eb69163f4e2ded52af"
+  },
+  "metrics/evaluation-freeze.json": {
+    "bytes": 5888,
+    "sha256": "4bc252c8c422e0760764c5d8017efc4579234b8231a1788700c27c6cb519b68f"
+  },
+  "metrics/evaluation.json": {
+    "bytes": 80003,
+    "sha256": "30a17dfd656118866e7553d7faad88983c9bfc4a86aa6884d9f00ba9eb51d177"
+  },
+  "metrics/experiment.json": {
+    "bytes": 7338,
+    "sha256": "c180ba492631f0d4642a138e9230ee62d03c041016da082042c44ceb55d5db37"
+  },
+  "metrics/full-control-plan.json": {
+    "bytes": 897,
+    "sha256": "0035c21903d4dca031969416b3ed042f7e0897e9a3520731a870e1887d3ab48f"
+  },
+  "metrics/photo-license-evidence.jsonl": {
+    "bytes": 111025,
+    "sha256": "cd5169f5d474af7b026c0f6fdfa3f7c02114657275b63b7eb134a53eb3c56e2a"
+  },
+  "metrics/split.json": {
+    "bytes": 1535,
+    "sha256": "8e42df65ed79e2f458d9430fbeec6644eca92009c2bcac7f2f3f50aac07f7251"
+  },
+  "metrics/threshold-all-boundaries.json": {
+    "bytes": 317499,
+    "sha256": "79e3edc42e6b08a7d5e16be1cdb14b85ad2c617cfe159815c3c0ab7f10f8210a"
+  },
+  "metrics/threshold-sweep.json": {
+    "bytes": 7289,
+    "sha256": "298043db741bfe79e3a9c76069bc7d27a050b0949804a76dfaec5d1440c900c3"
+  },
+  "metrics/training-shown-predictions.json": {
+    "bytes": 5521,
+    "sha256": "e5c8c8ec75bf2dab6d9b3cc1a1b3c05d4a1e90946e3c66c7f07cd8e8c2db2235"
+  },
+  "metrics/upstream-isa.json": {
+    "bytes": 525,
+    "sha256": "72ea48a7c15df40b0401abdaaac6c55f0d356536056bd80e3aa926bd5bf9b7b3"
+  },
+  "metrics/user-review.jsonl": {
+    "bytes": 1771,
+    "sha256": "28df36a70876f369feb53173234375b24bad1dcae37a4025e762e1ac0989e7c2"
+  },
+  "metrics/user-visual-review.jsonl": {
+    "bytes": 13390,
+    "sha256": "936ed0899f4b7d5a029e656bf193dd1c8a8ed39e1627e07c14fa34dc2676e43f"
+  },
+  "models/README.md": {
+    "bytes": 752,
+    "sha256": "ab23fb258e8b847f551af8c18adc04f614d8efd4e9ae348099dac547eaff7764"
+  },
+  "models/bird_gate_minus300.h": {
+    "bytes": 33199,
+    "sha256": "11bb71d1a8c59e88d43bb83a5807667d08d20075cdc157312abbea3785961eb5"
+  },
+  "models/full-seed0.h": {
+    "bytes": 32915,
+    "sha256": "629af345f184f365b5e26a61782be3dd7281e1fd626bf34c5407960c98796bad"
+  },
+  "models/seed0.h": {
+    "bytes": 32910,
+    "sha256": "d4ca0042812e4246efc462829957e92be4fc7fc4dee3411af6b4aa576c751c85"
+  },
+  "models/seed1.h": {
+    "bytes": 32910,
+    "sha256": "b620adc4516079084708b65c512dc0c655298b9e7ef2c2d38815b02238623460"
+  },
+  "models/seed2.h": {
+    "bytes": 32910,
+    "sha256": "99477cbf39c54378ef1a3e616ef8b53d354abb15fbca23aeb900e978dec126ec"
+  },
+  "models/validation-selected-candidate.h": {
+    "bytes": 32997,
+    "sha256": "836c8cc22140c280cb61e97c84602b2a4c44645348bf4c4d0bb1eeeac37ef9f7"
+  },
+  "threshold-minus300-review.html": {
+    "bytes": 4125091,
+    "sha256": "699d32ef183bc5b956b1973b2aecc961648a70325aefc8eeac11800405493794"
+  },
+  "training-comparison.pdf": {
+    "bytes": 758895,
+    "sha256": "02c59a296d835029505ad7db12a2820d45ada978497c56c4d91bc05287e21933"
+  }
+}

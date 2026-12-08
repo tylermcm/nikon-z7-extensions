@@ -1,0 +1,19 @@
+{
+  "upstream_revision": "bcfd45e50b46fd7a8c26b1bd935380d45bd217f1",
+  "header_sha256": "cebcb205020f1e80bd7d65056c7e444c47fc01e66647fcc2838c6b2fc86a47e9",
+  "instructions": [
+    "push {r7, lr}",
+    "mov r7, sp",
+    "udiv r0, r0, r1",
+    "pop {r7, pc}"
+  ],
+  "models": {
+    "Cortex-A9": {
+      "error": "Invalid instruction (UC_ERR_INSN_INVALID)"
+    },
+    "Cortex-A15": {
+      "result": 3
+    }
+  },
+  "limitation": "CPU-emulator compatibility check of one helper, not physical-camera or full-module validation."
+}

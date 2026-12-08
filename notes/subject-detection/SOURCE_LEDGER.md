@@ -25,7 +25,7 @@ The starter's `rights_status` is `documented_upstream`, not the stronger
 It is exposed calibration material and must remain outside the final blind test.
 Three textures do not represent operational bird-negative scenes.
 
-## Pending candidate catalogue
+## Candidate catalogue and later spike
 
 [143 CC0-recorded candidates](../../tools/z7det/review/bird-candidates.jsonl),
 54 families. The upstream index has 1,049 species total; we selected only its
@@ -43,15 +43,17 @@ Three textures do not represent operational bird-negative scenes.
 - Important upstream caveat: its data README says it did not check individual
   original pages to verify versions for non-CC0 license URLs. Those entries were
   not selected for this first catalogue.
-- None of these 143 photo files has been downloaded here. None has local head
-  annotations, original-source rights verification, independent reviews or
-  training-overlap clearance. All remain `review_only` candidates.
+- Initial catalogue state: metadata only, without downloaded photos, head labels,
+  independent reviews or training-overlap clearance. All remain `review_only`.
+- Update, 2026-12-07: fresh API checks now succeed. Downloaded 141 photos;
+  excluded one current CC BY-NC license and one unsupported image format. A
+  blinded 48-photo subset received provisional single-pass labels; 93 remain
+  unlabeled. Added 45 unique visually reviewed natural negatives. See the
+  [larger spike](BIRD_CASCADE_SPIKE.md) for frozen sources, results and limitations.
 
-Direct image/API retrieval was denied by the managed outbound policy. A saved
-configuration draft adds `api.inaturalist.org`, `www.inaturalist.org`, and
-`inaturalist-open-data.s3.amazonaws.com`. Saving a draft does not apply access.
-Apply/review the settings and retry before claiming the image source works.
-Publish after review if these changes should persist to future environments.
+Earlier direct retrieval was denied by the managed outbound policy. The current
+environment reports the iNaturalist API and open-data image host as enforced
+allowed destinations, and fresh API/image requests succeeded for the larger spike.
 
 ## Other sources researched, not imported
 

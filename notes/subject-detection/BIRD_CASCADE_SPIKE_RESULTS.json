@@ -1,0 +1,136 @@
+{
+  "upstream_revision": "bcfd45e50b46fd7a8c26b1bd935380d45bd217f1",
+  "weights_sha256": "69377aa69ccf02d8fa31b84fc405331edd2b4a3b1ed3660d18d6a6052013059e",
+  "source_sha256": {
+    "LICENSE": "c2a45b4d5aca63e102ae7c4a43f535e78480c359ca654bcdd1d68fd645fba5e4",
+    "extensions/LICENSE": "c2a45b4d5aca63e102ae7c4a43f535e78480c359ca654bcdd1d68fd645fba5e4",
+    "extensions/plugins/aircraft_af/README.md": "a86667b7f8cafa4404f4a663f0a856db83fea08ff018cf64bc6ab8be14e051b2",
+    "extensions/plugins/aircraft_af/aircraft_af.h": "25a0d08d69cda875ec48155d8ab437431a00c9d61a6b102b8b4a9733640544c9",
+    "extensions/plugins/aircraft_af/aircraft_model.h": "5682079c4fde79c561b5ca785635930e35c317dcd131311eda96d84540bde34e",
+    "extensions/plugins/aircraft_af/aircraft_weights.h": "4865dfee881319595ab5cf6e3dcb7034dcb063cdfb1fbdecbdf890f2af97a38d",
+    "extensions/plugins/aircraft_af/areas.c": "1a4b0c9f3e4d9aac3056f0d89c4e60528e748e2c920f1ff2d65eb9c06e69b408",
+    "extensions/plugins/aircraft_af/detector.c": "2d281969430bc2256e7e2a9238bbd0fd7ac0f39896540f2e4025cf20850dc1f2",
+    "extensions/plugins/aircraft_af/glyphs.h": "0bc15e40253b972f9dd90bdf562022c0eadee4029ce1e20a0786f53d02fddf14",
+    "extensions/plugins/aircraft_af/icons.h": "e498f7c0782791074a80352fe0e0a822f72c1887d60fcd5fb2717e4ee0feab9c",
+    "extensions/plugins/bird_af/areas.c": "c76279903103a260eb7b3d9547daf96989d9aa1c6beae2fcfff69edf1e6400ee",
+    "extensions/plugins/bird_af/bird_af.c": "631175e6386c632874a90ea92c3d2d923b7b7bc3992e19fd59ba2b05f483b50f",
+    "extensions/plugins/bird_af/bird_af.h": "9b72fbaa7e289e0a0a7896b61eecc2e30ab9722c27408d6b0cc3c7970628d02c",
+    "extensions/plugins/bird_af/bird_cascade_infer.h": "f554439474e24c6c8f5e407d2d1e0d9199816163c8cb7f82e352296033509602",
+    "extensions/plugins/bird_af/bird_cascade_live.h": "320a55fdb9bd6796f51e31fe4ab8aef476bb50f11b68f0ee6ae0935e7e1a4553",
+    "extensions/plugins/bird_af/bird_cascade_select.h": "612ec7ab69434e67f2581ef269cece8f7001998cb8df5eaa3fb32b1b5d1aa163",
+    "extensions/plugins/bird_af/bird_cascade_weights.h": "37bf17d140cd522c58e17997a72664c6106439bffc5391bedb39cfabaa4078a9",
+    "extensions/plugins/bird_af/bird_direct_live.h": "00c3d17baa8a668b62e8fc8b721b8c6b81b99803e0619e16d93c0dc3e302ad7e",
+    "extensions/plugins/bird_af/bird_direct_select.h": "10d2b2f8fea282ec431efa4ff36fb57d61c56e6d2309b6657754467054b42be2",
+    "extensions/plugins/bird_af/bird_direct_weights.h": "952c9f4aecaed6250de0e1e637577e6824426a06c0943670181e9b67112449ed",
+    "extensions/plugins/bird_af/bird_dot4.h": "52a3fcf589dc6bc1f71c3e3face184f9d54384547064ed116f703240b579e515",
+    "extensions/plugins/bird_af/bird_fixed_infer.h": "40998e8e374c231f9612cf8f8cfda6e6708972b218d7e8f5a065adcb81f98569",
+    "extensions/plugins/bird_af/bird_fixed_parallel.h": "ef9f860407e97cc912e175be4186bab927a7db0a0e262053ff576f291ec6430e",
+    "extensions/plugins/bird_af/glyphs.h": "100969eee91dd11ebd5f16c61032fa2103dee65a21abf7f76ad5f7ff90a97ac0",
+    "extensions/plugins/bird_af/icons.h": "670d8b61fb06321603718f8ee7d79af5bc3601941dadf2778d2910a265de6cb6",
+    "extensions/plugins/vehicle_af/README.md": "e74b696ae38ad9f81cb1ee1b3092bc5ccf882c9010a4933bb95385c2b3978154",
+    "extensions/plugins/vehicle_af/areas.c": "0c43a61f19e2103d3c8a14970c8431ba6932ef1cf697ab428c5f3b403c83f43d",
+    "extensions/plugins/vehicle_af/detect.c": "da56b8c05c2f0150909d8b34a6db373d9cf0da349a9d191a55f17a17a214eca8",
+    "extensions/plugins/vehicle_af/glyphs.h": "3ccdecc9866c5bec14f217367c1a944480b6ed3bee07f14d2ca1217cbe79a70a",
+    "extensions/plugins/vehicle_af/icons.h": "72161de96b7bd90b008b80845e631e3dd304a3eedea7dce3ef76b6dfef8d52ec",
+    "extensions/plugins/vehicle_af/vehicle_af.h": "2be263070142136e1dc3b8a40fbcba1f8dec5480d4c52e98dc887ec71146adc4",
+    "extensions/plugins/vehicle_af/vehicle_weights.h": "dec843114b8cec949a0b3eeafaa91b14e72f1e767e570487d2b256ae08e3ca29",
+    "extensions/sdk/abi/z72.h": "d510498375753c5d075d857559fe1045d86505ed58504dd9488fd9996c74c605",
+    "extensions/sdk/core/subject_af.h": "cebcb205020f1e80bd7d65056c7e444c47fc01e66647fcc2838c6b2fc86a47e9"
+  },
+  "dataset_sha256": {
+    "tiles.npy": "32590c2a7fb083536550c5654ddeee0f9607e2572acf5b9597121fd9a77ac946",
+    "heads.npy": "21feb0a70ef59cccfcf1947c25a09ebecbb3c651165ef5d37161765d6ae1ccdb",
+    "ign.npy": "f9c65fddb053f4a40dd8a8a0edadc7febeaa119b760d7abf0bee3e7d52ea0df4",
+    "samples.jsonl": "d2c51ecb79b50ddce1ba8c4b4a43ed6612e056db6067788713369bdfe724619f",
+    "meta.json": "cbe193fafd2e6b97cdc475739c71075a34a2f09558edd465b57d5b9072d87c09"
+  },
+  "frame_pixels_sha256": "95b79f90636187e227b8744e2fe1607461726ec72d8afd92b9b867cd7869149d",
+  "runner_sha256": {
+    "spike.py": "c28a63d4b834e1bc39f4c4777c1fea6d0801191064bd7626ee12ba6f3211ad0a",
+    "cascade_probe.c": "544858b0673ca2de30439d35d0122d58820d83dae665f5d682106507815c5f10"
+  },
+  "frames": 186,
+  "source_provenance": true,
+  "protocol": "fixed-gate pilot",
+  "gates": {
+    "direct": -250,
+    "cascade_delta": 0,
+    "hybrid": -250,
+    "body": "unchanged upstream gate"
+  },
+  "metrics": {
+    "our_direct": {
+      "correct_lock": {
+        "successes": 17,
+        "samples": 46,
+        "rate": 0.3695652173913043
+      },
+      "wrong_lock": {
+        "successes": 2,
+        "samples": 46,
+        "rate": 0.043478260869565216
+      },
+      "false_lock": {
+        "successes": 1,
+        "samples": 45,
+        "rate": 0.022222222222222223
+      }
+    },
+    "upstream_cascade": {
+      "correct_lock": {
+        "successes": 14,
+        "samples": 46,
+        "rate": 0.30434782608695654
+      },
+      "wrong_lock": {
+        "successes": 11,
+        "samples": 46,
+        "rate": 0.2391304347826087
+      },
+      "false_lock": {
+        "successes": 12,
+        "samples": 45,
+        "rate": 0.26666666666666666
+      }
+    },
+    "proposal_our_head": {
+      "correct_lock": {
+        "successes": 13,
+        "samples": 46,
+        "rate": 0.2826086956521739
+      },
+      "wrong_lock": {
+        "successes": 0,
+        "samples": 46,
+        "rate": 0.0
+      },
+      "false_lock": {
+        "successes": 0,
+        "samples": 45,
+        "rate": 0.0
+      }
+    }
+  },
+  "proposal_passes": 160,
+  "limitations": [
+    "No accuracy ranking from tiny/provisional fixtures. Fixed gates need not have matched false-lock rates.",
+    "Hybrid uses a fixed original-scale 192x128 tile centered on the proposal crop; it is not the 64x64 cascade head architecture.",
+    "Cascade calibration jointly offsets head/small gates with body gate fixed; weights are unchanged.",
+    "Direct arm searches nine positions on a static scene; this is not equal compute or temporal camera evaluation."
+  ],
+  "labeled_frames": 93,
+  "inference": {
+    "our_direct": {
+      "accepted": 60,
+      "frames": 186
+    },
+    "upstream_cascade": {
+      "accepted": 103,
+      "frames": 186
+    },
+    "proposal_our_head": {
+      "accepted": 41,
+      "frames": 186
+    }
+  }
+}

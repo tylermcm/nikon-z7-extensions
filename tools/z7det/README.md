@@ -216,3 +216,102 @@ python tools/z7det/tests/browser_review_smoke.py
 It uses a temporary synthetic fixture and a local HTTP server, closes both at
 completion, and exercises drawing, undo, navigation, notes and JSONL download.
 It does not download training data or open a user-facing preview.
+
+## Pinned upstream v0.30 host research
+
+Evaluate the original upstream bird-cascade, vehicle and aircraft C sources
+without importing their native hooks into a Z7 camera module:
+
+```sh
+python tools/z7det/upstream.py --repo /path/to/upstream-git-repo --frames DATA/tiles.npy --out NEW_RESULT_DIR
+```
+
+The default pin is `bcfd45e50b46fd7a8c26b1bd935380d45bd217f1`; supply another
+full 40-character SHA with `--revision` only for an explicit comparison. The
+revision must already be present locally. This command performs no fetch and
+uses `git archive`, so an unmodified checkout is unnecessary. `--models bird
+vehicle aircraft` chooses providers; `--roi LEFT TOP RIGHT BOTTOM` restricts their
+search region. Inputs must be nonempty uint8 whole-frame arrays, not 192×128 tiles.
+The output records Q16 `(center_x, center_y, width, height)` boxes and the shipped
+gates' acceptance. It never calls the native SDK prepare/task/AF/display paths.
+
+This requires GCC, NumPy and the local Git source. The normal direct-model
+training/evaluation commands remain separate. Shipped-gate predictions alone
+cannot establish a fair comparison at matched false-lock rates. No real-model
+positive-control or camera-performance claim is made by the smoke fixtures.
+
+The optional ISA check requires Zig, Capstone and Unicorn:
+
+```sh
+python tools/z7det/upstream_isa.py --repo /path/to/upstream-git-repo --zig /path/to/zig --out NEW_ISA_RESULT_DIR
+```
+
+It compiles the upstream division helper and compares execution on emulated
+Cortex-A9 and Cortex-A15 models. This is a compatibility experiment, not a test
+on a physical camera. Detailed findings and resource counts are in the
+[upstream review](../../notes/subject-detection/UPSTREAM_V030_REVIEW.md).
+
+### Bird comparison with our released model
+
+```sh
+python tools/z7det/spike.py --repo /path/to/upstream-git-repo \
+  --test NATURAL_TEST --weights tools/z7det/models/bird_dropin.h --out NEW_SPIKE_DIR
+```
+
+Three arms consume identical 384×256 grayscale frames: our exact-integer direct
+model across nine search positions; upstream's unchanged bird cascade; and
+upstream proposals followed by our model in a native-scale 192×128 tile centered
+on the proposal crop. The hybrid is an experimental crop adapter: our weights
+cannot replace upstream's different 64×64 head network directly. It retains the
+upstream body gate. All hybrid candidates are evaluated diagnostically, including
+body-rejected frames; those candidates never bypass the body gate in predictions.
+Extra diagnostic inference passes make this unsuitable for speed measurement.
+
+Without `--selection`, released gates are preserved and the report is a pilot,
+not a matched-false-lock comparison. With `--selection NATURAL_SELECTION
+--target 0.1`, source disjointness is checked, gates are selected on negatives
+only, then frozen for test. Direct/hybrid head gates are selected separately;
+upstream head/small gates get one common offset with its body gate unchanged.
+This calibration does not optimize recall or retrain any model. Reported selection
+false locks document the achieved discrete operating point; test rates can differ.
+Use audited, sufficiently large independent photo collections for conclusions.
+
+Outputs retain all nine direct candidates, body/head/small scores, hybrid origin
+and candidate, final decisions, scoring outcomes, source/weight/runner/pixel
+hashes, and selection provenance when supplied. See the review for the small
+initial pilot and its limitations. No camera firmware or released weights change.
+
+The [larger exploratory spike](../../notes/subject-detection/BIRD_CASCADE_SPIKE.md)
+ran all three arms on 186 frames. Its frozen source/label manifest and predictions
+are in `review/larger-spike-*.json*`. Labels are provisional, not benchmark-approved.
+Rows with `annotations_status: unlabeled` never count as positive/negative ground
+truth; reports separately record accepted predictions over all frames. Unlabeled
+selection rows are rejected. The scored subset has 46 positive and 45 negative
+frames, plus two ignore-only frames.
+
+`collect_inat.py CATALOG NEW_DOWNLOAD_DIR` verifies each photo's current CC0
+license via the observation API before downloading; it saves API evidence,
+checksums and failures. Existing source bytes can be rebuilt with
+`spike_frames.py MANIFEST NEW_CORPUS --image-roots DOWNLOAD_DIR ...`; it checks raw
+and normalized image hashes before preserving the frozen 384×256 label geometry.
+The corpus remains development/review material: use new independent selection
+and test photos for matched-false-lock comparisons.
+
+### User-reviewed confidence experiment
+
+`confidence_experiment.py NEW_RUN` prepares observer-grouped development splits,
+trains three confidence-only seeds plus a low-learning-rate full-network control,
+freezes validation/selection choices, and compares the internal holdout. It uses
+the existing local natural-image corpus and records the user's eleven reviewed
+localizations. It requires PyTorch and can run on CPU.
+
+`train.py train ... --init HEADER --score-only` updates only the final score row,
+freezing the feature extractor and coordinate/size rows. It disables weight decay
+for the masked parameters. Score changes can still alter the winning cell/tile;
+this does not promise identical final boxes. Candidate exports are checked for
+unchanged frozen integer parameters before evaluation.
+
+The [initial confidence experiment](../../notes/subject-detection/BIRD_CONFIDENCE_EXPERIMENT.md)
+did not improve holdout correct locks and did not resolve the eleven examples.
+Its data are small, exposed and provisionally labeled. Released models remain
+unchanged; experimental candidate headers are not camera-validated releases.

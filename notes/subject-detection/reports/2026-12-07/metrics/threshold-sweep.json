@@ -1,0 +1,316 @@
+{
+  "protocol": "exposed development threshold sweep; no independent validation",
+  "selected_trial_gate": -300,
+  "baseline_gate": -250,
+  "metrics": {
+    "correct_lock": {
+      "successes": 20,
+      "samples": 46,
+      "rate": 0.43478260869565216
+    },
+    "wrong_lock": {
+      "successes": 1,
+      "samples": 46,
+      "rate": 0.021739130434782608
+    },
+    "false_lock": {
+      "successes": 1,
+      "samples": 45,
+      "rate": 0.022222222222222223
+    }
+  },
+  "sweep": [
+    {
+      "gate": -250,
+      "metrics": {
+        "correct_lock": {
+          "successes": 17,
+          "samples": 46,
+          "rate": 0.3695652173913043
+        },
+        "wrong_lock": {
+          "successes": 2,
+          "samples": 46,
+          "rate": 0.043478260869565216
+        },
+        "false_lock": {
+          "successes": 1,
+          "samples": 45,
+          "rate": 0.022222222222222223
+        }
+      }
+    },
+    {
+      "gate": -275,
+      "metrics": {
+        "correct_lock": {
+          "successes": 18,
+          "samples": 46,
+          "rate": 0.391304347826087
+        },
+        "wrong_lock": {
+          "successes": 2,
+          "samples": 46,
+          "rate": 0.043478260869565216
+        },
+        "false_lock": {
+          "successes": 1,
+          "samples": 45,
+          "rate": 0.022222222222222223
+        }
+      }
+    },
+    {
+      "gate": -300,
+      "metrics": {
+        "correct_lock": {
+          "successes": 20,
+          "samples": 46,
+          "rate": 0.43478260869565216
+        },
+        "wrong_lock": {
+          "successes": 1,
+          "samples": 46,
+          "rate": 0.021739130434782608
+        },
+        "false_lock": {
+          "successes": 1,
+          "samples": 45,
+          "rate": 0.022222222222222223
+        }
+      }
+    },
+    {
+      "gate": -350,
+      "metrics": {
+        "correct_lock": {
+          "successes": 21,
+          "samples": 46,
+          "rate": 0.45652173913043476
+        },
+        "wrong_lock": {
+          "successes": 2,
+          "samples": 46,
+          "rate": 0.043478260869565216
+        },
+        "false_lock": {
+          "successes": 4,
+          "samples": 45,
+          "rate": 0.08888888888888889
+        }
+      }
+    },
+    {
+      "gate": -400,
+      "metrics": {
+        "correct_lock": {
+          "successes": 21,
+          "samples": 46,
+          "rate": 0.45652173913043476
+        },
+        "wrong_lock": {
+          "successes": 4,
+          "samples": 46,
+          "rate": 0.08695652173913043
+        },
+        "false_lock": {
+          "successes": 5,
+          "samples": 45,
+          "rate": 0.1111111111111111
+        }
+      }
+    },
+    {
+      "gate": -450,
+      "metrics": {
+        "correct_lock": {
+          "successes": 25,
+          "samples": 46,
+          "rate": 0.5434782608695652
+        },
+        "wrong_lock": {
+          "successes": 4,
+          "samples": 46,
+          "rate": 0.08695652173913043
+        },
+        "false_lock": {
+          "successes": 7,
+          "samples": 45,
+          "rate": 0.15555555555555556
+        }
+      }
+    },
+    {
+      "gate": -500,
+      "metrics": {
+        "correct_lock": {
+          "successes": 27,
+          "samples": 46,
+          "rate": 0.5869565217391305
+        },
+        "wrong_lock": {
+          "successes": 3,
+          "samples": 46,
+          "rate": 0.06521739130434782
+        },
+        "false_lock": {
+          "successes": 10,
+          "samples": 45,
+          "rate": 0.2222222222222222
+        }
+      }
+    },
+    {
+      "gate": -600,
+      "metrics": {
+        "correct_lock": {
+          "successes": 26,
+          "samples": 46,
+          "rate": 0.5652173913043478
+        },
+        "wrong_lock": {
+          "successes": 8,
+          "samples": 46,
+          "rate": 0.17391304347826086
+        },
+        "false_lock": {
+          "successes": 17,
+          "samples": 45,
+          "rate": 0.37777777777777777
+        }
+      }
+    },
+    {
+      "gate": -700,
+      "metrics": {
+        "correct_lock": {
+          "successes": 25,
+          "samples": 46,
+          "rate": 0.5434782608695652
+        },
+        "wrong_lock": {
+          "successes": 12,
+          "samples": 46,
+          "rate": 0.2608695652173913
+        },
+        "false_lock": {
+          "successes": 26,
+          "samples": 45,
+          "rate": 0.5777777777777777
+        }
+      }
+    },
+    {
+      "gate": -800,
+      "metrics": {
+        "correct_lock": {
+          "successes": 23,
+          "samples": 46,
+          "rate": 0.5
+        },
+        "wrong_lock": {
+          "successes": 20,
+          "samples": 46,
+          "rate": 0.43478260869565216
+        },
+        "false_lock": {
+          "successes": 30,
+          "samples": 45,
+          "rate": 0.6666666666666666
+        }
+      }
+    },
+    {
+      "gate": -900,
+      "metrics": {
+        "correct_lock": {
+          "successes": 22,
+          "samples": 46,
+          "rate": 0.4782608695652174
+        },
+        "wrong_lock": {
+          "successes": 23,
+          "samples": 46,
+          "rate": 0.5
+        },
+        "false_lock": {
+          "successes": 41,
+          "samples": 45,
+          "rate": 0.9111111111111111
+        }
+      }
+    },
+    {
+      "gate": -1200,
+      "metrics": {
+        "correct_lock": {
+          "successes": 21,
+          "samples": 46,
+          "rate": 0.45652173913043476
+        },
+        "wrong_lock": {
+          "successes": 25,
+          "samples": 46,
+          "rate": 0.5434782608695652
+        },
+        "false_lock": {
+          "successes": 45,
+          "samples": 45,
+          "rate": 1.0
+        }
+      }
+    },
+    {
+      "gate": -32768,
+      "metrics": {
+        "correct_lock": {
+          "successes": 21,
+          "samples": 46,
+          "rate": 0.45652173913043476
+        },
+        "wrong_lock": {
+          "successes": 25,
+          "samples": 46,
+          "rate": 0.5434782608695652
+        },
+        "false_lock": {
+          "successes": 45,
+          "samples": 45,
+          "rate": 1.0
+        }
+      }
+    }
+  ],
+  "sources_sha256": {
+    "tools/z7det/review/larger-spike-predictions.jsonl": "e1dbbb17d38ce21a58d3db677880e150de2226615f6ea96dfb7382fd7cb1dc4d",
+    "tools/z7det/models/bird_dropin.h": "69377aa69ccf02d8fa31b84fc405331edd2b4a3b1ed3660d18d6a6052013059e"
+  },
+  "dataset_sha256": {
+    "tiles.npy": "32590c2a7fb083536550c5654ddeee0f9607e2572acf5b9597121fd9a77ac946",
+    "heads.npy": "21feb0a70ef59cccfcf1947c25a09ebecbb3c651165ef5d37161765d6ae1ccdb",
+    "ign.npy": "f9c65fddb053f4a40dd8a8a0edadc7febeaa119b760d7abf0bee3e7d52ea0df4",
+    "samples.jsonl": "d2c51ecb79b50ddce1ba8c4b4a43ed6612e056db6067788713369bdfe724619f"
+  },
+  "trial_header_sha256": "11bb71d1a8c59e88d43bb83a5807667d08d20075cdc157312abbea3785961eb5",
+  "unchanged_weights": true,
+  "newly_correct": [
+    4,
+    115,
+    128
+  ],
+  "lost_correct": [],
+  "changed_frames": [
+    3,
+    4,
+    64,
+    113,
+    115,
+    123,
+    128
+  ],
+  "limitations": [
+    "First passing tile wins; lowering a gate can change an existing lock to a different candidate.",
+    "White reference boxes in the review sheets were annotations, not model predictions.",
+    "Provisional labels and exposed data; do not claim independent accuracy or zero risk."
+  ]
+}

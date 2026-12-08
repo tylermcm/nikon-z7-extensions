@@ -234,7 +234,18 @@ def run_train(a):
     else:
         with torch.no_grad():
             net.convs[14].bias[0] = -8.0
-    opt = torch.optim.AdamW(net.parameters(), lr=a.lr, weight_decay=1e-4)
+    if getattr(a, 'score_only', False):
+        if a.width != 1 or not a.init:
+            raise ValueError('score-only tuning requires width 1 and --init')
+        for parameter in net.parameters():parameter.requires_grad_(False)
+        final = net.convs[14]
+        for parameter in (final.weight, final.bias):
+            parameter.requires_grad_(True)
+            mask = torch.zeros_like(parameter); mask[0] = 1
+            parameter.register_hook(lambda grad, mask=mask: grad * mask)
+    # Disable decay for score-only tuning so frozen coordinate rows cannot drift.
+    opt = torch.optim.AdamW((p for p in net.parameters() if p.requires_grad), lr=a.lr,
+                           weight_decay=0 if getattr(a, 'score_only', False) else 1e-4)
     steps_ep = len(T) // a.bs
     total = steps_ep * a.epochs
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=a.lr, total_steps=total, pct_start=0.05, final_div_factor=50)
@@ -308,6 +319,7 @@ def main():
     ap.add_argument('--lr', type=float, default=4e-3)
     ap.add_argument('--seed', type=int, default=0)
     ap.add_argument('--tag', default='z7det')
+    ap.add_argument('--score-only', action='store_true', help='Tune final confidence row only; keep backbone/coordinate parameters fixed')
     ap.add_argument('--topk', type=int, default=0)
     ap.add_argument('--width', type=float, default=1.0)
     ap.add_argument('--topw', type=float, default=0.5)

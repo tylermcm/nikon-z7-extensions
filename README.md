@@ -1,5 +1,7 @@
 # Nikon Z7 Extensions — Starlight View, Pixel Shift, Trap Focus, Shutter Sound and Custom Grids for the Original Nikon Z7
 
+[Bird AF research report and visual results](notes/subject-detection/AF_RESEARCH_REPORT.md) — upstream comparison, threshold trials, user-reviewed head localizations, and confidence-training results.
+
 *Formerly known as WonderLanternZ7.*
 
 Experimental, source-only firmware extensions for the **original Nikon Z7

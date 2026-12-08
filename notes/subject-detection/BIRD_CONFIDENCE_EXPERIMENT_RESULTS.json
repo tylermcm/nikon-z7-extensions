@@ -1,0 +1,1083 @@
+{
+  "protocol": "Observer/source-disjoint internal holdout; exposed development photos, provisional labels, not blind external validation.",
+  "selected": "seed0",
+  "selection": {
+    "released": {
+      "gate": -107,
+      "metrics": {
+        "correct_lock": {
+          "successes": 3,
+          "samples": 8,
+          "rate": 0.375
+        },
+        "wrong_lock": {
+          "successes": 0,
+          "samples": 8,
+          "rate": 0.0
+        },
+        "false_lock": {
+          "successes": 0,
+          "samples": 8,
+          "rate": 0.0
+        }
+      },
+      "header_sha256": "69377aa69ccf02d8fa31b84fc405331edd2b4a3b1ed3660d18d6a6052013059e"
+    },
+    "seed0": {
+      "gate": -119,
+      "metrics": {
+        "correct_lock": {
+          "successes": 3,
+          "samples": 8,
+          "rate": 0.375
+        },
+        "wrong_lock": {
+          "successes": 0,
+          "samples": 8,
+          "rate": 0.0
+        },
+        "false_lock": {
+          "successes": 0,
+          "samples": 8,
+          "rate": 0.0
+        }
+      },
+      "header_sha256": "d4ca0042812e4246efc462829957e92be4fc7fc4dee3411af6b4aa576c751c85"
+    },
+    "seed1": {
+      "gate": -120,
+      "metrics": {
+        "correct_lock": {
+          "successes": 3,
+          "samples": 8,
+          "rate": 0.375
+        },
+        "wrong_lock": {
+          "successes": 0,
+          "samples": 8,
+          "rate": 0.0
+        },
+        "false_lock": {
+          "successes": 0,
+          "samples": 8,
+          "rate": 0.0
+        }
+      },
+      "header_sha256": "b620adc4516079084708b65c512dc0c655298b9e7ef2c2d38815b02238623460"
+    },
+    "seed2": {
+      "gate": -119,
+      "metrics": {
+        "correct_lock": {
+          "successes": 3,
+          "samples": 8,
+          "rate": 0.375
+        },
+        "wrong_lock": {
+          "successes": 0,
+          "samples": 8,
+          "rate": 0.0
+        },
+        "false_lock": {
+          "successes": 0,
+          "samples": 8,
+          "rate": 0.0
+        }
+      },
+      "header_sha256": "99477cbf39c54378ef1a3e616ef8b53d354abb15fbca23aeb900e978dec126ec"
+    },
+    "full-seed0": {
+      "gate": -84,
+      "metrics": {
+        "correct_lock": {
+          "successes": 3,
+          "samples": 8,
+          "rate": 0.375
+        },
+        "wrong_lock": {
+          "successes": 0,
+          "samples": 8,
+          "rate": 0.0
+        },
+        "false_lock": {
+          "successes": 0,
+          "samples": 8,
+          "rate": 0.0
+        }
+      },
+      "header_sha256": "629af345f184f365b5e26a61782be3dd7281e1fd626bf34c5407960c98796bad"
+    }
+  },
+  "validation": {
+    "seed0": {
+      "gate": -658,
+      "n_pos": 63,
+      "n_neg": 101,
+      "recall": 0.5873016119003296,
+      "top1": 0.5873016119003296,
+      "neg_fp": 0.09900990128517151,
+      "pos_wrong": 0.1111111119389534,
+      "side_ratio_med": 1.1851851851851851,
+      "recall@fp0.005": 0.4285714328289032,
+      "recall@fp0.01": 0.5396825671195984,
+      "recall@fp0.02": 0.5555555820465088,
+      "recall@fp0.05": 0.5873016119003296,
+      "recall@fp0.1": 0.5873016119003296,
+      "recall@fp0.2": 0.5873016119003296,
+      "recall@fp0.35": 0.5873016119003296,
+      "recall_4_12": 0.0,
+      "recall_12_24": 0.0,
+      "recall_24_48": 0.5438596606254578,
+      "recall_48_104": 1.0,
+      "ep": 0,
+      "t": 2,
+      "loss": [
+        2.9445,
+        1.3373,
+        1.0605
+      ]
+    },
+    "seed1": {
+      "gate": -659,
+      "n_pos": 63,
+      "n_neg": 101,
+      "recall": 0.5873016119003296,
+      "top1": 0.5873016119003296,
+      "neg_fp": 0.09900990128517151,
+      "pos_wrong": 0.1111111119389534,
+      "side_ratio_med": 1.1851851851851851,
+      "recall@fp0.005": 0.4285714328289032,
+      "recall@fp0.01": 0.5396825671195984,
+      "recall@fp0.02": 0.5555555820465088,
+      "recall@fp0.05": 0.5873016119003296,
+      "recall@fp0.1": 0.5873016119003296,
+      "recall@fp0.2": 0.5873016119003296,
+      "recall@fp0.35": 0.5873016119003296,
+      "recall_4_12": 0.0,
+      "recall_12_24": 0.0,
+      "recall_24_48": 0.5438596606254578,
+      "recall_48_104": 1.0,
+      "ep": 0,
+      "t": 4,
+      "loss": [
+        2.2649,
+        1.3724,
+        0.9981
+      ]
+    },
+    "seed2": {
+      "gate": -657,
+      "n_pos": 63,
+      "n_neg": 101,
+      "recall": 0.5873016119003296,
+      "top1": 0.5873016119003296,
+      "neg_fp": 0.09900990128517151,
+      "pos_wrong": 0.1111111119389534,
+      "side_ratio_med": 1.1851851851851851,
+      "recall@fp0.005": 0.4285714328289032,
+      "recall@fp0.01": 0.5396825671195984,
+      "recall@fp0.02": 0.5555555820465088,
+      "recall@fp0.05": 0.5873016119003296,
+      "recall@fp0.1": 0.5873016119003296,
+      "recall@fp0.2": 0.5873016119003296,
+      "recall@fp0.35": 0.5873016119003296,
+      "recall_4_12": 0.0,
+      "recall_12_24": 0.0,
+      "recall_24_48": 0.5438596606254578,
+      "recall_48_104": 1.0,
+      "ep": 0,
+      "t": 2,
+      "loss": [
+        2.0062,
+        1.4073,
+        1.2657
+      ]
+    },
+    "full-seed0": {
+      "gate": -593,
+      "n_pos": 63,
+      "n_neg": 101,
+      "recall": 0.5714285969734192,
+      "top1": 0.5714285969734192,
+      "neg_fp": 0.09900990128517151,
+      "pos_wrong": 0.1269841343164444,
+      "side_ratio_med": 1.0740740740740742,
+      "recall@fp0.005": 0.4285714328289032,
+      "recall@fp0.01": 0.5396825671195984,
+      "recall@fp0.02": 0.5714285969734192,
+      "recall@fp0.05": 0.5714285969734192,
+      "recall@fp0.1": 0.5714285969734192,
+      "recall@fp0.2": 0.5714285969734192,
+      "recall@fp0.35": 0.5714285969734192,
+      "recall_4_12": 0.0,
+      "recall_12_24": 0.0,
+      "recall_24_48": 0.5263158082962036,
+      "recall_48_104": 1.0,
+      "ep": 0,
+      "t": 4,
+      "loss": [
+        2.9445,
+        1.3373,
+        1.0605
+      ]
+    }
+  },
+  "results": {
+    "train": {
+      "released": {
+        "frozen_gate": -107,
+        "metrics": {
+          "correct_lock": {
+            "successes": 5,
+            "samples": 22,
+            "rate": 0.22727272727272727
+          },
+          "wrong_lock": {
+            "successes": 0,
+            "samples": 22,
+            "rate": 0.0
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 19,
+            "rate": 0.0
+          }
+        },
+        "fixed_released_gate": -250,
+        "fixed_gate_metrics": {
+          "correct_lock": {
+            "successes": 5,
+            "samples": 22,
+            "rate": 0.22727272727272727
+          },
+          "wrong_lock": {
+            "successes": 0,
+            "samples": 22,
+            "rate": 0.0
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 19,
+            "rate": 0.0
+          }
+        },
+        "reviewed_examples": {
+          "fixed_gate_correct": 0,
+          "frozen_gate_correct": 0,
+          "frames": 11
+        }
+      },
+      "seed0": {
+        "frozen_gate": -119,
+        "metrics": {
+          "correct_lock": {
+            "successes": 5,
+            "samples": 22,
+            "rate": 0.22727272727272727
+          },
+          "wrong_lock": {
+            "successes": 0,
+            "samples": 22,
+            "rate": 0.0
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 19,
+            "rate": 0.0
+          }
+        },
+        "fixed_released_gate": -250,
+        "fixed_gate_metrics": {
+          "correct_lock": {
+            "successes": 5,
+            "samples": 22,
+            "rate": 0.22727272727272727
+          },
+          "wrong_lock": {
+            "successes": 0,
+            "samples": 22,
+            "rate": 0.0
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 19,
+            "rate": 0.0
+          }
+        },
+        "reviewed_examples": {
+          "fixed_gate_correct": 0,
+          "frozen_gate_correct": 0,
+          "frames": 11
+        }
+      },
+      "seed1": {
+        "frozen_gate": -120,
+        "metrics": {
+          "correct_lock": {
+            "successes": 5,
+            "samples": 22,
+            "rate": 0.22727272727272727
+          },
+          "wrong_lock": {
+            "successes": 0,
+            "samples": 22,
+            "rate": 0.0
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 19,
+            "rate": 0.0
+          }
+        },
+        "fixed_released_gate": -250,
+        "fixed_gate_metrics": {
+          "correct_lock": {
+            "successes": 5,
+            "samples": 22,
+            "rate": 0.22727272727272727
+          },
+          "wrong_lock": {
+            "successes": 0,
+            "samples": 22,
+            "rate": 0.0
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 19,
+            "rate": 0.0
+          }
+        },
+        "reviewed_examples": {
+          "fixed_gate_correct": 0,
+          "frozen_gate_correct": 0,
+          "frames": 11
+        }
+      },
+      "seed2": {
+        "frozen_gate": -119,
+        "metrics": {
+          "correct_lock": {
+            "successes": 5,
+            "samples": 22,
+            "rate": 0.22727272727272727
+          },
+          "wrong_lock": {
+            "successes": 0,
+            "samples": 22,
+            "rate": 0.0
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 19,
+            "rate": 0.0
+          }
+        },
+        "fixed_released_gate": -250,
+        "fixed_gate_metrics": {
+          "correct_lock": {
+            "successes": 5,
+            "samples": 22,
+            "rate": 0.22727272727272727
+          },
+          "wrong_lock": {
+            "successes": 0,
+            "samples": 22,
+            "rate": 0.0
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 19,
+            "rate": 0.0
+          }
+        },
+        "reviewed_examples": {
+          "fixed_gate_correct": 0,
+          "frozen_gate_correct": 0,
+          "frames": 11
+        }
+      },
+      "full-seed0": {
+        "frozen_gate": -84,
+        "metrics": {
+          "correct_lock": {
+            "successes": 5,
+            "samples": 22,
+            "rate": 0.22727272727272727
+          },
+          "wrong_lock": {
+            "successes": 0,
+            "samples": 22,
+            "rate": 0.0
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 19,
+            "rate": 0.0
+          }
+        },
+        "fixed_released_gate": -250,
+        "fixed_gate_metrics": {
+          "correct_lock": {
+            "successes": 6,
+            "samples": 22,
+            "rate": 0.2727272727272727
+          },
+          "wrong_lock": {
+            "successes": 0,
+            "samples": 22,
+            "rate": 0.0
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 19,
+            "rate": 0.0
+          }
+        },
+        "reviewed_examples": {
+          "fixed_gate_correct": 1,
+          "frozen_gate_correct": 0,
+          "frames": 11
+        }
+      }
+    },
+    "test": {
+      "released": {
+        "frozen_gate": -107,
+        "metrics": {
+          "correct_lock": {
+            "successes": 4,
+            "samples": 8,
+            "rate": 0.5
+          },
+          "wrong_lock": {
+            "successes": 0,
+            "samples": 8,
+            "rate": 0.0
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 10,
+            "rate": 0.0
+          }
+        },
+        "fixed_released_gate": -250,
+        "fixed_gate_metrics": {
+          "correct_lock": {
+            "successes": 4,
+            "samples": 8,
+            "rate": 0.5
+          },
+          "wrong_lock": {
+            "successes": 1,
+            "samples": 8,
+            "rate": 0.125
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 10,
+            "rate": 0.0
+          }
+        }
+      },
+      "seed0": {
+        "frozen_gate": -119,
+        "metrics": {
+          "correct_lock": {
+            "successes": 4,
+            "samples": 8,
+            "rate": 0.5
+          },
+          "wrong_lock": {
+            "successes": 0,
+            "samples": 8,
+            "rate": 0.0
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 10,
+            "rate": 0.0
+          }
+        },
+        "fixed_released_gate": -250,
+        "fixed_gate_metrics": {
+          "correct_lock": {
+            "successes": 4,
+            "samples": 8,
+            "rate": 0.5
+          },
+          "wrong_lock": {
+            "successes": 0,
+            "samples": 8,
+            "rate": 0.0
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 10,
+            "rate": 0.0
+          }
+        }
+      },
+      "seed1": {
+        "frozen_gate": -120,
+        "metrics": {
+          "correct_lock": {
+            "successes": 4,
+            "samples": 8,
+            "rate": 0.5
+          },
+          "wrong_lock": {
+            "successes": 0,
+            "samples": 8,
+            "rate": 0.0
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 10,
+            "rate": 0.0
+          }
+        },
+        "fixed_released_gate": -250,
+        "fixed_gate_metrics": {
+          "correct_lock": {
+            "successes": 4,
+            "samples": 8,
+            "rate": 0.5
+          },
+          "wrong_lock": {
+            "successes": 0,
+            "samples": 8,
+            "rate": 0.0
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 10,
+            "rate": 0.0
+          }
+        }
+      },
+      "seed2": {
+        "frozen_gate": -119,
+        "metrics": {
+          "correct_lock": {
+            "successes": 4,
+            "samples": 8,
+            "rate": 0.5
+          },
+          "wrong_lock": {
+            "successes": 0,
+            "samples": 8,
+            "rate": 0.0
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 10,
+            "rate": 0.0
+          }
+        },
+        "fixed_released_gate": -250,
+        "fixed_gate_metrics": {
+          "correct_lock": {
+            "successes": 4,
+            "samples": 8,
+            "rate": 0.5
+          },
+          "wrong_lock": {
+            "successes": 0,
+            "samples": 8,
+            "rate": 0.0
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 10,
+            "rate": 0.0
+          }
+        }
+      },
+      "full-seed0": {
+        "frozen_gate": -84,
+        "metrics": {
+          "correct_lock": {
+            "successes": 4,
+            "samples": 8,
+            "rate": 0.5
+          },
+          "wrong_lock": {
+            "successes": 0,
+            "samples": 8,
+            "rate": 0.0
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 10,
+            "rate": 0.0
+          }
+        },
+        "fixed_released_gate": -250,
+        "fixed_gate_metrics": {
+          "correct_lock": {
+            "successes": 4,
+            "samples": 8,
+            "rate": 0.5
+          },
+          "wrong_lock": {
+            "successes": 1,
+            "samples": 8,
+            "rate": 0.125
+          },
+          "false_lock": {
+            "successes": 0,
+            "samples": 10,
+            "rate": 0.0
+          }
+        }
+      }
+    }
+  },
+  "score_only_variants_verified_unchanged_backbone_and_coordinates": true,
+  "selected_training_mode": "score-only",
+  "caveats": [
+    "Only 8 selection negative photos: 10% target rounds to zero allowed selection false locks.",
+    "Only 8 positive/10 negative test photos; no broad generalization claim.",
+    "Changing scores can change which spatial cell/tile wins even with coordinate parameters frozen."
+  ],
+  "split": {
+    "reviewed": [
+      5,
+      18,
+      30,
+      31,
+      32,
+      78,
+      91,
+      114,
+      115,
+      122,
+      128
+    ],
+    "splits": {
+      "train": [
+        1,
+        5,
+        12,
+        18,
+        22,
+        24,
+        30,
+        31,
+        32,
+        36,
+        46,
+        78,
+        82,
+        88,
+        90,
+        91,
+        93,
+        95,
+        114,
+        115,
+        122,
+        128,
+        141,
+        142,
+        153,
+        154,
+        155,
+        156,
+        157,
+        159,
+        165,
+        167,
+        168,
+        169,
+        170,
+        171,
+        173,
+        175,
+        183,
+        184,
+        185
+      ],
+      "validation": [
+        4,
+        33,
+        35,
+        42,
+        68,
+        84,
+        127,
+        137,
+        160,
+        161,
+        162,
+        166,
+        179,
+        180,
+        181,
+        182
+      ],
+      "selection": [
+        13,
+        21,
+        34,
+        38,
+        73,
+        80,
+        92,
+        120,
+        158,
+        163,
+        164,
+        172,
+        174,
+        176,
+        177,
+        178
+      ],
+      "test": [
+        6,
+        14,
+        20,
+        40,
+        50,
+        87,
+        108,
+        130,
+        143,
+        144,
+        145,
+        146,
+        147,
+        148,
+        149,
+        150,
+        151,
+        152
+      ]
+    },
+    "counts": {
+      "train": [
+        22,
+        19
+      ],
+      "validation": [
+        8,
+        8
+      ],
+      "selection": [
+        8,
+        8
+      ],
+      "test": [
+        8,
+        10
+      ]
+    },
+    "protocol": "User examples forced into training. Observer-grouped photo-disjoint internal development splits; all photos previously exposed. Frozen before tuning."
+  },
+  "input_and_command_record": {
+    "commands": [
+      [
+        "/workspace/nikon-z7-extensions/.venv/bin/python",
+        "tools/z7det/train.py",
+        "train",
+        "--data",
+        ".private/bird-confidence-02/train-tiles",
+        "--val",
+        ".private/bird-confidence-02/validation-tiles",
+        "--init",
+        "tools/z7det/models/bird_dropin.h",
+        "--out",
+        ".private/bird-confidence-02/seed0",
+        "--epochs",
+        "20",
+        "--bs",
+        "32",
+        "--lr",
+        "0.0005",
+        "--fp",
+        "0.1",
+        "--seed",
+        "0",
+        "--score-only",
+        "--topk",
+        "1",
+        "--topw",
+        "0.1",
+        "--tag",
+        "confidence-only-seed0"
+      ],
+      [
+        "/workspace/nikon-z7-extensions/.venv/bin/python",
+        "tools/z7det/train.py",
+        "train",
+        "--data",
+        ".private/bird-confidence-02/train-tiles",
+        "--val",
+        ".private/bird-confidence-02/validation-tiles",
+        "--init",
+        "tools/z7det/models/bird_dropin.h",
+        "--out",
+        ".private/bird-confidence-02/seed1",
+        "--epochs",
+        "20",
+        "--bs",
+        "32",
+        "--lr",
+        "0.0005",
+        "--fp",
+        "0.1",
+        "--seed",
+        "1",
+        "--score-only",
+        "--topk",
+        "1",
+        "--topw",
+        "0.1",
+        "--tag",
+        "confidence-only-seed1"
+      ],
+      [
+        "/workspace/nikon-z7-extensions/.venv/bin/python",
+        "tools/z7det/train.py",
+        "train",
+        "--data",
+        ".private/bird-confidence-02/train-tiles",
+        "--val",
+        ".private/bird-confidence-02/validation-tiles",
+        "--init",
+        "tools/z7det/models/bird_dropin.h",
+        "--out",
+        ".private/bird-confidence-02/seed2",
+        "--epochs",
+        "20",
+        "--bs",
+        "32",
+        "--lr",
+        "0.0005",
+        "--fp",
+        "0.1",
+        "--seed",
+        "2",
+        "--score-only",
+        "--topk",
+        "1",
+        "--topw",
+        "0.1",
+        "--tag",
+        "confidence-only-seed2"
+      ]
+    ],
+    "status": "training_completed",
+    "protocol": "Freeze backbone and coordinate channels; train final score row only; validation chooses checkpoint; selection gates; source/observer-disjoint development holdout",
+    "code_sha256": {
+      "train.py": "c828debc8ee01fa4c3e6349497654b25e36a071f951ad77b6ebfeef554b7f042",
+      "zdet.py": "7e22871adc178c81b33168857ca211b4374c8300a8710ad74726ce0a3a716dca",
+      "confidence_prepare.py": "8968d82612fdf1e7dd17545670e91830c86006bcb12805e144eb562aa4ad89e4"
+    },
+    "split": {
+      "reviewed": [
+        5,
+        18,
+        30,
+        31,
+        32,
+        78,
+        91,
+        114,
+        115,
+        122,
+        128
+      ],
+      "splits": {
+        "train": [
+          1,
+          5,
+          12,
+          18,
+          22,
+          24,
+          30,
+          31,
+          32,
+          36,
+          46,
+          78,
+          82,
+          88,
+          90,
+          91,
+          93,
+          95,
+          114,
+          115,
+          122,
+          128,
+          141,
+          142,
+          153,
+          154,
+          155,
+          156,
+          157,
+          159,
+          165,
+          167,
+          168,
+          169,
+          170,
+          171,
+          173,
+          175,
+          183,
+          184,
+          185
+        ],
+        "validation": [
+          4,
+          33,
+          35,
+          42,
+          68,
+          84,
+          127,
+          137,
+          160,
+          161,
+          162,
+          166,
+          179,
+          180,
+          181,
+          182
+        ],
+        "selection": [
+          13,
+          21,
+          34,
+          38,
+          73,
+          80,
+          92,
+          120,
+          158,
+          163,
+          164,
+          172,
+          174,
+          176,
+          177,
+          178
+        ],
+        "test": [
+          6,
+          14,
+          20,
+          40,
+          50,
+          87,
+          108,
+          130,
+          143,
+          144,
+          145,
+          146,
+          147,
+          148,
+          149,
+          150,
+          151,
+          152
+        ]
+      },
+      "counts": {
+        "train": [
+          22,
+          19
+        ],
+        "validation": [
+          8,
+          8
+        ],
+        "selection": [
+          8,
+          8
+        ],
+        "test": [
+          8,
+          10
+        ]
+      },
+      "protocol": "User examples forced into training. Observer-grouped photo-disjoint internal development splits; all photos previously exposed. Frozen before tuning."
+    },
+    "initial_header_sha256": "69377aa69ccf02d8fa31b84fc405331edd2b4a3b1ed3660d18d6a6052013059e",
+    "input_sha256": {
+      ".private/bird-confidence-02/train-tiles/heads.npy": "966b9705da0a04f291b2cfd7e550cc868750f634ca68f40c5c5bd46499ce8223",
+      ".private/bird-confidence-02/train-tiles/meta.json": "114263ef1c77156309b54762ac0733a16f547e4f342f372a99b365f8a33a5c5c",
+      ".private/bird-confidence-02/train-tiles/samples.jsonl": "9d450ac1d5454a7cb8b5243d9521e45dfabc761fabacb51dbabab42a636453c7",
+      ".private/bird-confidence-02/train-tiles/tiles.npy": "8005e39a149756f31ab28b5e8602147dadfc52ac16011d8adeae0dbbed232065",
+      ".private/bird-confidence-02/train-tiles/sources.json": "189cda3e9a5f114a45b17e7dcaa266d26a79644cfae6ec103596aa4215976680",
+      ".private/bird-confidence-02/train-tiles/ign.npy": "600895dd704ac546f93cff71e05a3bf781ee508a690dd5caa3fb438fb618cddb",
+      ".private/bird-confidence-02/validation-tiles/heads.npy": "605aea28bcf9f482663f13da17c2ca68b3452d3cae1edabc88ac4187e0733f57",
+      ".private/bird-confidence-02/validation-tiles/meta.json": "fec9527276beb5185fec5adc1604e5e720162aadd29899d5303b804295956dfc",
+      ".private/bird-confidence-02/validation-tiles/samples.jsonl": "98ee53eedd1ca00ebec450abfd3ab7e2031262888e0285f019aff311f4705317",
+      ".private/bird-confidence-02/validation-tiles/tiles.npy": "1fe1f6e3726fae46065c2086a1e936e1294a8e8ae455d1b1c946a7d62942eca8",
+      ".private/bird-confidence-02/validation-tiles/sources.json": "60084af38484170fa771071af3d370fbc52cce43cac6b98b2d4e9691251e303e",
+      ".private/bird-confidence-02/validation-tiles/ign.npy": "bc55455fc5026c2f559ed36ce0b4be385eeb3ffdcdd1edfba2db67390b823758",
+      ".private/bird-confidence-02/selection/heads.npy": "1ffa939eedd9737044e708e93ca2711c3c2864dedcd88593b7ae9210a27e6488",
+      ".private/bird-confidence-02/selection/meta.json": "4878483722544ad8aecd3ceea006e466f6530304816ee5c1f2ce060678ff9bd1",
+      ".private/bird-confidence-02/selection/samples.jsonl": "d157e0066eda66ab36073cbd0554d0e9a8e1cafd3f078b53bfd5c1678c509592",
+      ".private/bird-confidence-02/selection/tiles.npy": "0629d5239d99a0fc9272faa3d219da3f89492c5b5ee4502ab81f245c90900084",
+      ".private/bird-confidence-02/selection/sources.json": "c766c0a12dafa9d6cf413ac95bf899020463d90b725e7413b572ec6f970059d7",
+      ".private/bird-confidence-02/selection/ign.npy": "1e2e0b051faece1919c3eae06698d48c426cb8cec4125e642275d85aefc942b1",
+      ".private/bird-confidence-02/test/heads.npy": "32f9a53d6ab908880e83053ea1736a0087af4ec5b410ee261d13513785b4be3f",
+      ".private/bird-confidence-02/test/meta.json": "154b9ac7458c8cff791c7dcf99495bf3f5b00ee8e50880b36d84a2a06a2675ce",
+      ".private/bird-confidence-02/test/samples.jsonl": "44179155c97edb9eab16332c72492e8a066fef1d266390b68092fdefe58f56de",
+      ".private/bird-confidence-02/test/tiles.npy": "2b35df2ca26063e9e8028f3f45daa654bc4be02a1586f98e931fd0f53640f61e",
+      ".private/bird-confidence-02/test/sources.json": "c71919f6e8cbd6f7c627cd367fc41b92b739c041fee1f85299e0c5e4590107ff",
+      ".private/bird-confidence-02/test/ign.npy": "73618ce6c5ec11001a7268760d45158d6683b083b711539f901936edc3b66375"
+    }
+  },
+  "full_control": {
+    "command": [
+      "/workspace/nikon-z7-extensions/.venv/bin/python",
+      "tools/z7det/train.py",
+      "train",
+      "--data",
+      ".private/bird-confidence-02/train-tiles",
+      "--val",
+      ".private/bird-confidence-02/validation-tiles",
+      "--init",
+      "tools/z7det/models/bird_dropin.h",
+      "--out",
+      ".private/bird-confidence-02/full-seed0",
+      "--epochs",
+      "10",
+      "--bs",
+      "32",
+      "--lr",
+      "0.0001",
+      "--fp",
+      "0.1",
+      "--seed",
+      "0",
+      "--topk",
+      "1",
+      "--topw",
+      "0.1",
+      "--tag",
+      "full-finetune-control"
+    ],
+    "status": "training_completed",
+    "protocol": "Predeclared before selection/test evaluation: full-network low-learning-rate control, same frozen splits. Candidate selection by validation recall, ties favor earlier score-only variants.",
+    "train_code_sha256": "c828debc8ee01fa4c3e6349497654b25e36a071f951ad77b6ebfeef554b7f042"
+  },
+  "holdout_negative_observer_groups": 1,
+  "frame91_score": {
+    "released": -587,
+    "seed0": -595,
+    "seed1": -595,
+    "seed2": -594,
+    "full-seed0": -528
+  }
+}

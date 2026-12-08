@@ -1,0 +1,8 @@
+frames 64 gate -119
+header round trip exact: True
+frames 64 max |sum| 76763960 (int32 limit 2147483647)
+C == numpy outputs: True
+C == numpy picks:   True
+C == torch float64 (cpu): True
+QAT twin max |diff| 0, cells differing 0.0000%
+EXACT

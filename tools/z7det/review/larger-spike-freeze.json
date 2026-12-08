@@ -1,0 +1,10 @@
+{
+  "manifest_sha256": "d2c51ecb79b50ddce1ba8c4b4a43ed6612e056db6067788713369bdfe724619f",
+  "frames": 186,
+  "bird_frames": 141,
+  "negative_frames": 45,
+  "bird_subset_protocol": "First 48 by SHA256(z7det-blind-pilot-v1:SOURCE) among initial 141 downloaded bird frames, frozen before predictions",
+  "negative_protocol": "12 latest-id research-grade CC0 observations each of Plantae/Mammalia/Insecta/Fungi; two unsupported formats and one exact duplicate excluded; remaining 45 inspected before negative inference",
+  "annotations": "46 positive, 2 ignore-only, 45 bird-free, 93 unlabeled; assistant single-pass provisional",
+  "thresholds": "all shipped, unchanged; no calibration or fitting"
+}

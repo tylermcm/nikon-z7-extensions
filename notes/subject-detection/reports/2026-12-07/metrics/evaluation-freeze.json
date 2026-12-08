@@ -1,0 +1,226 @@
+{
+  "chosen_by_validation": "seed0",
+  "validation": {
+    "seed0": {
+      "gate": -658,
+      "n_pos": 63,
+      "n_neg": 101,
+      "recall": 0.5873016119003296,
+      "top1": 0.5873016119003296,
+      "neg_fp": 0.09900990128517151,
+      "pos_wrong": 0.1111111119389534,
+      "side_ratio_med": 1.1851851851851851,
+      "recall@fp0.005": 0.4285714328289032,
+      "recall@fp0.01": 0.5396825671195984,
+      "recall@fp0.02": 0.5555555820465088,
+      "recall@fp0.05": 0.5873016119003296,
+      "recall@fp0.1": 0.5873016119003296,
+      "recall@fp0.2": 0.5873016119003296,
+      "recall@fp0.35": 0.5873016119003296,
+      "recall_4_12": 0.0,
+      "recall_12_24": 0.0,
+      "recall_24_48": 0.5438596606254578,
+      "recall_48_104": 1.0,
+      "ep": 0,
+      "t": 2,
+      "loss": [
+        2.9445,
+        1.3373,
+        1.0605
+      ]
+    },
+    "seed1": {
+      "gate": -659,
+      "n_pos": 63,
+      "n_neg": 101,
+      "recall": 0.5873016119003296,
+      "top1": 0.5873016119003296,
+      "neg_fp": 0.09900990128517151,
+      "pos_wrong": 0.1111111119389534,
+      "side_ratio_med": 1.1851851851851851,
+      "recall@fp0.005": 0.4285714328289032,
+      "recall@fp0.01": 0.5396825671195984,
+      "recall@fp0.02": 0.5555555820465088,
+      "recall@fp0.05": 0.5873016119003296,
+      "recall@fp0.1": 0.5873016119003296,
+      "recall@fp0.2": 0.5873016119003296,
+      "recall@fp0.35": 0.5873016119003296,
+      "recall_4_12": 0.0,
+      "recall_12_24": 0.0,
+      "recall_24_48": 0.5438596606254578,
+      "recall_48_104": 1.0,
+      "ep": 0,
+      "t": 4,
+      "loss": [
+        2.2649,
+        1.3724,
+        0.9981
+      ]
+    },
+    "seed2": {
+      "gate": -657,
+      "n_pos": 63,
+      "n_neg": 101,
+      "recall": 0.5873016119003296,
+      "top1": 0.5873016119003296,
+      "neg_fp": 0.09900990128517151,
+      "pos_wrong": 0.1111111119389534,
+      "side_ratio_med": 1.1851851851851851,
+      "recall@fp0.005": 0.4285714328289032,
+      "recall@fp0.01": 0.5396825671195984,
+      "recall@fp0.02": 0.5555555820465088,
+      "recall@fp0.05": 0.5873016119003296,
+      "recall@fp0.1": 0.5873016119003296,
+      "recall@fp0.2": 0.5873016119003296,
+      "recall@fp0.35": 0.5873016119003296,
+      "recall_4_12": 0.0,
+      "recall_12_24": 0.0,
+      "recall_24_48": 0.5438596606254578,
+      "recall_48_104": 1.0,
+      "ep": 0,
+      "t": 2,
+      "loss": [
+        2.0062,
+        1.4073,
+        1.2657
+      ]
+    },
+    "full-seed0": {
+      "gate": -593,
+      "n_pos": 63,
+      "n_neg": 101,
+      "recall": 0.5714285969734192,
+      "top1": 0.5714285969734192,
+      "neg_fp": 0.09900990128517151,
+      "pos_wrong": 0.1269841343164444,
+      "side_ratio_med": 1.0740740740740742,
+      "recall@fp0.005": 0.4285714328289032,
+      "recall@fp0.01": 0.5396825671195984,
+      "recall@fp0.02": 0.5714285969734192,
+      "recall@fp0.05": 0.5714285969734192,
+      "recall@fp0.1": 0.5714285969734192,
+      "recall@fp0.2": 0.5714285969734192,
+      "recall@fp0.35": 0.5714285969734192,
+      "recall_4_12": 0.0,
+      "recall_12_24": 0.0,
+      "recall_24_48": 0.5263158082962036,
+      "recall_48_104": 1.0,
+      "ep": 0,
+      "t": 4,
+      "loss": [
+        2.9445,
+        1.3373,
+        1.0605
+      ]
+    }
+  },
+  "target_false_lock": 0.1,
+  "selection": {
+    "released": {
+      "gate": -107,
+      "metrics": {
+        "correct_lock": {
+          "successes": 3,
+          "samples": 8,
+          "rate": 0.375
+        },
+        "wrong_lock": {
+          "successes": 0,
+          "samples": 8,
+          "rate": 0.0
+        },
+        "false_lock": {
+          "successes": 0,
+          "samples": 8,
+          "rate": 0.0
+        }
+      },
+      "header_sha256": "69377aa69ccf02d8fa31b84fc405331edd2b4a3b1ed3660d18d6a6052013059e"
+    },
+    "seed0": {
+      "gate": -119,
+      "metrics": {
+        "correct_lock": {
+          "successes": 3,
+          "samples": 8,
+          "rate": 0.375
+        },
+        "wrong_lock": {
+          "successes": 0,
+          "samples": 8,
+          "rate": 0.0
+        },
+        "false_lock": {
+          "successes": 0,
+          "samples": 8,
+          "rate": 0.0
+        }
+      },
+      "header_sha256": "d4ca0042812e4246efc462829957e92be4fc7fc4dee3411af6b4aa576c751c85"
+    },
+    "seed1": {
+      "gate": -120,
+      "metrics": {
+        "correct_lock": {
+          "successes": 3,
+          "samples": 8,
+          "rate": 0.375
+        },
+        "wrong_lock": {
+          "successes": 0,
+          "samples": 8,
+          "rate": 0.0
+        },
+        "false_lock": {
+          "successes": 0,
+          "samples": 8,
+          "rate": 0.0
+        }
+      },
+      "header_sha256": "b620adc4516079084708b65c512dc0c655298b9e7ef2c2d38815b02238623460"
+    },
+    "seed2": {
+      "gate": -119,
+      "metrics": {
+        "correct_lock": {
+          "successes": 3,
+          "samples": 8,
+          "rate": 0.375
+        },
+        "wrong_lock": {
+          "successes": 0,
+          "samples": 8,
+          "rate": 0.0
+        },
+        "false_lock": {
+          "successes": 0,
+          "samples": 8,
+          "rate": 0.0
+        }
+      },
+      "header_sha256": "99477cbf39c54378ef1a3e616ef8b53d354abb15fbca23aeb900e978dec126ec"
+    },
+    "full-seed0": {
+      "gate": -84,
+      "metrics": {
+        "correct_lock": {
+          "successes": 3,
+          "samples": 8,
+          "rate": 0.375
+        },
+        "wrong_lock": {
+          "successes": 0,
+          "samples": 8,
+          "rate": 0.0
+        },
+        "false_lock": {
+          "successes": 0,
+          "samples": 8,
+          "rate": 0.0
+        }
+      },
+      "header_sha256": "629af345f184f365b5e26a61782be3dd7281e1fd626bf34c5407960c98796bad"
+    }
+  },
+  "rationale": "Highest tile-validation recall; ties prefer score-only variants, then smaller seed. Gates use selection negatives only. Test not used for either choice."
+}

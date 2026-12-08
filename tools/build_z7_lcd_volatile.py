@@ -107,96 +107,98 @@ def main():
     profiles.add_argument('--precap-af',action='store_true',help='EXPERIMENTAL: JPEG pre-capture v1 build plus AF-area buttons (Extras > AF-area buttons)')
     profiles.add_argument('--sound-lab',action='store_true',help='EXPERIMENTAL: shutter-sound build whose volume row also offers levels 8/9 and driver tone values')
     profiles.add_argument('--movie-orientation',action='store_true',help='Offline cumulative API72 build with guarded movie orientation publication; task quiescence and hardware unverified')
+    p.add_argument('--grid-2x2',action='store_true',help='Name the existing center-cross layout 2x2 grid and enable its existing preference journal')
+    p.add_argument('--battery-red',action='store_true',help='Use the guarded Nikon low-battery red palette at 20 percent or below')
     a=p.parse_args();out=require_private_output(a.output)
     if a.starlight_menu_repair:
-        assert not any(v for k,v in vars(a).items() if k not in ('starlight_menu_repair','output')),'starlight-menu-repair is a standalone profile'
+        assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('starlight_menu_repair','output')),'starlight-menu-repair is a standalone profile'
         a.starlight=True
     if a.starlight_trigger_repair:
-        assert not any(v for k,v in vars(a).items() if k not in ('starlight_trigger_repair','output')),'starlight-trigger-repair is a standalone profile'
+        assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('starlight_trigger_repair','output')),'starlight-trigger-repair is a standalone profile'
         a.starlight=True
     if a.starlight_reference_calibration:
-        assert not any(v for k,v in vars(a).items() if k not in ('starlight_reference_calibration','output')),'starlight-reference-calibration is a standalone profile'
+        assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('starlight_reference_calibration','output')),'starlight-reference-calibration is a standalone profile'
         a.starlight=True
     if a.starlight_manual_lens:
-        assert not any(v for k,v in vars(a).items() if k not in ('starlight_manual_lens','output')),'starlight-manual-lens is a standalone profile'
+        assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('starlight_manual_lens','output')),'starlight-manual-lens is a standalone profile'
         a.starlight=True
     if a.starlight_guard_log:
-        assert not any(v for k,v in vars(a).items() if k not in ('starlight_guard_log','output')),'starlight-guard-log is a standalone profile'
+        assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('starlight_guard_log','output')),'starlight-guard-log is a standalone profile'
         a.starlight=True
     if a.movie_shutter_log:
-        assert not any(v for k,v in vars(a).items() if k not in ('movie_shutter_log','pixel_merge_nefx','output')), 'movie-shutter-log builds on the NEFX line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('movie_shutter_log','pixel_merge_nefx','output')), 'movie-shutter-log builds on the NEFX line only'
         a.pixel_merge_nefx=True
     if a.movie_slow_range:
-        assert not any(v for k,v in vars(a).items() if k not in ('movie_slow_range','pixel_merge_nefx','output')), 'movie-slow-range builds on the NEFX line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('movie_slow_range','pixel_merge_nefx','output')), 'movie-slow-range builds on the NEFX line only'
         a.pixel_merge_nefx=True
     if a.net_observe:
-        assert not any(v for k,v in vars(a).items() if k not in ('net_observe','net_log','pixel_merge_nefx','output')), 'net-observe builds on the net logger NEFX line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('net_observe','net_log','pixel_merge_nefx','output')), 'net-observe builds on the net logger NEFX line only'
         a.net_log=True
     if a.net_log:
-        assert not any(v for k,v in vars(a).items() if k not in ('net_log','net_observe','pixel_merge_nefx','output')), 'net-log builds on the NEFX line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('net_log','net_observe','pixel_merge_nefx','output')), 'net-log builds on the NEFX line only'
         a.pixel_merge_nefx=True
     if a.playback_shadow_log:
-        assert not any(v for k,v in vars(a).items() if k not in ('playback_shadow_log','pixel_merge_nefx','output')), 'playback-shadow-log builds on the NEFX line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('playback_shadow_log','pixel_merge_nefx','output')), 'playback-shadow-log builds on the NEFX line only'
         a.pixel_merge_nefx=True
     if a.comp_ref:
-        assert not any(v for k,v in vars(a).items() if k not in ('comp_ref','pixel_merge_nefx','output')), 'comp-ref builds on the NEFX line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('comp_ref','pixel_merge_nefx','output')), 'comp-ref builds on the NEFX line only'
         a.pixel_merge_nefx=True
     if a.playback_log:
-        assert not any(v for k,v in vars(a).items() if k not in ('playback_log','pixel_merge_nefx','output')), 'playback-log builds on the NEFX line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('playback_log','pixel_merge_nefx','output')), 'playback-log builds on the NEFX line only'
         a.pixel_merge_nefx=True
     if a.video_rotation:
-        assert not any(v for k,v in vars(a).items() if k not in ('video_rotation','pixel_merge_nefx','output')), 'video-rotation builds on the NEFX line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('video_rotation','pixel_merge_nefx','output')), 'video-rotation builds on the NEFX line only'
         a.pixel_merge_nefx=True
     if a.trap_dry:
-        assert not any(v for k,v in vars(a).items() if k not in ('trap_dry','pixel_merge_nefx','output')), 'trap-dry builds on the NEFX line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('trap_dry','pixel_merge_nefx','output')), 'trap-dry builds on the NEFX line only'
         a.pixel_merge_nefx=True
     if a.trap_log:
-        assert not any(v for k,v in vars(a).items() if k not in ('trap_log','pixel_merge_nefx','output')), 'trap-log supports only the NEFX overlay'
+        assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('trap_log','pixel_merge_nefx','output')), 'trap-log supports only the NEFX overlay'
         a.pixel_nikon_menu=True
     if a.merge16:
-        assert not any(v for k,v in vars(a).items() if k not in ('merge16','pixel_merge_nefx','output')),'merge16 builds on the merge-awake line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('merge16','pixel_merge_nefx','output')),'merge16 builds on the merge-awake line only'
         a.pixel_merge_nefx=True
     if a.merge16_lk:
-        assert not any(v for k,v in vars(a).items() if k not in ('merge16_lk','pixel_merge_nefx','output')),'merge16-lk builds on the merge-awake line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('merge16_lk','pixel_merge_nefx','output')),'merge16-lk builds on the merge-awake line only'
         a.pixel_merge_nefx=True
     if a.merge16_lk2:
-        assert not any(v for k,v in vars(a).items() if k not in ('merge16_lk2','pixel_merge_nefx','output')),'merge16-lk2 builds on the merge-awake line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('merge16_lk2','pixel_merge_nefx','output')),'merge16-lk2 builds on the merge-awake line only'
         a.pixel_merge_nefx=True
     if a.trap_dry_lk2:
-        assert not any(v for k,v in vars(a).items() if k not in ('trap_dry_lk2','pixel_merge_nefx','output')),'trap-dry-lk2 builds on the merge16-lk2 line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('trap_dry_lk2','pixel_merge_nefx','output')),'trap-dry-lk2 builds on the merge16-lk2 line only'
         a.pixel_merge_nefx=True
     if a.trap_a14:
-        assert not any(v for k,v in vars(a).items() if k not in ('trap_a14','pixel_merge_nefx','output')),'trap-a14 builds on the merge16-lk2 line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('trap_a14','pixel_merge_nefx','output')),'trap-a14 builds on the merge16-lk2 line only'
         a.pixel_merge_nefx=True
     if a.vr_write:
-        assert not any(v for k,v in vars(a).items() if k not in ('vr_write','pixel_merge_nefx','output')),'vr-write builds on the vr-survey line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('vr_write','pixel_merge_nefx','output')),'vr-write builds on the vr-survey line only'
         a.vr_survey=True
     if a.vr_motion:
-        assert not any(v for k,v in vars(a).items() if k not in ('vr_motion','pixel_merge_nefx','output')),'vr-motion builds on the trap-fire line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('vr_motion','pixel_merge_nefx','output')),'vr-motion builds on the trap-fire line only'
         a.trap_fire=True
     if a.raw_menu:
-        assert not any(v for k,v in vars(a).items() if k not in ('raw_menu','pixel_merge_nefx','output')),'raw-menu builds on the raw-rec line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('raw_menu','pixel_merge_nefx','output')),'raw-menu builds on the raw-rec line only'
         a.raw_rec=True
     if a.raw_rec:
-        assert not any(v for k,v in vars(a).items() if k not in ('raw_rec','raw_menu','pixel_merge_nefx','output')),'raw-rec builds on the raw-probe line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('raw_rec','raw_menu','pixel_merge_nefx','output')),'raw-rec builds on the raw-probe line only'
         a.raw_probe=True
     if a.raw_probe:
-        assert not any(v for k,v in vars(a).items() if k not in ('raw_probe','raw_rec','raw_menu','pixel_merge_nefx','output')),'raw-probe builds on the trap-fire line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('raw_probe','raw_rec','raw_menu','pixel_merge_nefx','output')),'raw-probe builds on the trap-fire line only'
         a.trap_fire=True
     if a.vr_survey:
-        assert not any(v for k,v in vars(a).items() if k not in ('vr_survey','vr_write','pixel_merge_nefx','output')),'vr-survey builds on the trap-fire line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('vr_survey','vr_write','pixel_merge_nefx','output')),'vr-survey builds on the trap-fire line only'
         a.trap_fire=True
     if a.trap_fire:
-        assert not any(v for k,v in vars(a).items() if k not in ('trap_fire','vr_survey','vr_write','vr_motion','raw_probe','raw_rec','raw_menu','pixel_merge_nefx','output')),'trap-fire builds on the a14 line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('trap_fire','vr_survey','vr_write','vr_motion','raw_probe','raw_rec','raw_menu','pixel_merge_nefx','output')),'trap-fire builds on the a14 line only'
         a.pixel_merge_nefx=True
     if a.merge_awake:
-        assert not any(v for k,v in vars(a).items() if k not in ('merge_awake','pixel_merge_nefx','output')),'merge-awake builds on the Starlight line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('merge_awake','pixel_merge_nefx','output')),'merge-awake builds on the Starlight line only'
         a.pixel_merge_nefx=True
     if a.starlight:
-        assert not any(v for k,v in vars(a).items() if k not in ('starlight','starlight_menu_repair','starlight_trigger_repair','starlight_guard_log','starlight_manual_lens','starlight_reference_calibration','pixel_merge_nefx','output')),'starlight builds on the NEFX line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('starlight','starlight_menu_repair','starlight_trigger_repair','starlight_guard_log','starlight_manual_lens','starlight_reference_calibration','pixel_merge_nefx','output')),'starlight builds on the NEFX line only'
         a.pixel_merge_nefx=True
     if a.lv_boost:
-        assert not any(v for k,v in vars(a).items() if k not in ('lv_boost','pixel_merge_nefx','output')),'lv-boost builds on the NEFX line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('lv_boost','pixel_merge_nefx','output')),'lv-boost builds on the NEFX line only'
         a.pixel_merge_nefx=True
     if a.color_probe:
         a.color_style=True
@@ -235,7 +237,7 @@ def main():
     label_refresh=a.settings_label_refresh or histogram_presets or a.shutter_sound or a.sound_lab or a.shutter_sound_9 or a.shutter_sound_exif or a.inverted_playback or a.sound_folder or a.folder_playback or a.vr_probe or a.vr_move or a.vr_restore or a.pixel_series or a.pixel_release or a.pixel_probe or a.pixel_calib or a.pixel_shift or a.pixel_shift2 or a.pixel_deadzone or a.af_buttons
     settings_category=a.settings_category or label_refresh
     settings_root=a.settings_root or settings_category
-    grid_persistence=a.grid_persistence or settings_root
+    grid_persistence=a.grid_persistence or settings_root or a.grid_2x2
     startup=a.startup_grid or grid_persistence
     persistent=a.persistent or startup
     source=ROOT/'z7-native-modules/plugins'/('lcd_movie_orientation_checkpoint.c' if a.movie_orientation else 'lcd_sound_lab_checkpoint.c' if a.sound_lab else 'lcd_vr_probe_checkpoint.c' if a.vr_probe else 'lcd_vr_move_checkpoint.c' if a.vr_move else 'lcd_vr_restore_checkpoint.c' if a.vr_restore else 'lcd_pixel_series_checkpoint.c' if a.pixel_series else 'lcd_pixel_release_checkpoint.c' if a.pixel_release else 'lcd_pixel_probe_checkpoint.c' if a.pixel_probe else 'lcd_pixel_calib_checkpoint.c' if a.pixel_calib else 'lcd_pixel_shift_checkpoint.c' if a.pixel_shift else 'lcd_pixel_shift2_checkpoint.c' if a.pixel_shift2 else 'lcd_pixel_deadzone_checkpoint.c' if a.pixel_deadzone else 'lcd_af_buttons_checkpoint.c' if a.af_buttons else 'lcd_folder_playback_checkpoint.c' if a.folder_playback else 'lcd_inverted_playback_checkpoint.c' if a.inverted_playback else 'lcd_sound_folder_checkpoint.c' if a.sound_folder else 'lcd_shutter_sound_exif_checkpoint.c' if a.shutter_sound_exif else 'lcd_shutter_sound9_checkpoint.c' if a.shutter_sound_9 else 'lcd_shutter_sound_checkpoint.c' if a.shutter_sound else 'lcd_highlights_checkpoint.c' if photo_highlights else 'lcd_information_checkpoint.c' if information_page else 'lcd_movie_battery_checkpoint.c' if movie_battery else 'lcd_histogram_checkpoint.c' if histogram_presets else 'lcd_settings_label_checkpoint.c' if label_refresh else 'lcd_settings_category_checkpoint.c' if settings_category else 'lcd_settings_root_checkpoint.c' if settings_root else 'lcd_grid_persistence_checkpoint.c' if grid_persistence else 'lcd_startup_grid_checkpoint.c' if startup else 'lcd_persistence_checkpoint.c' if persistent else 'lcd_volatile_checkpoint.c');functions={};other_functions={}
@@ -343,8 +345,10 @@ def main():
         source=ROOT/'z7-native-modules/plugins/lcd_movie_slow_range_checkpoint.c'
     if a.playback_shadow_log:
         source=ROOT/'z7-native-modules/plugins/lcd_playback_shadow_log_checkpoint.c'
-    packet,meta=build(source,zig=ZIG.resolve(),function_details=functions)
-    again,other=build(source,zig=ZIG.resolve(),function_details=other_functions)
+    defines=tuple(n for enabled,n in ((a.grid_2x2,'Z7_GRID_2X2'),(a.battery_red,'Z7_BATTERY_RED')) if enabled)
+    out.mkdir(parents=True)
+    packet,meta=build(source,zig=ZIG.resolve(),function_details=functions,defines=defines,scratch=out/'scratch')
+    again,other=build(source,zig=ZIG.resolve(),function_details=other_functions,defines=defines,scratch=out/'scratch')
     assert packet==again and meta==other and functions==other_functions
     inputs={};pending=[source,SDK/'module.ld']
     while pending:
@@ -476,7 +480,9 @@ def main():
         meta['configuration']['color_style']=True
     if a.color_probe:
         meta['configuration']['color_probe']=True
-    out.mkdir(parents=True)
+    if defines:
+        meta['configuration'].update(grid_2x2=a.grid_2x2,battery_red=a.battery_red)
+        meta['compiler_defines']=defines
     (out/'Z7APP.BIN').write_bytes(packet)
     (out/'module.json').write_text(json.dumps(meta,indent=2)+'\n',encoding='utf-8',newline='\n')
     print(json.dumps(dict(bytes=len(packet),sha256=meta['module_sha256'],functions=len(functions),reproducible=True)))

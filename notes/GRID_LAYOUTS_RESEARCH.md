@@ -119,3 +119,11 @@ camera recovery remain outside this validation. The owner's hardware result
 for the earlier three-choice image does not transfer to this candidate. A
 separate exact-candidate installation/recovery assessment is required before
 considering a hardware trial.
+
+## December 8, 2026: optional card-module 2x2 name
+
+The existing Center cross is already a 2x2 geometry (one line per axis).
+The module-only `--grid-2x2` flag exposes it as **2x2 grid**, with the same
+persisted value 4 and existing worker/journal. It adds no duplicate geometry
+or body/host patch. See [WonderLantern display parity](WL_GRID_BATTERY.md) for the two flags,
+source attribution, exact checks, limitations and future camera test steps.

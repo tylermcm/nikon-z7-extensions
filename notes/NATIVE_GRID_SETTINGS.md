@@ -158,3 +158,11 @@ from a quick off/on sequence.
 
 Use `tools/probe_grid_firmware.py --view menu` or `--view live` with the same
 build and a fresh private output directory for the assisted QEMU checks.
+
+## December 8, 2026: optional card-module 2x2 name
+
+The existing Center cross is already a 2x2 geometry (one line per axis).
+The module-only `--grid-2x2` flag exposes it as **2x2 grid**, with the same
+persisted value 4 and existing worker/journal. It adds no duplicate geometry
+or body/host patch. See [WonderLantern display parity](WL_GRID_BATTERY.md) for the two flags,
+source attribution, exact checks, limitations and future camera test steps.

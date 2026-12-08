@@ -21,8 +21,8 @@ class BatteryBarFixture:
         self.stops = 0
 
     def select(self, bar):
-        if bar not in (0, 1):
-            raise ValueError('Fixture supports native adapter or full-battery bar only')
+        if bar not in (0, 1, 3):
+            raise ValueError('Fixture supports native adapter, bar1 or neutral bar3 only')
         self.bar = bar
         self.events.append(dict(operation='select', bar=bar))
 
@@ -40,8 +40,9 @@ class BatteryBarFixture:
         if words[6] not in SNAPSHOTS:
             self.events.append(dict(operation='unowned-target', target=hex(words[6])))
             return False
-        # Native kind1/level4 -> bar1. Native kind2 -> adapter bar0.
-        kind, level = (1, 4) if self.bar else (2, 0)
+        # Native kind1/level4 -> bar1; kind1/level2 -> neutral bar3.
+        # Native kind2 -> adapter bar0.
+        kind, level = (1, 5 - self.bar) if self.bar else (2, 0)
         struct.pack_into('<2I', registers, 4, level, kind)
         self.events.append(dict(operation='inputs', target=hex(words[6]),
                                 original_kind=words[2], original_level=words[1],

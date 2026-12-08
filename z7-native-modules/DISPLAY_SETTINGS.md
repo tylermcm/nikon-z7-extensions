@@ -1305,3 +1305,11 @@ open. Snapshot validation does not make later application atomic with writers.
 The full display-port goal also retains orientation/portrait, native Info mirror,
 real histogram producer, lifecycle and final installation/recovery assessment.
 See the [public development update](../notes/DEVELOPMENT_UPDATE_2026-11-23.md) and `evidence/20261120-highlight-handoff.json` for validation.
+
+## December 8, 2026: optional card-module 2x2 name
+
+The existing Center cross is already a 2x2 geometry (one line per axis).
+The module-only `--grid-2x2` flag exposes it as **2x2 grid**, with the same
+persisted value 4 and existing worker/journal. It adds no duplicate geometry
+or body/host patch. See [WonderLantern display parity](../notes/WL_GRID_BATTERY.md) for the two flags,
+source attribution, exact checks, limitations and future camera test steps.

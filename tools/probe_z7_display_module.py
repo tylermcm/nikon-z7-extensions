@@ -71,9 +71,15 @@ def main():
                         help='Supply bins only to the owned module getter boundary; histogram view only, not real statistics')
     parser.add_argument('--trace-histogram-writes', action='store_true', help='Record bounded native histogram control watchpoints')
     parser.add_argument('--trace-histogram-context', action='store_true', help='Observe native context producer instead of widget stores')
+    parser.add_argument('--grid-2x2-only', action='store_true', help='Focused menu/live check of existing single-line layout 4')
+    parser.add_argument('--battery-red-boundary', action='store_true', help='Poke percentage RAM at 21/20/21 in battery-auto view; no real telemetry')
     parser.add_argument('--battery-text-trial', action='store_true', help='Diagnostic native text object with supplied 63 percent; inspect view only')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
+    if args.grid_2x2_only and args.view not in ('menu','live'):
+        parser.error('--grid-2x2-only requires menu or live view')
+    if args.battery_red_boundary and not (args.view == 'battery-auto' and args.battery_icon_fixture):
+        parser.error('--battery-red-boundary requires battery-auto and --battery-icon-fixture')
     if args.root_label_loss_fixture and args.view != 'settings-root':
         parser.error('Root label-loss fixture requires settings-root view')
     if args.histogram_preset_menu and (args.view != 'settings-root' or args.root_label_loss_fixture):
@@ -121,7 +127,7 @@ def main():
     if args.battery_playback and not args.battery_lifecycle:
         parser.error('Battery playback requires battery lifecycle')
     output = args.output.resolve()
-    if not output.is_relative_to(ROOT / '.private') or output.exists():
+    if not output.is_relative_to((ROOT / '.private').resolve()) or output.exists():
         parser.error('Choose a new private evidence directory')
     output.mkdir(parents=True)
     probe_source = Path(__file__).read_bytes()
@@ -264,7 +270,10 @@ def main():
         camera.refresh()
         (output / (name + '.png')).write_bytes(camera.png)
         stored = int.from_bytes(camera.remote.memory(0xa24f182c, 4), 'little')
-        step = dict(name=name, stored_grid=stored, frame_sha256=hashlib.sha256(camera.png).hexdigest(), pages=pages())
+        native_stored=stored
+        if stored == 1 and module['configuration'].get('grid_layout_persistence'):
+            stored=int.from_bytes(camera.remote.memory(base+module['symbols']['checkpoint_grid_value'],4),'little')
+        step = dict(name=name, native_grid_scalar=native_stored, stored_grid=stored, frame_sha256=hashlib.sha256(camera.png).hexdigest(), pages=pages())
         if args.view == 'battery-auto':
             step['battery'] = {field: int.from_bytes(camera.remote.memory(base + module['symbols']['z7_battery_' + field], 4), 'little')
                                for field in ('enabled', 'object', 'percent', 'samples', 'paints')}
@@ -1502,7 +1511,8 @@ def main():
                     words[4:6] == (2 | 396 << 16, 62 | 428 << 16) and
                     words[18:20] == (0xa201e3b4, 0x10384969) and
                     words[2] in (0x1120, 0x1122, 0x1124, 0x1126, 0x1128)) else None
-            def request_icon(label, bar=1):
+            def request_icon(label, bar=None):
+                if bar is None: bar = 3 if args.battery_red_boundary else 1
                 packet = checkpoint()
                 result['battery_icon_fixture'].setdefault('requests', []).append(dict(label=label, bar=bar))
                 if bar_fixture:
@@ -1522,8 +1532,8 @@ def main():
                 enable(0)
                 result['battery_icon_fixture'] = dict(scope='Labeled supplied native control visibility requests; native widget renderer initializes icon',
                     original_controls=[camera.remote.memory(0xa1824a14 + i * 48, 2).hex() for i in (0, 1)],
-                    original_bar=camera.remote.memory(0xa201d4d0 + 0x1aa, 1).hex(), supplied_bar=1,
-                    percentage_supplied=False)
+                    original_bar=camera.remote.memory(0xa201d4d0 + 0x1aa, 1).hex(), supplied_bar=3 if args.battery_red_boundary else 1,
+                    percentage_supplied=args.battery_red_boundary)
                 for attempt in range(3):
                     request_icon('stock baseline ' + str(attempt + 1))
                     baseline_name = 'automatic-stock-icon-baseline' + ('-' + str(attempt) if attempt else '')
@@ -1545,6 +1555,19 @@ def main():
                 shown = Image.open(io.BytesIO(camera.png)).convert('RGB')
                 box = (2, 552, 112, 622)
                 check('automatic-percent-changes-native-icon-region', shown.crop(box).tobytes() != stock_icon.crop(box).tobytes())
+                if args.battery_red_boundary:
+                    check('red-boundary-module-flag-enabled', module['configuration'].get('battery_red'))
+                    for percent in (21, 20, 21):
+                        packet = checkpoint()
+                        camera.remote.write_memory(base + module['symbols']['z7_battery_percent'], struct.pack('<I', percent))
+                        camera.remote.write_memory(base + module['symbols']['remaining'], struct.pack('<I', 0x7fffffff))
+                        camera.call(packet, 'Refresh label after percentage RAM poke', base + module['symbols']['after'], bytes(32), [])
+                        camera.remote.write_memory(base + module['symbols']['remaining'], struct.pack('<I', 0x7fffffff))
+                        step = capture('battery-poked-' + str(percent) + ('-restored' if percent == 21 and result.get('battery_boundary') else ''))
+                        o = automatic_word('object')
+                        mode, ink = struct.unpack('<2I', camera.remote.memory(o + 0x34, 8))
+                        result.setdefault('battery_boundary', []).append(dict(percent=percent, mode=mode, ink=ink, frame=step['name']))
+                        check('battery-poke-' + str(percent) + '-native-palette', ink == (0x31a if percent <= 20 else 1))
                 if combined:
                     native('Combined module golden grid choice', base + module['symbols']['golden'], [])
                     native('Native grid visibility with percentage active', 0x10377236, [1])
@@ -1567,7 +1590,7 @@ def main():
                 restored = Image.open(io.BytesIO(camera.png)).convert('RGB')
                 check('automatic-disable-restores-stock-icon-region', restored.crop(box).tobytes() == stock_icon.crop(box).tobytes())
                 result['automatic_battery'] = dict(native_sample=automatic_word('percent'), samples=automatic_word('samples'),
-                    paints=automatic_word('paints'), supplied_percentage=False, hardware_telemetry=False,
+                    paints=automatic_word('paints'), supplied_percentage=args.battery_red_boundary, hardware_telemetry=False,
                     full_frame_restored=restored.tobytes() == stock_icon.tobytes())
                 result['battery_icon_fixture']['active_objects'] = [dict(
                     pointer=hex(int.from_bytes(camera.remote.memory(0xa1824a14 + i * 48 + 36, 4), 'little')),
@@ -1728,7 +1751,7 @@ def main():
             key('right', lambda: on_page(0x127)); row(0x127, 28)
             key('right', lambda: on_page(0x153))
             capture('00-menu-initial')
-            for index, (name, stored, _) in enumerate(LAYOUTS):
+            for index, (name, stored, _) in ([(3, LAYOUTS[3])] if args.grid_2x2_only else enumerate(LAYOUTS)):
                 row(0x153, index)
                 key('right', lambda: on_page(0x127))
                 key('right', lambda: on_page(0x153))
@@ -1739,7 +1762,7 @@ def main():
             capture('00-off')
             off_picture = Image.open(io.BytesIO(camera.png)).convert('RGB')
             points = []
-            for name, stored, count in LAYOUTS[:-1]:
+            for name, stored, count in ([LAYOUTS[3]] if args.grid_2x2_only else LAYOUTS[:-1]):
                 native('Module grid choice ' + name, base + module['symbols'][name], [])
                 native('Native grid visibility update', 0x10377236, [1])
                 step = capture(name)
@@ -1758,6 +1781,9 @@ def main():
             check('off-clears-grid-plane', step['enable'] == 0)
             restored = Image.open(io.BytesIO(camera.png)).convert('RGB')
             check('off-restores-sampled-scene-pixels', all(restored.getpixel(p) == off_picture.getpixel(p) for p in points))
+            if args.grid_2x2_only:
+                result['passed'] = True
+                return
             for _ in range(8):
                 if camera.remote.memory(0xa201d4d0 + 0x18a, 1) == b'\3':
                     break
@@ -1837,7 +1863,7 @@ def main():
         if bar_fixture:
             result['battery_bar_inputs'] = dict(events=bar_fixture.events, stops=bar_fixture.stops,
                 source_sha256=hashlib.sha256((output / 'battery-bar-fixture-source.py').read_bytes()).hexdigest(),
-                original_conversion_and_renderer_execute=True, percentage_or_pixels_supplied=False,
+                original_conversion_and_renderer_execute=True, percentage_or_pixels_supplied=args.battery_red_boundary, pixels_supplied=False,
                 physical_telemetry_verified=False)
         if sample_fixture:
             result['histogram_sample_fixture'] = dict(sample_sha256=sample_fixture.sha256,

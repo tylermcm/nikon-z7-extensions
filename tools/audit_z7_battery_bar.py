@@ -22,14 +22,14 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     output = args.output.resolve()
-    if not output.is_relative_to(ROOT / '.private') or output.exists():
+    if not output.is_relative_to((ROOT / '.private').resolve()) or output.exists():
         parser.error('Choose a new private evidence file')
     raw = (args.build/'module-host.emulator.main.bin').read_bytes()
     host = json.loads((args.build/'module-host.emulator.json').read_text())
     if hashlib.sha256(raw).hexdigest() != host['main_payload_sha256']:
         raise ValueError('Host fingerprint mismatch')
     checks = []
-    for selected, expected in ((None, 6), (1, 1), (0, 0)):
+    for selected, expected in ((None, 6), (1, 1), (0, 0), (3, 3)):
         u = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
         u.mem_map(0x10368000, 0x1000)
         u.mem_write(0x10368000, raw[0x10368000-0x10020000:0x10369000-0x10020000])

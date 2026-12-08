@@ -281,3 +281,12 @@ Reproduce the current read-only native checks:
 .venv/bin/python tools/audit_z7_manual_lens_metadata.py --stock .private/stock/z7-main-payload.bin --output .private/NEW-lens-contract.json
 .venv/bin/python -m unittest discover -s tests -p 'test_z7_native_reference_scan.py'
 ```
+
+## Issue #7 implementation started
+
+The [cached sparse-path prototype](COMPOSITION_PATH_PROTOTYPE.md) now compiles
+reproducibly and passes 724 compiled/native-wrapper checks under emulated
+Cortex-A9. It implements three guide geometries, rotation/mirroring, caller-selected
+viewports, context-bound caching and scoped callback handling. Live state/paint
+callbacks and GUI lifecycle integration remain unbound. This is not a hardware
+lag fix or camera-ready module; normal installation is deliberately refused.

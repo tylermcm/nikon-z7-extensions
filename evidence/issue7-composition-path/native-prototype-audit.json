@@ -1,0 +1,2911 @@
+{
+  "stock_main_sha256": "e6df1764323fb1c287159dd3ce1c84ac93c72b96ba6eb09c070295c093fecbff",
+  "module_sha256": "2f7a5c9a2bebf06031a90458d3244ad39882c543d93b111ac31cccff3fd00aa4",
+  "checks": [
+    {
+      "name": "draw-720-480-1-0-0",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-1-0-0",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-1-0-0",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-1-0-0",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-1-0-1",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-1-0-1",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-1-0-1",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-1-0-1",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-1-0-2",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-1-0-2",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-1-0-2",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-1-0-2",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-1-0-3",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-1-0-3",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-1-0-3",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-1-0-3",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-1-1-0",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-1-1-0",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-1-1-0",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-1-1-0",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-1-1-1",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-1-1-1",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-1-1-1",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-1-1-1",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-1-1-2",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-1-1-2",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-1-1-2",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-1-1-2",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-1-1-3",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-1-1-3",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-1-1-3",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-1-1-3",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-1-2-0",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-1-2-0",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-1-2-0",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-1-2-0",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-1-2-1",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-1-2-1",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-1-2-1",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-1-2-1",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-1-2-2",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-1-2-2",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-1-2-2",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-1-2-2",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-1-2-3",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-1-2-3",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-1-2-3",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-1-2-3",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-1-3-0",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-1-3-0",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-1-3-0",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-1-3-0",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-1-3-1",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-1-3-1",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-1-3-1",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-1-3-1",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-1-3-2",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-1-3-2",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-1-3-2",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-1-3-2",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-1-3-3",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-1-3-3",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-1-3-3",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-1-3-3",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-2-0-0",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-2-0-0",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-2-0-0",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-2-0-0",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-2-0-1",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-2-0-1",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-2-0-1",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-2-0-1",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-2-0-2",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-2-0-2",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-2-0-2",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-2-0-2",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-2-0-3",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-2-0-3",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-2-0-3",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-2-0-3",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-2-1-0",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-2-1-0",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-2-1-0",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-2-1-0",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-2-1-1",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-2-1-1",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-2-1-1",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-2-1-1",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-2-1-2",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-2-1-2",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-2-1-2",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-2-1-2",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-2-1-3",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-2-1-3",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-2-1-3",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-2-1-3",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-2-2-0",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-2-2-0",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-2-2-0",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-2-2-0",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-2-2-1",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-2-2-1",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-2-2-1",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-2-2-1",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-2-2-2",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-2-2-2",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-2-2-2",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-2-2-2",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-2-2-3",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-2-2-3",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-2-2-3",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-2-2-3",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-2-3-0",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-2-3-0",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-2-3-0",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-2-3-0",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-2-3-1",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-2-3-1",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-2-3-1",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-2-3-1",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-2-3-2",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-2-3-2",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-2-3-2",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-2-3-2",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-2-3-3",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-2-3-3",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-2-3-3",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-2-3-3",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-3-0-0",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-3-0-0",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-3-0-0",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-3-0-0",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-3-0-1",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-3-0-1",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-3-0-1",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-3-0-1",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-3-0-2",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-3-0-2",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-3-0-2",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-3-0-2",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-3-0-3",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-3-0-3",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-3-0-3",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-3-0-3",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-3-1-0",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-3-1-0",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-3-1-0",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-3-1-0",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-3-1-1",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-3-1-1",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-3-1-1",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-3-1-1",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-3-1-2",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-3-1-2",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-3-1-2",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-3-1-2",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-3-1-3",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-3-1-3",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-3-1-3",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-3-1-3",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-3-2-0",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-3-2-0",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-3-2-0",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-3-2-0",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-3-2-1",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-3-2-1",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-3-2-1",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-3-2-1",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-3-2-2",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-3-2-2",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-3-2-2",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-3-2-2",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-3-2-3",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-3-2-3",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-3-2-3",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-3-2-3",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-3-3-0",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-3-3-0",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-3-3-0",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-3-3-0",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-3-3-1",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-3-3-1",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-3-3-1",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-3-3-1",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-3-3-2",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-3-3-2",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-3-3-2",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-3-3-2",
+      "passed": true
+    },
+    {
+      "name": "draw-720-480-3-3-3",
+      "passed": true
+    },
+    {
+      "name": "restored-720-480-3-3-3",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-720-480-3-3-3",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-720-480-3-3-3",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-1-0-0",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-1-0-0",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-1-0-0",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-1-0-0",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-1-0-1",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-1-0-1",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-1-0-1",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-1-0-1",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-1-0-2",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-1-0-2",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-1-0-2",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-1-0-2",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-1-0-3",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-1-0-3",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-1-0-3",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-1-0-3",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-1-1-0",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-1-1-0",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-1-1-0",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-1-1-0",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-1-1-1",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-1-1-1",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-1-1-1",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-1-1-1",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-1-1-2",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-1-1-2",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-1-1-2",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-1-1-2",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-1-1-3",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-1-1-3",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-1-1-3",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-1-1-3",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-1-2-0",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-1-2-0",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-1-2-0",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-1-2-0",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-1-2-1",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-1-2-1",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-1-2-1",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-1-2-1",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-1-2-2",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-1-2-2",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-1-2-2",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-1-2-2",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-1-2-3",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-1-2-3",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-1-2-3",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-1-2-3",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-1-3-0",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-1-3-0",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-1-3-0",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-1-3-0",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-1-3-1",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-1-3-1",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-1-3-1",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-1-3-1",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-1-3-2",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-1-3-2",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-1-3-2",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-1-3-2",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-1-3-3",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-1-3-3",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-1-3-3",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-1-3-3",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-2-0-0",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-2-0-0",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-2-0-0",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-2-0-0",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-2-0-1",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-2-0-1",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-2-0-1",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-2-0-1",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-2-0-2",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-2-0-2",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-2-0-2",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-2-0-2",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-2-0-3",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-2-0-3",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-2-0-3",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-2-0-3",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-2-1-0",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-2-1-0",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-2-1-0",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-2-1-0",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-2-1-1",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-2-1-1",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-2-1-1",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-2-1-1",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-2-1-2",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-2-1-2",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-2-1-2",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-2-1-2",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-2-1-3",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-2-1-3",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-2-1-3",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-2-1-3",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-2-2-0",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-2-2-0",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-2-2-0",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-2-2-0",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-2-2-1",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-2-2-1",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-2-2-1",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-2-2-1",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-2-2-2",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-2-2-2",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-2-2-2",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-2-2-2",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-2-2-3",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-2-2-3",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-2-2-3",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-2-2-3",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-2-3-0",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-2-3-0",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-2-3-0",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-2-3-0",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-2-3-1",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-2-3-1",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-2-3-1",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-2-3-1",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-2-3-2",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-2-3-2",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-2-3-2",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-2-3-2",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-2-3-3",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-2-3-3",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-2-3-3",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-2-3-3",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-3-0-0",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-3-0-0",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-3-0-0",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-3-0-0",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-3-0-1",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-3-0-1",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-3-0-1",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-3-0-1",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-3-0-2",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-3-0-2",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-3-0-2",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-3-0-2",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-3-0-3",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-3-0-3",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-3-0-3",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-3-0-3",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-3-1-0",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-3-1-0",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-3-1-0",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-3-1-0",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-3-1-1",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-3-1-1",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-3-1-1",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-3-1-1",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-3-1-2",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-3-1-2",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-3-1-2",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-3-1-2",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-3-1-3",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-3-1-3",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-3-1-3",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-3-1-3",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-3-2-0",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-3-2-0",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-3-2-0",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-3-2-0",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-3-2-1",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-3-2-1",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-3-2-1",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-3-2-1",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-3-2-2",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-3-2-2",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-3-2-2",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-3-2-2",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-3-2-3",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-3-2-3",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-3-2-3",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-3-2-3",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-3-3-0",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-3-3-0",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-3-3-0",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-3-3-0",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-3-3-1",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-3-3-1",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-3-3-1",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-3-3-1",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-3-3-2",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-3-3-2",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-3-3-2",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-3-3-2",
+      "passed": true
+    },
+    {
+      "name": "draw-1280-960-3-3-3",
+      "passed": true
+    },
+    {
+      "name": "restored-1280-960-3-3-3",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-1280-960-3-3-3",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-1280-960-3-3-3",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-1-0-0",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-1-0-0",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-1-0-0",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-1-0-0",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-1-0-1",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-1-0-1",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-1-0-1",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-1-0-1",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-1-0-2",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-1-0-2",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-1-0-2",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-1-0-2",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-1-0-3",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-1-0-3",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-1-0-3",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-1-0-3",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-1-1-0",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-1-1-0",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-1-1-0",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-1-1-0",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-1-1-1",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-1-1-1",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-1-1-1",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-1-1-1",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-1-1-2",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-1-1-2",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-1-1-2",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-1-1-2",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-1-1-3",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-1-1-3",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-1-1-3",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-1-1-3",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-1-2-0",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-1-2-0",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-1-2-0",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-1-2-0",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-1-2-1",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-1-2-1",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-1-2-1",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-1-2-1",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-1-2-2",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-1-2-2",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-1-2-2",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-1-2-2",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-1-2-3",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-1-2-3",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-1-2-3",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-1-2-3",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-1-3-0",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-1-3-0",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-1-3-0",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-1-3-0",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-1-3-1",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-1-3-1",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-1-3-1",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-1-3-1",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-1-3-2",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-1-3-2",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-1-3-2",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-1-3-2",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-1-3-3",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-1-3-3",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-1-3-3",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-1-3-3",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-2-0-0",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-2-0-0",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-2-0-0",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-2-0-0",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-2-0-1",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-2-0-1",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-2-0-1",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-2-0-1",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-2-0-2",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-2-0-2",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-2-0-2",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-2-0-2",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-2-0-3",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-2-0-3",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-2-0-3",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-2-0-3",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-2-1-0",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-2-1-0",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-2-1-0",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-2-1-0",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-2-1-1",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-2-1-1",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-2-1-1",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-2-1-1",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-2-1-2",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-2-1-2",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-2-1-2",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-2-1-2",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-2-1-3",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-2-1-3",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-2-1-3",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-2-1-3",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-2-2-0",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-2-2-0",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-2-2-0",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-2-2-0",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-2-2-1",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-2-2-1",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-2-2-1",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-2-2-1",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-2-2-2",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-2-2-2",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-2-2-2",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-2-2-2",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-2-2-3",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-2-2-3",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-2-2-3",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-2-2-3",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-2-3-0",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-2-3-0",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-2-3-0",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-2-3-0",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-2-3-1",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-2-3-1",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-2-3-1",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-2-3-1",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-2-3-2",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-2-3-2",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-2-3-2",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-2-3-2",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-2-3-3",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-2-3-3",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-2-3-3",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-2-3-3",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-3-0-0",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-3-0-0",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-3-0-0",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-3-0-0",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-3-0-1",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-3-0-1",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-3-0-1",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-3-0-1",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-3-0-2",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-3-0-2",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-3-0-2",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-3-0-2",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-3-0-3",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-3-0-3",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-3-0-3",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-3-0-3",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-3-1-0",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-3-1-0",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-3-1-0",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-3-1-0",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-3-1-1",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-3-1-1",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-3-1-1",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-3-1-1",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-3-1-2",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-3-1-2",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-3-1-2",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-3-1-2",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-3-1-3",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-3-1-3",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-3-1-3",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-3-1-3",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-3-2-0",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-3-2-0",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-3-2-0",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-3-2-0",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-3-2-1",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-3-2-1",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-3-2-1",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-3-2-1",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-3-2-2",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-3-2-2",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-3-2-2",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-3-2-2",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-3-2-3",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-3-2-3",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-3-2-3",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-3-2-3",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-3-3-0",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-3-3-0",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-3-3-0",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-3-3-0",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-3-3-1",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-3-3-1",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-3-3-1",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-3-3-1",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-3-3-2",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-3-3-2",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-3-3-2",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-3-3-2",
+      "passed": true
+    },
+    {
+      "name": "draw-480-720-3-3-3",
+      "passed": true
+    },
+    {
+      "name": "restored-480-720-3-3-3",
+      "passed": true
+    },
+    {
+      "name": "new-geometry-480-720-3-3-3",
+      "passed": true
+    },
+    {
+      "name": "geometry-reference-480-720-3-3-3",
+      "passed": true
+    },
+    {
+      "name": "offset-viewport-1",
+      "passed": true
+    },
+    {
+      "name": "offset-viewport-bounds-1",
+      "passed": true
+    },
+    {
+      "name": "offset-viewport-2",
+      "passed": true
+    },
+    {
+      "name": "offset-viewport-bounds-2",
+      "passed": true
+    },
+    {
+      "name": "offset-viewport-3",
+      "passed": true
+    },
+    {
+      "name": "offset-viewport-bounds-3",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-0",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-1",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-2",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-3",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-4",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-5",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-6",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-7",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-8",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-9",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-10",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-11",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-12",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-13",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-14",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-15",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-16",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-17",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-18",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-19",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-20",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-21",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-22",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-23",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-24",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-25",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-26",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-27",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-28",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-29",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-30",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-31",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-32",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-33",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-34",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-35",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-36",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-37",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-38",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-39",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-40",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-41",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-42",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-43",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-44",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-45",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-46",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-47",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-48",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-49",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-50",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-51",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-52",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-53",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-54",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-55",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-56",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-57",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-58",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-59",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-60",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-61",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-62",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-63",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-64",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-65",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-66",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-67",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-68",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-69",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-70",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-71",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-72",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-73",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-74",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-75",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-76",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-77",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-78",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-79",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-80",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-81",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-82",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-83",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-84",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-85",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-86",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-87",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-88",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-89",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-90",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-91",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-92",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-93",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-94",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-95",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-96",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-97",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-98",
+      "passed": true
+    },
+    {
+      "name": "cached-redraw-99",
+      "passed": true
+    },
+    {
+      "name": "100-redraws-no-create-append-destroy",
+      "passed": true
+    },
+    {
+      "name": "100-redraws-exactly-100-native-draws",
+      "passed": true
+    },
+    {
+      "name": "invalid-0-0",
+      "passed": true
+    },
+    {
+      "name": "invalid-0-4",
+      "passed": true
+    },
+    {
+      "name": "invalid-1-4",
+      "passed": true
+    },
+    {
+      "name": "invalid-2-4",
+      "passed": true
+    },
+    {
+      "name": "invalid-5-0",
+      "passed": true
+    },
+    {
+      "name": "invalid-7-4096",
+      "passed": true
+    },
+    {
+      "name": "invalid-10-3",
+      "passed": true
+    },
+    {
+      "name": "invalid-11-0",
+      "passed": true
+    },
+    {
+      "name": "invalid-12-1",
+      "passed": true
+    },
+    {
+      "name": "invalid-13-1",
+      "passed": true
+    },
+    {
+      "name": "invalid-14-0",
+      "passed": true
+    },
+    {
+      "name": "invalid-3-4294967295",
+      "passed": true
+    },
+    {
+      "name": "invalid-9-4294967295",
+      "passed": true
+    },
+    {
+      "name": "foreign-context-draw-refused",
+      "passed": true
+    },
+    {
+      "name": "foreign-context-reset-refused",
+      "passed": true
+    },
+    {
+      "name": "owned-context-reset",
+      "passed": true
+    },
+    {
+      "name": "failure-enter",
+      "passed": true
+    },
+    {
+      "name": "failure-restores-enter",
+      "passed": true
+    },
+    {
+      "name": "failure-draw-count-enter",
+      "passed": true
+    },
+    {
+      "name": "failure-create",
+      "passed": true
+    },
+    {
+      "name": "failure-restores-create",
+      "passed": true
+    },
+    {
+      "name": "failure-draw-count-create",
+      "passed": true
+    },
+    {
+      "name": "failure-append",
+      "passed": true
+    },
+    {
+      "name": "failure-restores-append",
+      "passed": true
+    },
+    {
+      "name": "failure-draw-count-append",
+      "passed": true
+    },
+    {
+      "name": "failure-style",
+      "passed": true
+    },
+    {
+      "name": "failure-restores-style",
+      "passed": true
+    },
+    {
+      "name": "failure-draw-count-style",
+      "passed": true
+    },
+    {
+      "name": "failure-draw",
+      "passed": true
+    },
+    {
+      "name": "failure-restores-draw",
+      "passed": true
+    },
+    {
+      "name": "failure-draw-count-draw",
+      "passed": true
+    },
+    {
+      "name": "draw-after-failures",
+      "passed": true
+    },
+    {
+      "name": "entry-refuses-installation",
+      "passed": true
+    },
+    {
+      "name": "no-nikon-heap-allocations-in-executed-path",
+      "passed": true
+    },
+    {
+      "name": "reset-final",
+      "passed": true
+    },
+    {
+      "name": "new-cache-before-teardown",
+      "passed": true
+    },
+    {
+      "name": "wrong-teardown-token-refused",
+      "passed": true
+    },
+    {
+      "name": "owner-teardown-forgets-without-foreign-destroy",
+      "passed": true
+    },
+    {
+      "name": "reused-context-address-rebuilds",
+      "passed": true
+    },
+    {
+      "name": "reset-after-reuse",
+      "passed": true
+    }
+  ],
+  "passed": 724,
+  "emulated_cpu": "Cortex-A9",
+  "geometry_cases": 144,
+  "max_reference_error": 0.015137923872543979,
+  "image_bytes": 1664,
+  "bss_bytes": 352,
+  "max_uploaded_segments": 12,
+  "max_coordinate_bytes": 272,
+  "scope": "Compiled ARM probe and original path wrappers execute. Context/state/paint/error callbacks and GPU backends are modeled; previews are host rasterizations of captured path data, not QEMU/native GPU screenshots. No live hooks, verified hardware latency or camera staging."
+}

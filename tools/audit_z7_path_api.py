@@ -15,8 +15,10 @@ CONTEXT=MEM+0x30000
 WRAPPERS={'create_path':0x10450852,'append_path':0x10450910,'draw_path':0x10450a3e,'destroy_path':0x104508a6}
 
 class Fixture(NativePNG):
-    def __init__(self,raw,present=True):
-        super().__init__(raw);self.present=present;self.events=[]
+    def __init__(self,raw,present=True,cpu_model=None):
+        if cpu_model is None:super().__init__(raw)
+        else:super().__init__(raw,cpu_model=cpu_model)
+        self.present=present;self.events=[]
         self.u.mem_write(CONTEXT+0x28,struct.pack('<I',CONTEXT+0x100))
         self.u.mem_write(CONTEXT+0x190,struct.pack('<I',CONTEXT+0x200))
         self.u.mem_write(CONTEXT+0x270,struct.pack('<I',0x12345678))

@@ -1,0 +1,72 @@
+{
+  "target": 58720263,
+  "image_bytes": 1664,
+  "bss_bytes": 352,
+  "entry_offset": 1096,
+  "relocations": [
+    1564,
+    1568,
+    1588,
+    1592,
+    1612,
+    1616
+  ],
+  "symbols": {
+    "composition_path_probe.c": 0,
+    "cache": 1664,
+    "guide_assets": 1548,
+    "coordinates": 1736,
+    "guide_commands_1": 1100,
+    "guide_points_1": 1112,
+    "guide_commands_2": 1384,
+    "guide_points_2": 1392,
+    "guide_commands_3": 1440,
+    "guide_points_3": 1452,
+    "guide_reset": 1,
+    "guide_forget_destroyed_context": 65,
+    "guide_draw": 93,
+    "guide_rejected": 1732,
+    "guide_builds": 2008,
+    "guide_draws": 2012,
+    "z7_main": 1097,
+    "__image_end": 1664,
+    "__memory_end": 2016
+  },
+  "kind": "composition-path-emulator-probe",
+  "reproducible": true,
+  "module_sha256": "2f7a5c9a2bebf06031a90458d3244ad39882c543d93b111ac31cccff3fd00aa4",
+  "file_bytes": 1752,
+  "function_details": {
+    "guide_reset": {
+      "address": 1,
+      "bytes": 64,
+      "binding": 0
+    },
+    "guide_forget_destroyed_context": {
+      "address": 65,
+      "bytes": 28,
+      "binding": 0
+    },
+    "guide_draw": {
+      "address": 93,
+      "bytes": 1004,
+      "binding": 0
+    },
+    "z7_main": {
+      "address": 1097,
+      "bytes": 4,
+      "binding": 0
+    }
+  },
+  "inputs_sha256": {
+    "z7-native-modules/research/composition_path_probe.c": "b90f2171409e9c7eec01e5efc6b4f4a11b06eee9849af3abe4c8db0884444b3f",
+    "z7-native-modules/research/composition_path_assets.h": "8069d1658b78817218f02cd25b53d29cd75d5c972698c46d24b677c2b5a39097",
+    "tools/composition_paths.py": "e102e9e70342a838cd335f4ddcd8ad28eb8fa00137f47cc0dc7efc8d1a1bbae7",
+    "z7-native-modules/sdk/module.h": "0a364de5f2a65e33de2c7095be3111dbb4212815ae56fe62ef1ea940333d6b21",
+    "z7-native-modules/sdk/module.ld": "62a816bb8809dcb18a0c2d46289d30700086ed441b9f8ce2a120cf2f1ea23f67"
+  },
+  "do_not_stage": true,
+  "entry_refuses_installation": true,
+  "live_state_callbacks_bound": false,
+  "hardware_validated": false
+}

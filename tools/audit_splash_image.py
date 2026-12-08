@@ -43,9 +43,9 @@ def synthetic_png(width, height, channels):
 
 
 class NativePNG:
-    def __init__(self, raw, fail_allocation=0):
+    def __init__(self, raw, fail_allocation=0, cpu_model=UC_CPU_ARM_CORTEX_A15):
         self.u = u = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
-        u.ctl_set_cpu_model(UC_CPU_ARM_CORTEX_A15)
+        u.ctl_set_cpu_model(cpu_model)
         u.mem_map(BASE, (len(raw) + 4095) & ~4095)
         u.mem_write(BASE, raw)
         u.mem_map(0xA1800000, 0x110000)

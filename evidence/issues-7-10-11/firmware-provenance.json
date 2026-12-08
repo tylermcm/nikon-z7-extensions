@@ -1,0 +1,13 @@
+{
+  "source": "User-supplied Z7 C 3.80 archive; firmware remains ignored/private",
+  "archive_sha256": "72723727e8e0b0febbf2f2c53fc2e617933ff2d61270634031cf99639dfa6d0d",
+  "archive_bytes": 25608342,
+  "container": {
+    "bytes": 34472614,
+    "sha256": "07cf19513ada5b770caec4cfc3531a6734c48aede28dcec037f0f8374ef441a2"
+  },
+  "main": {
+    "bytes": 33052088,
+    "sha256": "e6df1764323fb1c287159dd3ce1c84ac93c72b96ba6eb09c070295c093fecbff"
+  }
+}

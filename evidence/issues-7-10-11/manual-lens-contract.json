@@ -1,0 +1,564 @@
+{
+  "stock_main_sha256": "e6df1764323fb1c287159dd3ce1c84ac93c72b96ba6eb09c070295c093fecbff",
+  "checks": [
+    {
+      "name": "descriptor-FNumber",
+      "passed": true
+    },
+    {
+      "name": "descriptor-FocalLength",
+      "passed": true
+    },
+    {
+      "name": "descriptor-MaxApertureValue",
+      "passed": true
+    },
+    {
+      "name": "descriptor-LensSpecification",
+      "passed": true
+    },
+    {
+      "name": "focal-copy-0-40-1",
+      "passed": true
+    },
+    {
+      "name": "focal-cursor-0-40-1",
+      "passed": true
+    },
+    {
+      "name": "focal-copy-0-245-10",
+      "passed": true
+    },
+    {
+      "name": "focal-cursor-0-245-10",
+      "passed": true
+    },
+    {
+      "name": "focal-copy-0-0-1",
+      "passed": true
+    },
+    {
+      "name": "focal-cursor-0-0-1",
+      "passed": true
+    },
+    {
+      "name": "focal-copy-1-40-1",
+      "passed": true
+    },
+    {
+      "name": "focal-cursor-1-40-1",
+      "passed": true
+    },
+    {
+      "name": "focal-copy-1-245-10",
+      "passed": true
+    },
+    {
+      "name": "focal-cursor-1-245-10",
+      "passed": true
+    },
+    {
+      "name": "focal-copy-1-0-1",
+      "passed": true
+    },
+    {
+      "name": "focal-cursor-1-0-1",
+      "passed": true
+    },
+    {
+      "name": "focal-copy-2-40-1",
+      "passed": true
+    },
+    {
+      "name": "focal-cursor-2-40-1",
+      "passed": true
+    },
+    {
+      "name": "focal-copy-2-245-10",
+      "passed": true
+    },
+    {
+      "name": "focal-cursor-2-245-10",
+      "passed": true
+    },
+    {
+      "name": "focal-copy-2-0-1",
+      "passed": true
+    },
+    {
+      "name": "focal-cursor-2-0-1",
+      "passed": true
+    },
+    {
+      "name": "focal-copy-255-40-1",
+      "passed": true
+    },
+    {
+      "name": "focal-cursor-255-40-1",
+      "passed": true
+    },
+    {
+      "name": "focal-copy-255-245-10",
+      "passed": true
+    },
+    {
+      "name": "focal-cursor-255-245-10",
+      "passed": true
+    },
+    {
+      "name": "focal-copy-255-0-1",
+      "passed": true
+    },
+    {
+      "name": "focal-cursor-255-0-1",
+      "passed": true
+    },
+    {
+      "name": "lens-spec-copies-four-rationals",
+      "passed": true
+    },
+    {
+      "name": "max-aperture-descriptor-target-is-return-only",
+      "passed": true
+    },
+    {
+      "name": "focal-index-0",
+      "passed": true
+    },
+    {
+      "name": "focal-index-1",
+      "passed": true
+    },
+    {
+      "name": "focal-index-2",
+      "passed": true
+    },
+    {
+      "name": "focal-index-3",
+      "passed": true
+    },
+    {
+      "name": "focal-index-4",
+      "passed": true
+    },
+    {
+      "name": "focal-index-5",
+      "passed": true
+    },
+    {
+      "name": "focal-index-6",
+      "passed": true
+    },
+    {
+      "name": "focal-index-7",
+      "passed": true
+    },
+    {
+      "name": "focal-index-8",
+      "passed": true
+    },
+    {
+      "name": "focal-index-9",
+      "passed": true
+    },
+    {
+      "name": "focal-index-10",
+      "passed": true
+    },
+    {
+      "name": "focal-index-11",
+      "passed": true
+    },
+    {
+      "name": "focal-index-12",
+      "passed": true
+    },
+    {
+      "name": "focal-index-13",
+      "passed": true
+    },
+    {
+      "name": "focal-index-14",
+      "passed": true
+    },
+    {
+      "name": "focal-index-15",
+      "passed": true
+    },
+    {
+      "name": "focal-index-16",
+      "passed": true
+    },
+    {
+      "name": "focal-index-17",
+      "passed": true
+    },
+    {
+      "name": "focal-index-18",
+      "passed": true
+    },
+    {
+      "name": "focal-index-19",
+      "passed": true
+    },
+    {
+      "name": "focal-index-20",
+      "passed": true
+    },
+    {
+      "name": "focal-index-21",
+      "passed": true
+    },
+    {
+      "name": "focal-index-22",
+      "passed": true
+    },
+    {
+      "name": "focal-index-23",
+      "passed": true
+    },
+    {
+      "name": "focal-index-24",
+      "passed": true
+    },
+    {
+      "name": "focal-index-25",
+      "passed": true
+    },
+    {
+      "name": "focal-index-26",
+      "passed": true
+    },
+    {
+      "name": "focal-index-27",
+      "passed": true
+    },
+    {
+      "name": "focal-index-28",
+      "passed": true
+    },
+    {
+      "name": "focal-index-29",
+      "passed": true
+    },
+    {
+      "name": "focal-index-30",
+      "passed": true
+    },
+    {
+      "name": "focal-index-31",
+      "passed": true
+    },
+    {
+      "name": "focal-index-32",
+      "passed": true
+    },
+    {
+      "name": "focal-index-33",
+      "passed": true
+    },
+    {
+      "name": "focal-index-34",
+      "passed": true
+    },
+    {
+      "name": "focal-index-35",
+      "passed": true
+    },
+    {
+      "name": "focal-index-36",
+      "passed": true
+    },
+    {
+      "name": "focal-index-37",
+      "passed": true
+    },
+    {
+      "name": "focal-index-38",
+      "passed": true
+    },
+    {
+      "name": "focal-index-39",
+      "passed": true
+    },
+    {
+      "name": "focal-index-40",
+      "passed": true
+    },
+    {
+      "name": "focal-index-41",
+      "passed": true
+    },
+    {
+      "name": "out-of-range-index-42-fallback",
+      "passed": true
+    },
+    {
+      "name": "out-of-range-index-255-fallback",
+      "passed": true
+    },
+    {
+      "name": "out-of-range-index-4294967295-fallback",
+      "passed": true
+    },
+    {
+      "name": "requested-40mm-absent",
+      "passed": true
+    },
+    {
+      "name": "requested-60mm-absent",
+      "passed": true
+    },
+    {
+      "name": "requested-75mm-absent",
+      "passed": true
+    },
+    {
+      "name": "requested-90mm-absent",
+      "passed": true
+    }
+  ],
+  "passed": 79,
+  "descriptors": {
+    "FNumber": {
+      "address": "0x11533004",
+      "writer": "0x10286ef1"
+    },
+    "FocalLength": {
+      "address": "0x11533124",
+      "writer": "0x102873ab"
+    },
+    "MaxApertureValue": {
+      "address": "0x115330e4",
+      "writer": "0x102871c9"
+    },
+    "LensSpecification": {
+      "address": "0x115332d4",
+      "writer": "0x10287819"
+    }
+  },
+  "focal_capture_rational_offset": "0x2370",
+  "lens_spec_capture_offset": "0x22fc",
+  "focal_table_address": "0x11543020",
+  "focal_table": [
+    {
+      "index": 0,
+      "numerator": 0,
+      "denominator": 10
+    },
+    {
+      "index": 1,
+      "numerator": 60,
+      "denominator": 10
+    },
+    {
+      "index": 2,
+      "numerator": 80,
+      "denominator": 10
+    },
+    {
+      "index": 3,
+      "numerator": 130,
+      "denominator": 10
+    },
+    {
+      "index": 4,
+      "numerator": 150,
+      "denominator": 10
+    },
+    {
+      "index": 5,
+      "numerator": 160,
+      "denominator": 10
+    },
+    {
+      "index": 6,
+      "numerator": 180,
+      "denominator": 10
+    },
+    {
+      "index": 7,
+      "numerator": 200,
+      "denominator": 10
+    },
+    {
+      "index": 8,
+      "numerator": 240,
+      "denominator": 10
+    },
+    {
+      "index": 9,
+      "numerator": 250,
+      "denominator": 10
+    },
+    {
+      "index": 10,
+      "numerator": 280,
+      "denominator": 10
+    },
+    {
+      "index": 11,
+      "numerator": 350,
+      "denominator": 10
+    },
+    {
+      "index": 12,
+      "numerator": 430,
+      "denominator": 10
+    },
+    {
+      "index": 13,
+      "numerator": 450,
+      "denominator": 10
+    },
+    {
+      "index": 14,
+      "numerator": 500,
+      "denominator": 10
+    },
+    {
+      "index": 15,
+      "numerator": 550,
+      "denominator": 10
+    },
+    {
+      "index": 16,
+      "numerator": 580,
+      "denominator": 10
+    },
+    {
+      "index": 17,
+      "numerator": 700,
+      "denominator": 10
+    },
+    {
+      "index": 18,
+      "numerator": 800,
+      "denominator": 10
+    },
+    {
+      "index": 19,
+      "numerator": 850,
+      "denominator": 10
+    },
+    {
+      "index": 20,
+      "numerator": 860,
+      "denominator": 10
+    },
+    {
+      "index": 21,
+      "numerator": 1000,
+      "denominator": 10
+    },
+    {
+      "index": 22,
+      "numerator": 1050,
+      "denominator": 10
+    },
+    {
+      "index": 23,
+      "numerator": 1350,
+      "denominator": 10
+    },
+    {
+      "index": 24,
+      "numerator": 1800,
+      "denominator": 10
+    },
+    {
+      "index": 25,
+      "numerator": 2000,
+      "denominator": 10
+    },
+    {
+      "index": 26,
+      "numerator": 3000,
+      "denominator": 10
+    },
+    {
+      "index": 27,
+      "numerator": 3600,
+      "denominator": 10
+    },
+    {
+      "index": 28,
+      "numerator": 4000,
+      "denominator": 10
+    },
+    {
+      "index": 29,
+      "numerator": 5000,
+      "denominator": 10
+    },
+    {
+      "index": 30,
+      "numerator": 6000,
+      "denominator": 10
+    },
+    {
+      "index": 31,
+      "numerator": 8000,
+      "denominator": 10
+    },
+    {
+      "index": 32,
+      "numerator": 10000,
+      "denominator": 10
+    },
+    {
+      "index": 33,
+      "numerator": 12000,
+      "denominator": 10
+    },
+    {
+      "index": 34,
+      "numerator": 14000,
+      "denominator": 10
+    },
+    {
+      "index": 35,
+      "numerator": 16000,
+      "denominator": 10
+    },
+    {
+      "index": 36,
+      "numerator": 20000,
+      "denominator": 10
+    },
+    {
+      "index": 37,
+      "numerator": 24000,
+      "denominator": 10
+    },
+    {
+      "index": 38,
+      "numerator": 28000,
+      "denominator": 10
+    },
+    {
+      "index": 39,
+      "numerator": 32000,
+      "denominator": 10
+    },
+    {
+      "index": 40,
+      "numerator": 40000,
+      "denominator": 10
+    },
+    {
+      "index": 41,
+      "numerator": 0,
+      "denominator": 10
+    }
+  ],
+  "focal_converter": "0x10205022",
+  "focal_converter_call_sites": [],
+  "scope": [
+    "Native focal/lens-spec writers copy synthetic capture rationals; no FTZ decision is present in those executed writer functions.",
+    "Metadata selector byte is varied; it is not identified as FTZ state.",
+    "Max-aperture descriptor target returns without writing; tag inclusion/other writers are not established.",
+    "Converter admits indices 0..41, clamps larger unsigned indices to entry zero; setup-menu/persistence and VR consumers still need tracing.",
+    "No real captures, NEF/JPEG validation, profile changes or firmware patches."
+  ]
+}

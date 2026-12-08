@@ -183,14 +183,101 @@ shooting aperture. Their implementation remains separate: #10 chooses metadata
 fallback policy; #11 changes entry/representation and potentially VR input.
 Do not block a focused #10 fix on building arbitrary-entry UI for #11.
 
-## Current boundary and next concrete work
+## Firmware supplied and native-contract follow-up
 
-The workspace has source/evidence but no located stock C3.80 update/extracted
-MAIN or sample NEFs. The existing instruction fixtures require a fingerprinted
-stock image. Without it, native call contracts, new writer bindings and the
-non-CPU table cannot be verified honestly. A request for its existing location
-is pending; do not substitute Z7II addresses or manufacture successful emulation.
+The user supplied a 7z archive after the raw update exceeded the attachment
+transfer tool's 32 MiB limit. The 25,608,342-byte archive transferred successfully.
+Extracted update size is 34,472,614 bytes, SHA-256
+`07cf19513ada5b770caec4cfc3531a6734c48aede28dcec037f0f8374ef441a2`.
+Extracted MAIN payload size is 33,052,088 bytes, SHA-256
+`e6df1764323fb1c287159dd3ce1c84ac93c72b96ba6eb09c070295c093fecbff`.
+Both match the repository's existing stock guards. Firmware and disassembly
+remain in ignored `.private/stock/`; no Nikon binary/code dump is added to Git.
+[Provenance](../evidence/issues-7-10-11/firmware-provenance.json).
 
-When available, start with #7's native graphics contract and renderer experiment,
-then trace #10's capture metadata policy, then #11's profile/menu storage. Keep
-changes on this isolated research branch and preserve Claude's bird-AF work.
+### #7: original path wrappers executed — 12 checks
+
+`tools/audit_z7_path_api.py` executes the actual verified stock wrappers:
+
+| Operation | Original-Z7 entry | Executed observation |
+| --- | --- | --- |
+| Create path | `0x10450852` | Forwards seven API arguments plus supplied context; returns backend handle |
+| Append path data | `0x10450910` | Forwards handle/count/segment pointer/coordinate pointer plus trailing mode 1 |
+| Draw path | `0x10450A3E` | Prepare → begin → backend draw → end; forwards handle/mode and native constant `0x1500` |
+| Destroy path | `0x104508A6` | Forwards handle to destruction backend |
+
+Absent-context branches skip backend calls; create returns zero. Calls preserve
+the fixture's stack and callee-saved register guards. **Context retrieval,
+synchronization and GPU/backend services are supplied**. No actual GPU path
+storage, painted pixels, original-context ownership, graphics-state restoration,
+live hook, allocation-failure policy or physical draw time is validated by this
+fixture. This is the first contract layer for a renderer, not a lag fix.
+[Executed evidence](../evidence/issues-7-10-11/path-api-contract.json).
+
+### #10: native EXIF descriptors and capture fields identified
+
+Verified native descriptors:
+
+| Field | Descriptor address | Writer target |
+| --- | --- | --- |
+| FNumber | `0x11533004` | `0x10286EF1` |
+| FocalLength | `0x11533124` | `0x102873AB` |
+| MaxApertureValue | `0x115330E4` | `0x102871C9` |
+| LensSpecification | `0x115332D4` | `0x10287819` |
+
+The executed focal writer copies a rational from **capture+0x2370**, writes its
+IFD value offset and advances the output cursor by 8. The executed lens-spec
+writer copies four rationals from **capture+0x22FC**, advancing by 32. Synthetic
+40/1, 245/10 and 0/1 focal inputs are copied exactly. Varying the metadata selector
+byte does not change these copies; **that selector is not identified as FTZ state**.
+No FTZ decision occurs in the executed copy helpers, so the reported restriction
+is likely in capture-data population or tag-inclusion policy upstream. The actual
+FTZ gate remains untraced and no real NEF/JPEG sample has been inspected.
+
+The descriptor named MaxApertureValue points to a **return-only target**: calling
+it leaves the synthetic entry, output buffer and output cursor unchanged. This
+does not prove whether the tag is omitted, prepopulated, or served by another
+capture route. Do not implement maximum aperture by treating this stub as an
+already functioning lens-metadata writer. FNumber's rational conversion still
+needs its source validity/encoding traced.
+
+### #11: focal-index conversion verified, menu linkage still pending
+
+The candidate table starts at **0x11543020**. Its bound converter is
+**0x10205022**. Actual stock instructions admit indices 0..41, return the
+corresponding numerator and write denominator 10. Greater unsigned indices fall
+back to entry zero. The table includes the reported unusual 43/86 mm values and
+lacks **40, 60, 75 and 90 mm**. This verifies a focal-index conversion contract,
+not the setup menu or its persistence schema. Direct BL/B.W reference scanning
+found no callers of this entry; indirect, aliased or alternative paths remain
+possible. No menu link or stabilization consumer is claimed from proximity alone.
+
+`tools/audit_z7_manual_lens_metadata.py` passes **79 stock-instruction checks**
+covering descriptor bindings, rational writers/cursors, return-only maximum-
+aperture target, all 42 indices, three out-of-range cases and four absent requested
+values. GPU/camera/filesystem/VR are not involved.
+[Executed evidence](../evidence/issues-7-10-11/manual-lens-contract.json).
+
+A separate synthetic unit test checks the BL/B.W immediate reference decoder;
+it passes. `pip check` also passes after installing the archive reader locally.
+No firmware patch, camera staging, issue comment or bird-AF source change occurred.
+
+## Next concrete work, in the requested order
+
+1. **#7:** establish the live graphics context/state/ownership and path/paint
+   lifecycle, then build a sparse-stroke emulator-only renderer without per-paint
+   PNG decode. Test erasure/invalidation and LCD/EVF coexistence before hardware.
+2. **#10:** trace capture+0x2370 / +0x22FC producers and native tag inclusion;
+   compare actual FTZ/passive-adapter sample files. Keep maximum and shooting
+   apertures distinct and preserve electronic-lens behavior.
+3. **#11:** bind the setup-menu selection and stored profile representation to
+   the verified focal conversion or identify the actual alternative. Check saved
+   index compatibility and VR/capture consumers before adding values.
+
+Reproduce the current read-only native checks:
+
+```sh
+.venv/bin/python tools/audit_z7_path_api.py --stock .private/stock/z7-main-payload.bin --output .private/NEW-path-contract.json
+.venv/bin/python tools/audit_z7_manual_lens_metadata.py --stock .private/stock/z7-main-payload.bin --output .private/NEW-lens-contract.json
+.venv/bin/python -m unittest discover -s tests -p 'test_z7_native_reference_scan.py'
+```

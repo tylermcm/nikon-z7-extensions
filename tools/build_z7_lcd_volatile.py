@@ -47,6 +47,7 @@ def main():
     p.add_argument('--trap-fire',action='store_true',help='Experimental a14 trap: native input-task shutter path with fail-closed admission')
     p.add_argument('--vr-survey',action='store_true',help='--trap-fire plus a READ-ONLY VR chip RAM survey (F040 reads only, Z7VRMAP.DAT on the card)')
     p.add_argument('--vr-motion',action='store_true',help='--trap-fire plus the RAM-ONLY body-VR motion logger (copies Nikon\'s IBIS history from main RAM, sends nothing to the chip; Z7VRMOT.DAT on the card)')
+    p.add_argument('--subselector-nav',action='store_true',help='--raw-menu plus Custom Setting f10 Sub-selector navigation (OFF/ON, saved as Z7SSN.DAT): while ON the sub-selector acts as the multi-selector and its center as OK in MENU and photo playback; shooting unchanged (WonderLantern f10 port)')
     p.add_argument('--raw-menu',action='store_true',help='--raw-rec plus RAW movie recording as an OFF/ON row of the Movie shooting menu, after Movie file type: RAW files only for clips started while ON (OFF by default, saved as Z7RAW.ON on the card)')
     p.add_argument('--raw-rec',action='store_true',help='--raw-probe plus the RAW recorder step 2: 1080p at 30 fps or less, each completed sensor bank written to Z7RF<log><n>.RAW in one call while recording (at most 450 frames or 15 s per clip, 4 clips per power-on)')
     p.add_argument('--raw-probe',action='store_true',help='--trap-fire plus the RAW video probe step 1: once-per-card write benchmark (only while Z7RVB.RUN is on the card), read-only frame source probe while recording, one center crop per clip written after recording (Z7RVP.DAT, Z7RCnn.RAW)')
@@ -174,20 +175,23 @@ def main():
     if a.vr_motion:
         assert not any(v for k,v in vars(a).items() if k not in ('vr_motion','pixel_merge_nefx','output')),'vr-motion builds on the trap-fire line only'
         a.trap_fire=True
+    if a.subselector_nav:
+        assert not any(v for k,v in vars(a).items() if k not in ('subselector_nav','pixel_merge_nefx','output')),'subselector-nav builds on the raw-menu line only'
+        a.raw_menu=True
     if a.raw_menu:
-        assert not any(v for k,v in vars(a).items() if k not in ('raw_menu','pixel_merge_nefx','output')),'raw-menu builds on the raw-rec line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('raw_menu','subselector_nav','pixel_merge_nefx','output')),'raw-menu builds on the raw-rec line only'
         a.raw_rec=True
     if a.raw_rec:
-        assert not any(v for k,v in vars(a).items() if k not in ('raw_rec','raw_menu','pixel_merge_nefx','output')),'raw-rec builds on the raw-probe line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('raw_rec','raw_menu','subselector_nav','pixel_merge_nefx','output')),'raw-rec builds on the raw-probe line only'
         a.raw_probe=True
     if a.raw_probe:
-        assert not any(v for k,v in vars(a).items() if k not in ('raw_probe','raw_rec','raw_menu','pixel_merge_nefx','output')),'raw-probe builds on the trap-fire line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('raw_probe','raw_rec','raw_menu','subselector_nav','pixel_merge_nefx','output')),'raw-probe builds on the trap-fire line only'
         a.trap_fire=True
     if a.vr_survey:
         assert not any(v for k,v in vars(a).items() if k not in ('vr_survey','vr_write','pixel_merge_nefx','output')),'vr-survey builds on the trap-fire line only'
         a.trap_fire=True
     if a.trap_fire:
-        assert not any(v for k,v in vars(a).items() if k not in ('trap_fire','vr_survey','vr_write','vr_motion','raw_probe','raw_rec','raw_menu','pixel_merge_nefx','output')),'trap-fire builds on the a14 line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('trap_fire','vr_survey','vr_write','vr_motion','raw_probe','raw_rec','raw_menu','subselector_nav','pixel_merge_nefx','output')),'trap-fire builds on the a14 line only'
         a.pixel_merge_nefx=True
     if a.merge_awake:
         assert not any(v for k,v in vars(a).items() if k not in ('merge_awake','pixel_merge_nefx','output')),'merge-awake builds on the Starlight line only'
@@ -317,6 +321,8 @@ def main():
         source=ROOT/'z7-native-modules/plugins/lcd_raw_rec_checkpoint.c'
     if a.raw_menu:
         source=ROOT/'z7-native-modules/plugins/lcd_raw_menu_checkpoint.c'
+    if a.subselector_nav:
+        source=ROOT/'z7-native-modules/plugins/lcd_subselector_nav_checkpoint.c'
     if a.starlight_menu_repair:
         source=ROOT/'z7-native-modules/plugins/lcd_starlight_menu_repair_checkpoint.c'
     if a.starlight_trigger_repair:
@@ -424,6 +430,11 @@ def main():
     if a.raw_menu:
         meta['configuration'].update(raw_menu=True,raw_menu_page='Movie shooting menu, after Movie file type',
                                      raw_menu_default='OFF',raw_menu_file='Z7RAW.ON')
+    if a.subselector_nav:
+        meta['configuration'].update(subselector_nav=True,subselector_nav_row='Custom Setting f10, after f7 Reverse indicators',
+                                     subselector_nav_values=['OFF','ON'],subselector_nav_default='OFF',subselector_nav_file='Z7SSN.DAT',
+                                     subselector_nav_label_slot=54,subselector_nav_hook='RAM word 0xA1815A74 (input-service callback, stock 0x10058AF9)',
+                                     subselector_nav_scope='MENU (first page 0x00010002) and photo playback (page type 3, playback task phase 1); shooting unchanged')
     if a.vr_write:
         meta['configuration'].update(vr_write=True,chip_writes=True,vr_write_opcode=0xf041,vr_write_address=0x5e,vr_write_length=2,
                                      vr_write_values=[100,50],vr_write_file='Z7VRWR.DAT')

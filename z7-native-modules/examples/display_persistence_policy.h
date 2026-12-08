@@ -142,6 +142,9 @@ static void persistence_worker(void)
 #ifdef Z7_AF_BUTTONS_MENU
     z7_ab_worker();
 #endif
+#ifdef Z7_SUBSELECTOR_NAV
+    z7_ssn_worker();   /* f10: load Z7SSN.DAT once, late hook, save changes */
+#endif
 #ifdef Z7_WIDE_AREA
     z7_wa_worker();
 #endif

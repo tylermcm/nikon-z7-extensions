@@ -21,12 +21,27 @@
 #else
 #define SLV_FOCAL_ROWS 0u
 #endif
+#ifdef Z7_AF_ON_FUNCTION
+#define SLV_AFO_ROWS 1u   /* Custom AF-ON function f9 (af_on_function_menu.h) */
+#else
+#define SLV_AFO_ROWS 0u
+#endif
 #ifdef Z7_TRAP_A14
-#define SLV_ROWS (53u + SLV_SSN_ROWS + SLV_FOCAL_ROWS)
+#define SLV_ROWS (53u + SLV_SSN_ROWS + SLV_FOCAL_ROWS + SLV_AFO_ROWS)
 #define SLV_INDEX 29u   /* Trap focus a14 (trap_focus_menu.h) sits above d9 */
 #else
-#define SLV_ROWS (52u + SLV_SSN_ROWS + SLV_FOCAL_ROWS)
+#define SLV_ROWS (52u + SLV_SSN_ROWS + SLV_FOCAL_ROWS + SLV_AFO_ROWS)
 #define SLV_INDEX 28u
+#endif
+#ifdef Z7_AF_ON_FUNCTION
+/* f9 follows Nikon's f7 (its row 44). Each module row above it moves it down
+ * one: d9 and a14 here; an a15, d13 or f8 row adds one when merged. */
+#ifdef Z7_TRAP_A14
+#define AFO_ROWS_ABOVE 2u
+#else
+#define AFO_ROWS_ABOVE 1u
+#endif
+#define AFO_INDEX (45u + AFO_ROWS_ABOVE)
 #endif
 #define SLV_SLOT 48u
 #define SLV_GROUP_ID 0x1a67u   /* d8's control id: group lookups resolve to d */
@@ -128,6 +143,10 @@ static void ssn_enter(void);
 static void fdm_paint(uint32_t object, uint32_t pool);
 static void fdm_enter(void);
 #endif
+#ifdef Z7_AF_ON_FUNCTION
+static void afo_paint(uint32_t object, uint32_t pool);
+static void afo_enter(void);
+#endif
 static uint32_t slv_paint(uint32_t object)
 {
     uint32_t pool = object == SLV_OBJECT ? W(object + 36) : 0;
@@ -168,6 +187,9 @@ static uint32_t slv_paint(uint32_t object)
 #ifdef Z7_FOCAL_DISPLAY
     fdm_paint(object, pool);
 #endif
+#ifdef Z7_AF_ON_FUNCTION
+    afo_paint(object, pool);
+#endif
     return result;
 }
 static uint32_t slv_enter(uint32_t object)
@@ -181,6 +203,9 @@ static uint32_t slv_enter(uint32_t object)
 #endif
 #ifdef Z7_FOCAL_DISPLAY
     if (object == SLV_OBJECT) fdm_enter();
+#endif
+#ifdef Z7_AF_ON_FUNCTION
+    if (object == SLV_OBJECT) afo_enter();
 #endif
     return F(0x104eca65u, uint32_t, uint32_t)(object);
 }
@@ -213,6 +238,9 @@ static uint32_t slv_toggle(void)
 #endif
 #ifdef Z7_FOCAL_DISPLAY
 #include "focal_display_menu.h"
+#endif
+#ifdef Z7_AF_ON_FUNCTION
+#include "af_on_function_menu.h"
 #endif
 static uint32_t slv_layout(uint32_t *layout, uint32_t source, uint32_t from, uint32_t to)
 {
@@ -261,6 +289,9 @@ static uint32_t slv_prepare(void)
 #ifdef Z7_FOCAL_DISPLAY
         if (i == FDM_INDEX) continue;
 #endif
+#ifdef Z7_AF_ON_FUNCTION
+        if (i == AFO_INDEX) continue;
+#endif
         for (uint32_t j = 0; j < 7; ++j) slv_controls[i][j] = c[k * 7 + j];
         slv_maps[i] = maps[k++];
     }
@@ -280,6 +311,10 @@ static uint32_t slv_prepare(void)
 #ifdef Z7_FOCAL_DISPLAY
     uint32_t focal = fdm_prepare(c);
     if (focal) return focal;
+#endif
+#ifdef Z7_AF_ON_FUNCTION
+    uint32_t afo = afo_prepare(c);
+    if (afo) return afo;
 #endif
     for (uint32_t i = 0; i < 7; ++i) slv_meta[i] = m[i];
     for (uint32_t i = 0; i < 10; ++i) slv_callbacks[i] = cb[i];
@@ -312,6 +347,9 @@ static void z7_slv_menu_publish(void)
 #endif
 #ifdef Z7_FOCAL_DISPLAY
     z7_fdm_menu = status;   /* the readout stays off unless d13 is published */
+#endif
+#ifdef Z7_AF_ON_FUNCTION
+    z7_afo_menu = status;   /* f9 stays off unless its row is published */
 #endif
     if (status) return;
     W(SLV_OBJECT + 40) = (uint32_t)(uintptr_t)slv_meta;

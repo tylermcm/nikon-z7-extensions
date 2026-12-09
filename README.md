@@ -33,7 +33,22 @@ This is not an official Nikon or Wonder Lantern release. Component licenses,
 credits and notices are preserved; see [CREDITS.md](CREDITS.md) and
 [UPSTREAMS.json](UPSTREAMS.json).
 
-## News: first subject-detection models for birds, people and animals (December 7, 2026)
+## News: WonderLantern features and Nikon's menu places, not yet camera-tested (December 9, 2026)
+
+Seven features from [WonderLantern's wonder-lantern-z7](https://github.com/WonderLantern/wonder-lantern-z7)
+(MIT) now build into this project's card module: **a15 Wide-area AF
+detection**, **d13 Focal length display**, **f8 Auto ISO double-press**,
+**f9 Custom AF-ON function**, **f10 Sub-selector navigation**, the **Type A
+virtual horizon** and **compact histogram**, a 2x2 grid and low-battery red.
+The module's settings also move to where Nikon puts them on the Z8, Z9, Zf
+and Z6III: d14 Virtual horizon type, d15 Histogram size, d16 Battery
+percentage, d17 Custom monitor shooting display (Display 1-5) and a Setup
+menu Shutter sound row. The old h Display settings group is gone. All of it
+builds into one module with `--wonderlantern` and passes its emulator checks,
+but **none of it has run on a camera yet**. Read the
+**[release note](notes/RELEASE_NOTES_2026-12-09_WONDERLANTERN_PORTS.md)**.
+
+## Earlier: first subject-detection models for birds, people and animals (December 7, 2026)
 
 Three small head detectors, for **birds**, **people** and **animals**, in the
 exact format of the bird AF detector from JKWTCN's Z7 II extensions. Retrained

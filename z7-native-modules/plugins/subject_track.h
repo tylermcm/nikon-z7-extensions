@@ -195,7 +195,7 @@ static void z7_stk_save(void)
     if (!r) { z7_stk_saved=s; ++z7_stk_saves; } else { ++z7_stk_errors; z7_stk_retry=5u; }
 }
 /* Module worker: load once, then save changes. */
-static void z7_stk_worker(void)
+__attribute__((noinline)) static void z7_stk_worker(void)
 {
     if (!z7_stk_loaded) z7_stk_load();
     z7_stk_save();

@@ -20,7 +20,7 @@ host loader, compiled module, stock C 3.80 image):
   held, during a pixel-shift job, while Nikon's GUI byte is set, or when not
   ready; attempts are at least 500 ms apart, and 3 s apart after three
   failures in a row;
-- file: A:\\Z7STK.DAT loads ON/OFF, damaged files mean OFF, a change is saved
+- file (a16's worker step, z7_stk_worker): A:\\Z7STK.DAT loads ON/OFF, damaged files mean OFF, a change is saved
   after two quiet worker ticks as one 16-byte record, and nothing else is
   written.
 No camera, no card. Whether Nikon's tracker behaves on the camera as its own
@@ -116,7 +116,8 @@ def main():
     def word(n,g=None):return (g or f).read(S(n))
     def put(n,v,g=None):(g or f).write(S(n),v)
     def tick(n=1,g=None):
-        for _ in range(n):(g or f).call(h['symbols']['z7_module_worker_tick'])
+        # a16's own worker step (the combined build's other workers read camera RAM this fixture lacks)
+        for _ in range(n):(g or f).call(S('z7_stk_worker'))
     restore=snapshot(f)
 
     # 1. Stock checks and readiness.
@@ -196,7 +197,8 @@ def main():
               c6==[('enter',0),('gui',2)],dict(seq=seq,c4=c4,c5=c5,c6=c6))
         c7,_=gui(enter=1,ms=5500,fresh=False)
         check('success-resets-backoff',c7==[('enter',0),('gui',2)],dict(c7=c7))
-        check('clock-wraps',gui(ms=0xfffffff0)[0]==[('enter',0),('gui',2)] and gui(ms=0x100,fresh=False)[0]==[('enter',0),('gui',2)])
+        c8,_=gui(ms=0xfffffff0);c9,w9=gui(ms=0x100,fresh=False);c10,_=gui(ms=0x204,fresh=False)
+        check('clock-wraps',c8==[('enter',0),('gui',2)] and c9==[] and w9==10 and c10==[('enter',0),('gui',2)],dict(c8=c8,c9=c9,c10=c10))
 
     # 4. The saved value.
     def file_group():

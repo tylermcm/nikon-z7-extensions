@@ -27,6 +27,14 @@
       "commit": "96d03002220ecb0da9e387f88361632b9c3daa54",
       "license": "MIT for original code/documentation except four sound implementation files under LicenseRef-Wonder-Lantern-Community; component LICENSE and THIRD_PARTY_NOTICES scopes retained",
       "local_changes": "Z7 sound config, fallback, callback, Setup identity, page hierarchy and layout corrections"
+    },
+    "wonder-lantern-z7": {
+      "url": "https://github.com/WonderLantern/wonder-lantern-z7",
+      "commit": "2f61604fccf77598248c55c9d4c5424b7e6befc3",
+      "license": "MIT (Copyright (c) 2026 WonderLantern) for the ported features; grid_z7.py, grid_native_z7.py and settings_z7.py are LicenseRef-Wonder-Lantern-Community and were consulted only, no code copied",
+      "vendored": false,
+      "ported_into": "z7-native-modules/plugins (card module, opt-in build flags; no body or host change)",
+      "local_changes": "Issue #13 ports rewritten as card-module features: a15 wide-area AF detection, d13 focal length display, f8 Auto ISO double-press, f9 Custom AF-ON function, f10 sub-selector navigation, Type A horizon and compact histogram styles, low-battery red, 2x2 grid name; own persistence files instead of Z7MENU.DAT; not camera-verified"
     }
   },
   "layout": "Vendored source snapshots, not Git submodules. This is a modified independent research workspace."

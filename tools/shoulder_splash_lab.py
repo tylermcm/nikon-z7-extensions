@@ -59,7 +59,15 @@ STATE_ADDR = 0x20030000
 # Stock compositor prologue that the hook displaces (6 bytes).
 STOCK_PROLOGUE = bytes.fromhex('2de9f041' '344e')  # push.w {r4-r8,lr}; ldr r6,[pc,#0xd0]
 PROLOGUE_LITERAL = 0x08028AD0  # literal loaded by the displaced ldr
-CAVE = 0x08070000  # inside the zero gap 0x08049658..0x0807FFE0
+# Zero gap 0x08049658..0x0807FFE0 (no code or data references it). The cave
+# sits in flash sector 6 so that sector 7, which holds the commit/version
+# marker at 0x0807FFF0 and the footer block at 0x0807FF80, stays identical.
+CAVE = 0x08050000
+# STM32F2/F4 512 KiB layout: sectors 0-3 16 KiB, 4 64 KiB, 5-7 128 KiB.
+SECTORS = [(0x08000000 + 0x4000 * i, 0x4000) for i in range(4)] + [(0x08010000, 0x10000)] + \
+    [(0x08020000 + 0x20000 * i, 0x20000) for i in range(3)]
+VERSION_GOLDEN, VERSION_MARKER, MAIN_VERSION_READ = 0x080037F0, 0x0807FFF0, 0x08003700
+EX_FILE_SIZE = 0x80002
 SPLASH_MAGIC = 0x5A
 TRIGGER_OFFSET = 4
 
@@ -323,6 +331,17 @@ def run(ex1610, output, captures, image_png, samples):
     module_crc = crc16_xmodem(patched)
     check('stock-trailer-crc-algorithm', crc16_xmodem(stock) == STOCK_TRAILER_CRC,
           algorithm='CRC-16/XMODEM, big-endian trailer')
+    # MAIN-side gates for an EX1610??.BIN file (0x101B5ECC, 0x101B6E4E) and the
+    # MCU's own boot gate (0x08000D3C). Nothing is written for a card here.
+    ex_file = patched + module_crc.to_bytes(2, 'big')
+    check('ex-file-size', len(ex_file) == EX_FILE_SIZE)
+    check('ex-file-crc-gate', crc16_xmodem(ex_file) == 0, rule='CRC-16/XMODEM over whole file == 0')
+    check('main-version-read-unchanged', patched[MAIN_VERSION_READ - FLASH:][:14] == stock[MAIN_VERSION_READ - FLASH:][:14])
+    golden = patched[VERSION_GOLDEN - FLASH:][:9]
+    check('mcu-boot-version-gate-passes', golden == patched[VERSION_MARKER - FLASH:][:9] and golden != b'\xff' * 9)
+    changed = [i for i, (base, size) in enumerate(SECTORS)
+               if stock[base - FLASH:base - FLASH + size] != patched[base - FLASH:base - FLASH + size]]
+    check('only-app-sectors-5-6-change', changed == [5, 6], changed_sectors=changed)
     (output / 'ex1610-splash-patched.bin').write_bytes(patched)
     report = dict(
         tool='shoulder_splash_lab', private=True, flashes_nothing=True, writes_container=False,
@@ -331,9 +350,8 @@ def run(ex1610, output, captures, image_png, samples):
         cave=hex(CAVE), events_suppressed=modified.events, checks=checks,
         passed=sum(c['passed'] for c in checks), total=len(checks),
         not_covered=['MCU RTOS, display task scheduling and redraw policy',
-                     'ex1610 bootloader acceptance of a modified application',
-                     'MAIN updater transfer of the module to the MCU',
-                     'panel controller timing'])
+                     'the byte-level MAIN->MCU transfer (which sectors the driver erases/rewrites)',
+                     'real flash programming, power loss, panel timing'])
     (output / 'report.json').write_text(json.dumps(report, indent=2))
     return report
 

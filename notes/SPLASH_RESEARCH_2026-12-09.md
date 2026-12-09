@@ -162,7 +162,8 @@ flashes nothing.
   - The compositor entry `0x080289F8` (6 bytes: `push.w {r4-r8,lr}`,
     `ldr r6,[pc,#0xd0]`) becomes `b.w 0x08070000` plus a nop.
   - The hook, 54 bytes, and a 1536-byte bitmap sit in the zero gap
-    `0x08049658`-`0x0807FFE0`. When snapshot byte 4 is `0x5A`, the hook
+    `0x08049658`-`0x0807FFE0` (now at `0x08050000`, sector 6; see
+    [SHOULDER_FLASH_ASSESSMENT.md](SHOULDER_FLASH_ASSESSMENT.md)). When snapshot byte 4 is `0x5A`, the hook
     copies the bitmap into the framebuffer and returns. Otherwise it replays
     the two displaced instructions (literal `0x2000EA3C`) and jumps back to
     `0x080289FE`.

@@ -90,6 +90,12 @@ static void focal_note_update(uint32_t changed);
 /* Component initializers prepare owned data through a local staging API. Only
  * this entrypoint registers with the host and commits native scalar masks.
  */
+/* Independent WonderLantern parity options, disabled unless the builder supplies
+ * Z7_GRID_2X2 (existing persisted layout 4) / Z7_BATTERY_RED (native palette).
+ * No host/ROM hooks or new settings schema are needed. */
+#ifdef Z7_BATTERY_RED
+#include "battery_red.h"
+#endif
 #define z7_main battery_initialize
 #define hooks battery_hooks
 #include "battery_percent.c"

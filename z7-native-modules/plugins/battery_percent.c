@@ -102,7 +102,11 @@ static void rectangle(uint32_t object, uint32_t next, uint32_t c, uint32_t d,
     shape[4] = first; shape[5] = last; shape[13] = 2; shape[14] = color; shape[17] = 1;
     if (color == 0xffffffffu) for (uint32_t i = 0; i < 10; ++i) {
         uint32_t control = 0xa1824a14u + i * 48, icon = W(control + 36);
-        if (native_icon(control, icon)) { shape[13] = W(icon + 0x34); shape[14] = W(icon + 0x38); break; }
+        if (native_icon(control, icon)) { shape[13] = W(icon + 0x34); shape[14] = W(icon + 0x38);
+#ifdef Z7_BATTERY_RED
+            battery_red_ink(z7_battery_percent, &shape[13], &shape[14]);
+#endif
+            break; }
     }
     F(0x10433913u, uint32_t, uint32_t *, uint32_t, uint32_t, uint32_t)(shape, next, c, d);
 }
@@ -138,7 +142,13 @@ static uint32_t painter(uint32_t object, uint32_t next, uint32_t c, uint32_t d)
     for (uint32_t i = 0; i < 10; ++i) {
         uint32_t control = 0xa1824a14u + i * 48, icon = W(control + 36);
         if (native_icon(control, icon)) {
-            W(object + 0x34) = W(icon + 0x34); W(object + 0x38) = W(icon + 0x38); break;
+            W(object + 0x34) = W(icon + 0x34); W(object + 0x38) = W(icon + 0x38);
+#ifdef Z7_BATTERY_RED
+            uint32_t mode = W(object + 0x34), ink = W(object + 0x38);
+            battery_red_ink(z7_battery_percent, &mode, &ink);
+            W(object + 0x34) = mode; W(object + 0x38) = ink;
+#endif
+            break;
         }
     }
     return F(0x10384969u, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t)(object, next, c, d);
@@ -233,5 +243,8 @@ uint32_t z7_main(const struct z7_module_api *api)
         !api->register_display || W(0x1064d610u + 18 * 4) != 0xa1824bf4u ||
         *(volatile uint16_t *)(uintptr_t)0xa181c770u != 1200 ||
         *(volatile uint16_t *)(uintptr_t)0xa181c774u != 284) return 1;
+#ifdef Z7_BATTERY_RED
+    battery_red_initialize();
+#endif
     return api->register_display(&hooks) ? 0 : 1;
 }

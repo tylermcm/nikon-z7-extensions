@@ -28,6 +28,16 @@ class BatteryInputTests(unittest.TestCase):
                 self.assertEqual(packet[:4], before[:4])
                 self.assertEqual(packet[12:], before[12:])
 
+    def test_neutral_bar_supplies_only_kind_one_level_two(self):
+        fixture = BatteryBarFixture(bytes.fromhex('022a'))
+        fixture.select(3)
+        packet = registers()
+        before = bytes(packet)
+        fixture.apply(packet)
+        self.assertEqual(struct.unpack_from('<2I', packet, 4), (2, 1))
+        self.assertEqual(packet[:4], before[:4])
+        self.assertEqual(packet[12:], before[12:])
+
     def test_adapter_uses_original_kind_two_input(self):
         fixture = BatteryBarFixture(bytes.fromhex('022a'))
         fixture.select(0)

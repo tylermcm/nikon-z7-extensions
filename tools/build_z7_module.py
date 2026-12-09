@@ -159,19 +159,19 @@ def from_elf(data, function_details=None):
                         entry_offset=entry & ~1, relocations=relocations, symbols=symbols)
 
 
-def build(source, clang='clang', linker=None, zig=None, function_details=None):
+def build(source, clang='clang', linker=None, zig=None, function_details=None, defines=(), scratch=None):
     linker = linker or ('ld.lld.exe' if os.name == 'nt' else 'ld.lld')
-    temporary_root = ROOT / '.private/tmp'
+    temporary_root = Path(scratch) if scratch else ROOT / '.private/tmp'
     temporary_root.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='z7-native-module-', dir=temporary_root) as folder:
         obj, elf = Path(folder) / 'module.o', Path(folder) / 'module.elf'
         environment = os.environ.copy()
         if zig:
-            environment['ZIG_GLOBAL_CACHE_DIR'] = str(ROOT / '.private/toolchain/zig-cache')
-            environment['ZIG_LOCAL_CACHE_DIR'] = str(ROOT / '.private/tmp/zig-cache')
+            environment['ZIG_GLOBAL_CACHE_DIR'] = str(temporary_root / 'zig-global-cache') if scratch else str(ROOT / '.private/toolchain/zig-cache')
+            environment['ZIG_LOCAL_CACHE_DIR'] = str(temporary_root / 'zig-local-cache') if scratch else str(ROOT / '.private/tmp/zig-cache')
         compiler = ([str(zig), 'cc', '-target', 'thumb-freestanding-eabi', '-mcpu=cortex_a9']
                     if zig else [clang, '--target=arm-none-eabi', '-mcpu=cortex-a9', '-mthumb'])
-        subprocess.run(compiler + [
+        subprocess.run(compiler + ['-D' + d for d in defines] + [
                         '-mfloat-abi=soft', '-Os', '-fPIC', '-fvisibility=hidden',
                         '-ffreestanding', '-fno-builtin', '-fno-unwind-tables',
                         '-fno-asynchronous-unwind-tables', '-fno-stack-protector',

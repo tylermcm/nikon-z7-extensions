@@ -82,6 +82,14 @@ A16_WALK = r'''
                 c=d['cells'][n][col];return int(c['image'],16) if c else None
             def tap(name,settle=1.5):
                 advance(.2);camera.key(checkpoint(),name);advance(settle)
+            def goto(target):
+                # Nikon skips rows it hides (a13 in this emulator setup), so move one key at a
+                # time until the cursor reaches the target row instead of counting row indices.
+                for _ in range(40):
+                    cur=page_row()[1]
+                    if cur==target:return
+                    key('down' if cur<target else 'up',lambda c=cur:on_page(0x127) and page_row()[1]!=c)
+                raise RuntimeError('a16 walk: row %d not reached'%target)
             v0=values()
             expect('starlight-list-and-a16-row-published',v0['z7_slv_menu']==0 and v0['z7_stk_menu']==0,v0)
             expect('a16-checks-pass-in-qemu-image',v0['z7_stk_status']==0 and v0['z7_stk_ready']==1,v0)
@@ -97,8 +105,8 @@ A16_WALK = r'''
             key('left',lambda:on_page(1));row(1,3);key('right',lambda:on_page(0x125))
             row(0x125,1);snap('01-custom-groups',settle=1)   # row 0 is the custom settings bank, a is 1 (f is 6)
             key('right',lambda:on_page(0x127));result['a_entry_row']=pages()[-1]['row']
-            row(0x127,B1);snap('02-b1-cursor')
-            row(0x127,A16);off=snap('03-a16-OFF')
+            goto(B1);snap('02-b1-cursor')
+            goto(A16);off=snap('03-a16-OFF')
             expect('cursor-on-a16',off['page_row']==(0x127,A16),off['page_row'])
             length,buf,font=struct.unpack('<3I',camera.remote.memory(0xa2019e78+58*12,12))
             result['a16_label']=dict(length=length,font=font,text=camera.remote.memory(buf,32).split(b'\0',1)[0].decode('ascii','replace') if buf else None)
@@ -121,8 +129,8 @@ A16_WALK = r'''
             a_img=Image.open(output/'03-a16-OFF.png').convert('RGB');b_img=Image.open(output/'04-a16-ON.png').convert('RGB')
             box=ImageChops.difference(a_img,b_img).convert('L').point(lambda v:255 if v>16 else 0).getbbox();result['off_on_diff_box']=box
             expect('OFF-to-ON-pixels-change-in-one-row-band',box is not None and box[3]-box[1]<=56,box)
-            row(0x127,B1);snap('05-a16-ON-cursor-b1')
-            row(0x127,A16);back=snap('06-a16-ON-refocused')
+            goto(B1);snap('05-a16-ON-cursor-b1')
+            goto(A16);back=snap('06-a16-ON-refocused')
             expect('a16-stays-ON-after-moving-away',back['values']['z7_stk_on']==1 and image(back,'a16','value')==0xd2)
             tap('ok');again=snap('07-a16-OFF-again')
             expect('second-OK-turns-a16-OFF',again['values']['z7_stk_on']==0 and image(again,'a16','value')==0xd1)

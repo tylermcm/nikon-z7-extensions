@@ -4,6 +4,9 @@
  */
 #include "module.h"
 #include "display.h"
+#ifdef Z7_ISO_DOUBLE_PRESS
+static void z7_iso_gui(void);
+#endif
 #ifdef Z7_HIGHLIGHT_HANDOFF_PROBE
 #include "native_cache.h"
 static const struct z7_module_native_cache_api *highlight_cache_api;
@@ -149,6 +152,9 @@ static void z7_vr_count_click(uint32_t mark)
 #include "../examples/display_focal_policy.h"
 static void focal_combined_after_gui(void)
 {
+#ifdef Z7_ISO_DOUBLE_PRESS
+    z7_iso_gui();
+#endif
     histogram_after_gui();
     focal_after_gui();
 #ifdef Z7_INFORMATION_APP_PROBE
@@ -164,6 +170,10 @@ static void focal_combined_after_gui(void)
 #endif
 #ifdef Z7_SETTINGS_PERSISTENCE
 #include "../examples/display_persistence_policy.h"
+#ifdef Z7_ISO_DOUBLE_PRESS
+#include "iso_double_press.h"
+#include "iso_double_press_menu.h"
+#endif
 #endif
 #ifdef Z7_HIGHLIGHT_CONTEXT_PROBE
 #include "../examples/display_highlight_context_policy.h"
@@ -340,6 +350,9 @@ uint32_t z7_main(const struct z7_module_api *api)
 #endif
 #ifdef Z7_SETTINGS_MENU_PROBE
     sm_publish();
+#ifdef Z7_ISO_DOUBLE_PRESS
+    z7_iso_menu_publish();
+#endif
 #endif
 #ifdef Z7_PIXEL_NIKON_MENU
     z7_pn_input_publish();

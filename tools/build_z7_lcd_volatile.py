@@ -109,6 +109,7 @@ def main():
     profiles.add_argument('--movie-orientation',action='store_true',help='Offline cumulative API72 build with guarded movie orientation publication; task quiescence and hardware unverified')
     p.add_argument('--grid-2x2',action='store_true',help='Name the existing center-cross layout 2x2 grid and enable its existing preference journal')
     p.add_argument('--battery-red',action='store_true',help='Use the guarded Nikon low-battery red palette at 20 percent or below')
+    profiles.add_argument('--iso-double-press',action='store_true',help='Custom Setting f8: photo Auto ISO double press, default OFF; existing module host')
     a=p.parse_args();out=require_private_output(a.output)
     if a.starlight_menu_repair:
         assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('starlight_menu_repair','output')),'starlight-menu-repair is a standalone profile'
@@ -233,8 +234,8 @@ def main():
     photo_highlights=a.photo_highlights or a.movie_orientation
     information_page=a.information_page or photo_highlights
     movie_battery=a.movie_battery or information_page
-    histogram_presets=a.histogram_presets or movie_battery
-    label_refresh=a.settings_label_refresh or histogram_presets or a.shutter_sound or a.sound_lab or a.shutter_sound_9 or a.shutter_sound_exif or a.inverted_playback or a.sound_folder or a.folder_playback or a.vr_probe or a.vr_move or a.vr_restore or a.pixel_series or a.pixel_release or a.pixel_probe or a.pixel_calib or a.pixel_shift or a.pixel_shift2 or a.pixel_deadzone or a.af_buttons
+    histogram_presets=a.iso_double_press or a.histogram_presets or movie_battery
+    label_refresh=a.iso_double_press or a.settings_label_refresh or histogram_presets or a.shutter_sound or a.sound_lab or a.shutter_sound_9 or a.shutter_sound_exif or a.inverted_playback or a.sound_folder or a.folder_playback or a.vr_probe or a.vr_move or a.vr_restore or a.pixel_series or a.pixel_release or a.pixel_probe or a.pixel_calib or a.pixel_shift or a.pixel_shift2 or a.pixel_deadzone or a.af_buttons
     settings_category=a.settings_category or label_refresh
     settings_root=a.settings_root or settings_category
     grid_persistence=a.grid_persistence or settings_root or a.grid_2x2
@@ -345,6 +346,8 @@ def main():
         source=ROOT/'z7-native-modules/plugins/lcd_movie_slow_range_checkpoint.c'
     if a.playback_shadow_log:
         source=ROOT/'z7-native-modules/plugins/lcd_playback_shadow_log_checkpoint.c'
+    if a.iso_double_press:
+        source=ROOT/'z7-native-modules/plugins/lcd_iso_double_press_checkpoint.c'
     defines=tuple(n for enabled,n in ((a.grid_2x2,'Z7_GRID_2X2'),(a.battery_red,'Z7_BATTERY_RED')) if enabled)
     out.mkdir(parents=True)
     packet,meta=build(source,zig=ZIG.resolve(),function_details=functions,defines=defines,scratch=out/'scratch')
@@ -388,6 +391,8 @@ def main():
         meta['configuration']['comp_ref']=True
     if a.video_rotation:
         meta['configuration']['video_rotation']=True
+    if a.iso_double_press:
+        meta['configuration']['iso_double_press']=True
     if a.trap_log:
         meta['configuration']['trap_log']=True
     if a.trap_dry:

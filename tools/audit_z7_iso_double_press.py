@@ -37,6 +37,7 @@ ISO_MAGIC=0x5349375a            # "Z7IS"
 CS_OBJECT,CS_META,CS_CONTROLS,CS_MAPS,CS_CALLBACKS=0xa18367fc,0xa18719e8,0x112d6ae8,0x11307af4,0x1066cb0c
 LABELS=0xa2019e78
 F7_NATIVE,F7_ID,G1_ID,SLOT=44,0x1979,0x1a69,52
+SLV_EVENTS=40   # starlight_menu.h: event entries per row
 OFF_IMAGE,ON_IMAGE,F8_CODE,F8_CODE_ON=0xd1,0xd2,0x76e,0x7b0
 F7_PLAIN,F7_STAR,F7_VALUE_1,F7_VALUE_0=0x76d,0x7af,0x2e2,0x2e3
 BAD_WINDOW=22                   # iso_prepare: an ISO window differs from stock
@@ -49,12 +50,15 @@ def record(value,magic=ISO_MAGIC,version=1,check=None):
 
 def layout(c):
     """Module rows of Starlight's list copy for a build configuration: a14,
-    a15, d9 and d13 sit above group f; f8, f9, f10 follow Nikon's f7."""
-    a14,a15,d13,f9,f10=(int(bool(c.get(k))) for k in ('trap_a14','wide_af_detect','focal_display','af_on_function','subselector_nav'))
-    rows=dict(f8=45+1+a14+a15+d13,d9=28+a14+a15)
+    a15, d9, d13 and (native placement) d14-d17 sit above group f; f8, f9,
+    f10 follow Nikon's f7."""
+    a14,a15,d13,f9,f10,np=(int(bool(c.get(k))) for k in ('trap_a14','wide_af_detect','focal_display','af_on_function','subselector_nav','native_placement'))
+    rows=dict(f8=45+1+a14+a15+d13+4*np,d9=28+a14+a15)
     if a14:rows['a14']=13
     if a15:rows['a15']=14
     if d13:rows['d13']=rows['d9']+4
+    if np:
+        for k in range(4):rows['d%d'%(14+k)]=rows['d9']+5+k
     if f9:rows['f9']=rows['f8']+1
     if f10:rows['f10']=rows['f8']+1+f9
     return rows,51+len(rows)
@@ -343,7 +347,10 @@ def integration(host,module,flip_window=True):
     slots=dict(a14=49,a15=51,d9=48,d13=55,f9=53,f10=54)
     events=dict(a14='tfa_events',a15='wad_events',d9='slv_events',d13='fdm_events',f9='afo_events',f10='ssn_events')
     for k,i in sorted(rows.items(),key=lambda x:x[1]):
-        if k!='f8':check('%s-row-%d-slot-%d-own-events'%(k,i,slots[k]),ctl[i][0]==slots[k] and maps[i]==S(events[k]),dict(row=ctl[i]))
+        if k in ('d14','d15','d16','d17'):   # native placement: names in slots 201-204, events per row in ndm_events
+            n=int(k[1:])-14
+            check('%s-row-%d-slot-%d-own-events'%(k,i,201+n),ctl[i][0]==201+n and maps[i]==S('ndm_events')+n*SLV_EVENTS*16,dict(row=ctl[i]))
+        elif k!='f8':check('%s-row-%d-slot-%d-own-events'%(k,i,slots[k]),ctl[i][0]==slots[k] and maps[i]==S(events[k]),dict(row=ctl[i]))
     check('label-slot-52-untouched-until-the-list-paints',not f.read(LABELS+SLOT*12))
     check('f8-off-at-load',word('z7_iso_on')==0)
     others=[n for n in ('z7_slv_on','z7_ssn_on','z7_afo_mode','z7_wad_on','z7_fdm_mode') if n in sym]

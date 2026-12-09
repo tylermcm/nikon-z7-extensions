@@ -46,6 +46,26 @@ static uint32_t wad_seed_slot(const char *text, uint32_t length, uint32_t slot)
 }
 static uint32_t wad_seed(void) { return wad_seed_slot(wad_label, sizeof(wad_label) - 1u, WAD_SLOT); }
 static uint32_t wad_seed_code(void) { return wad_seed_slot(wad_code_text, sizeof(wad_code_text) - 1u, WAD_CODE_SLOT); }
+/* Nikon's code images are condensed: "a14" is 36 px wide (QEMU, x 78-113).
+ * "a15" in the label font is 59 px and at the row look's 75% still 50 px, so
+ * it runs into the row name; the code text is laid out in the row face at
+ * WAD_CODE_WIDTH instead, the way nrs_style builds the label's layout. */
+#define WAD_CODE_WIDTH 0x36u   /* 54% */
+static void wad_code_style(uint32_t widget)
+{
+    uint32_t copy = NRS_FONT_COPIES + NRS_FONT * 16u;
+    if (!widget || !ram(widget, 0x68) || W(NRS_FONT_TABLE) != NRS_FONT_COPIES ||
+        W(widget + 12) != 2 || W(widget + 8) != WAD_CODE_SLOT) return;
+    uint32_t layout = W(widget + 0x60);
+    if (layout && ram(layout, 0xf4) && W(layout) == widget &&
+        B(layout + 0x19) == NRS_FACE && B(layout + 0x12) == WAD_CODE_WIDTH) return;
+    if (B(copy) != 0x14u || B(copy + 1) != 0x24u || B(copy + 2) != 0x64u) return;   /* entry 94 as stock */
+    uint32_t keep = W(copy);
+    B(copy) = NRS_FACE; B(copy + 2) = WAD_CODE_WIDTH;
+    F(0x10487501u, uint32_t, uint32_t)(widget);
+    W(copy) = keep;
+    W(widget + 0x44) = 1;
+}
 /* After Nikon's paint, as for a14: label in Nikon's row look, OFF/ON value
  * image, and the code text in group a's color. */
 static void wad_paint(uint32_t object, uint32_t pool)
@@ -68,9 +88,7 @@ static void wad_paint(uint32_t object, uint32_t pool)
     if (code && (prefix != wad_code_widget || wad_dirty || W(prefix + 12) != 2 || W(prefix + 8) != WAD_CODE_SLOT)) {
         slv_bind_text(prefix, WAD_CODE_SLOT); wad_code_widget = prefix;
     }
-    /* Nikon's code images are condensed; in the label font "a15" runs into
-     * the row name (QEMU qemu-01), so draw it in the row look too. */
-    nrs_style(prefix, WAD_CODE_SLOT);
+    wad_code_style(prefix);
     W(prefix + 0x38) = color;
     wad_dirty = 0;
 }

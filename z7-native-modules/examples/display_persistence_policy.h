@@ -175,6 +175,9 @@ static void persistence_worker(void)
 #ifdef Z7_LV_BOOST
         z7_lvb_worker();
 #endif
+#ifdef Z7_FOCAL_DISPLAY
+        z7_fdm_worker();   /* d13 value file A:\Z7FLD.DAT (focal_display_menu.h) */
+#endif
 #ifdef Z7_PRECAP_LOG
         z7_pre_worker();
 #endif

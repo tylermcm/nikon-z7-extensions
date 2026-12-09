@@ -16,11 +16,16 @@
 #else
 #define SLV_SSN_ROWS 0u
 #endif
+#ifdef Z7_FOCAL_DISPLAY
+#define SLV_FOCAL_ROWS 1u   /* Focal length display d13 (focal_display_menu.h) */
+#else
+#define SLV_FOCAL_ROWS 0u
+#endif
 #ifdef Z7_TRAP_A14
-#define SLV_ROWS (53u + SLV_SSN_ROWS)
+#define SLV_ROWS (53u + SLV_SSN_ROWS + SLV_FOCAL_ROWS)
 #define SLV_INDEX 29u   /* Trap focus a14 (trap_focus_menu.h) sits above d9 */
 #else
-#define SLV_ROWS (52u + SLV_SSN_ROWS)
+#define SLV_ROWS (52u + SLV_SSN_ROWS + SLV_FOCAL_ROWS)
 #define SLV_INDEX 28u
 #endif
 #define SLV_SLOT 48u
@@ -119,6 +124,10 @@ static void tfa_enter(void);
 static void ssn_paint(uint32_t object, uint32_t pool);
 static void ssn_enter(void);
 #endif
+#ifdef Z7_FOCAL_DISPLAY
+static void fdm_paint(uint32_t object, uint32_t pool);
+static void fdm_enter(void);
+#endif
 static uint32_t slv_paint(uint32_t object)
 {
     uint32_t pool = object == SLV_OBJECT ? W(object + 36) : 0;
@@ -156,6 +165,9 @@ static uint32_t slv_paint(uint32_t object)
 #ifdef Z7_SUBSELECTOR_NAV
     ssn_paint(object, pool);
 #endif
+#ifdef Z7_FOCAL_DISPLAY
+    fdm_paint(object, pool);
+#endif
     return result;
 }
 static uint32_t slv_enter(uint32_t object)
@@ -166,6 +178,9 @@ static uint32_t slv_enter(uint32_t object)
 #endif
 #ifdef Z7_SUBSELECTOR_NAV
     if (object == SLV_OBJECT) ssn_enter();
+#endif
+#ifdef Z7_FOCAL_DISPLAY
+    if (object == SLV_OBJECT) fdm_enter();
 #endif
     return F(0x104eca65u, uint32_t, uint32_t)(object);
 }
@@ -195,6 +210,9 @@ static uint32_t slv_toggle(void)
 #endif
 #ifdef Z7_SUBSELECTOR_NAV
 #include "subselector_nav_menu.h"
+#endif
+#ifdef Z7_FOCAL_DISPLAY
+#include "focal_display_menu.h"
 #endif
 static uint32_t slv_layout(uint32_t *layout, uint32_t source, uint32_t from, uint32_t to)
 {
@@ -240,6 +258,9 @@ static uint32_t slv_prepare(void)
 #ifdef Z7_SUBSELECTOR_NAV
         if (i == SSN_INDEX) continue;
 #endif
+#ifdef Z7_FOCAL_DISPLAY
+        if (i == FDM_INDEX) continue;
+#endif
         for (uint32_t j = 0; j < 7; ++j) slv_controls[i][j] = c[k * 7 + j];
         slv_maps[i] = maps[k++];
     }
@@ -255,6 +276,10 @@ static uint32_t slv_prepare(void)
 #ifdef Z7_SUBSELECTOR_NAV
     uint32_t f10 = ssn_prepare(c);
     if (f10) return f10;
+#endif
+#ifdef Z7_FOCAL_DISPLAY
+    uint32_t focal = fdm_prepare(c);
+    if (focal) return focal;
 #endif
     for (uint32_t i = 0; i < 7; ++i) slv_meta[i] = m[i];
     for (uint32_t i = 0; i < 10; ++i) slv_callbacks[i] = cb[i];
@@ -284,6 +309,9 @@ static void z7_slv_menu_publish(void)
     z7_slv_menu = status;
 #ifdef Z7_SUBSELECTOR_NAV
     z7_ssn_menu = status;   /* f10 stays OFF unless its row is published */
+#endif
+#ifdef Z7_FOCAL_DISPLAY
+    z7_fdm_menu = status;   /* the readout stays off unless d13 is published */
 #endif
     if (status) return;
     W(SLV_OBJECT + 40) = (uint32_t)(uintptr_t)slv_meta;

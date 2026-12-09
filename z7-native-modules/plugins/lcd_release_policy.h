@@ -7,8 +7,11 @@
 static inline uint32_t z7_lcd_release_filter(struct z7_display_settings *s)
 {
     if (!z7_settings_valid(s)) return 0;
-#ifdef Z7_LCD_INFORMATION_PAGE
+#if defined(Z7_LCD_INFORMATION_PAGE) || defined(Z7_NATIVE_PLACEMENT)
     s->enabled_pages &= 31u;
+#ifdef Z7_NATIVE_PLACEMENT
+    s->enabled_pages &= Z7_NP_STOCK_PAGES;
+#endif
 #else
     s->enabled_pages &= 15u;
 #endif
@@ -28,9 +31,9 @@ static inline uint32_t z7_lcd_release_filter(struct z7_display_settings *s)
      * stage the flag set, so this only clears it once all is stock again. */
     if (!(s->flags & Z7_SETTINGS_CUSTOM)) {
         for (uint32_t i=0;i<4;++i) z7_settings_reset(s,i);
-        s->enabled_pages = 15u;
+        s->enabled_pages = Z7_NP_STOCK_PAGES;
     }
-    uint32_t stock = s->enabled_pages == 15u;
+    uint32_t stock = s->enabled_pages == Z7_NP_STOCK_PAGES;
     for (uint32_t i=0;i<4;++i) stock &= z7_settings_stock(s,i);
     s->flags = stock ? s->flags & ~Z7_SETTINGS_CUSTOM : s->flags | Z7_SETTINGS_CUSTOM;
 #endif
@@ -39,9 +42,10 @@ static inline uint32_t z7_lcd_release_filter(struct z7_display_settings *s)
 static inline uint32_t z7_lcd_release_rows(uint32_t view)
 {
 #ifdef Z7_NATIVE_PLACEMENT
-    /* d17: Display 1-4; Display N: Framing grid, Virtual horizon, Histogram,
+    /* d17: Display 1-5; Display N: Framing grid, Virtual horizon, Histogram,
      * Shooting information; Setup Shutter sound: Volume, Type. */
-    if (view==0u || view==1u) return 4;
+    if (view==0u) return Z7_NP_DISPLAYS;
+    if (view==1u) return 4;
     if (view==3u || view==5u) return 2;   /* no Back rows: left goes back, as on Nikon's pages */
 #endif
 #ifdef Z7_PIXEL_MENU
@@ -118,7 +122,7 @@ static inline uint32_t z7_lcd_release_rows(uint32_t view)
 static inline uint32_t z7_lcd_release_row(uint32_t view,uint32_t row)
 {
 #ifdef Z7_NATIVE_PLACEMENT
-    if (view==0u) return row<4u ? row : UINT32_MAX;
+    if (view==0u) return row<Z7_NP_DISPLAYS ? row : UINT32_MAX;
     if (view==1u) { static const uint8_t items[4]={2,4,3,1}; return row<4u ? items[row] : UINT32_MAX; }
     if (view==3u || view==5u) return row<2u ? row : UINT32_MAX;
 #endif

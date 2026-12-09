@@ -68,6 +68,7 @@ static void ssn_paint(uint32_t object, uint32_t pool)
 static void ssn_enter(void) { ssn_seed(); ssn_label_widget = 0; ssn_dirty = 1; }
 static uint32_t ssn_toggle(void)
 {
+    slv_unpress();   /* Nikon's pressed look landed on the group's native row */
     __atomic_store_n(&z7_ssn_on, z7_ssn_on ? 0u : 1u, __ATOMIC_RELEASE); ++z7_ssn_toggles;
     if (W(SLV_OBJECT + 40) == (uint32_t)(uintptr_t)slv_meta && W(SLV_OBJECT + 36)) {
         slv_paint(SLV_OBJECT);

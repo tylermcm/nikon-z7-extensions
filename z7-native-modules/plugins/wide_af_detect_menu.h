@@ -33,24 +33,48 @@
 static uint32_t wad_events[SLV_EVENTS][4], wad_label_widget, wad_code_widget, wad_dirty;
 volatile uint32_t z7_wad_toggles;
 static const char wad_label[] = "Wide-area AF detection";
-static const char wad_code_text[] = "a15";
-static uint32_t wad_seed_slot(const char *text, uint32_t length, uint32_t slot)
-{
-    uint32_t record = SLV_LABELS + slot * 12u, buffer = W(record + 4);
-    if (!ram(buffer & ~3u, 56)) return 0;
-    uint32_t same = W(record) == length && W(record + 8) == NRS_FONT;
-    if (same) for (uint32_t j = 0; j <= length; ++j)
-        if (B(buffer + j) != (uint8_t)text[j]) { same = 0; break; }
-    if (!same) { F(0x103fbb5du, void, const char *, uint32_t, uint32_t)(text, slot, NRS_FONT); wad_dirty = 1; }
-    return 1;
-}
-static uint32_t wad_seed(void) { return wad_seed_slot(wad_label, sizeof(wad_label) - 1u, WAD_SLOT); }
-static uint32_t wad_seed_code(void) { return wad_seed_slot(wad_code_text, sizeof(wad_code_text) - 1u, WAD_CODE_SLOT); }
+/* Nikon marks a changed Custom Setting with "*" before its code ("*a14" is
+ * image 0xB2F): a15 is changed when ON. */
+static const char wad_code_text[] = "*a15";
 /* Nikon's code images are condensed: "a14" is 36 px wide (QEMU, x 78-113).
  * "a15" in the label font is 59 px and at the row look's 75% still 50 px, so
  * it runs into the row name; the code text is laid out in the row face at
  * WAD_CODE_WIDTH instead, the way nrs_style builds the label's layout. */
 #define WAD_CODE_WIDTH 0x36u   /* 54% */
+/* The code text changes with the value ("a15"/"*a15"), and Nikon rebuilds a
+ * re-registered text's layout at draw time from the record's font: label
+ * and code therefore name fonts of the module's own (descriptors in module
+ * memory, as nrs_font and d14-d17's codes), never stock entry 94 (wide). */
+static uint8_t wad_code_desc[32];
+static uint32_t wad_code_font(void)
+{
+    uint32_t copies = W(NRS_FONT_TABLE);
+    if (copies != NRS_FONT_COPIES) return NRS_FONT;
+    uint32_t at = (uint32_t)(uintptr_t)wad_code_desc;
+    at += (copies - at) & 15u;
+    for (uint32_t i = 0; i < 16; ++i) B(at + i) = 0;
+    B(at) = NRS_FACE; B(at + 1) = 0x24u; B(at + 2) = WAD_CODE_WIDTH;
+    return (at - copies) >> 4;
+}
+static uint32_t wad_seed_slot(const char *text, uint32_t length, uint32_t slot, uint32_t font)
+{
+    uint32_t record = SLV_LABELS + slot * 12u, buffer = W(record + 4);
+    if (!ram(buffer & ~3u, 56)) return 0;
+    uint32_t same = W(record) == length && W(record + 8) == font;
+    if (same) for (uint32_t j = 0; j <= length; ++j)
+        if (B(buffer + j) != (uint8_t)text[j]) { same = 0; break; }
+    if (!same) {
+        F(0x103fbb5du, void, const char *, uint32_t, uint32_t)(text, slot, NRS_FONT);
+        W(record + 8) = font; wad_dirty = 1;
+    }
+    return 1;
+}
+static uint32_t wad_seed(void) { return wad_seed_slot(wad_label, sizeof(wad_label) - 1u, WAD_SLOT, nrs_font()); }
+static uint32_t wad_seed_code(void)
+{
+    uint32_t on = z7_wad_on & 1u;
+    return wad_seed_slot(wad_code_text + !on, sizeof(wad_code_text) - 1u - !on, WAD_CODE_SLOT, wad_code_font());
+}
 static void wad_code_style(uint32_t widget)
 {
     uint32_t copy = NRS_FONT_COPIES + NRS_FONT * 16u;
@@ -95,6 +119,7 @@ static void wad_paint(uint32_t object, uint32_t pool)
 static void wad_enter(void) { wad_seed(); wad_seed_code(); wad_label_widget = 0; wad_code_widget = 0; wad_dirty = 1; }
 static uint32_t wad_toggle(void)
 {
+    slv_unpress();   /* Nikon's pressed look landed on the group's native row */
     __atomic_store_n(&z7_wad_on, z7_wad_on ? 0u : 1u, __ATOMIC_RELEASE); ++z7_wad_toggles;
     z7_wad_apply();
     if (W(SLV_OBJECT + 40) == (uint32_t)(uintptr_t)slv_meta && W(SLV_OBJECT + 36)) {

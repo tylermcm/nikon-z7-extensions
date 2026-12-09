@@ -42,7 +42,11 @@ static uint32_t crc(const uint8_t *p)
 void z7_settings_defaults(struct z7_display_settings *s)
 {
     if (!s) return;
+#ifdef Z7_NATIVE_PLACEMENT
+    s->flags = 0; s->enabled_pages = Z7_NP_STOCK_PAGES;
+#else
     s->flags = 0; s->enabled_pages = 15;
+#endif
 #ifdef Z7_GRID_LAYOUT_PREFERENCES
     s->grid_layout = 2;
 #endif

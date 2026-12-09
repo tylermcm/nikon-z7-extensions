@@ -64,6 +64,7 @@ static void tfa_paint(uint32_t object, uint32_t pool)
 static void tfa_enter(void) { tfa_seed(); tfa_label_widget = 0; tfa_dirty = 1; }
 static uint32_t tfa_toggle(void)
 {
+    slv_unpress();   /* Nikon's pressed look landed on the group's native row */
     z7_td_set(!z7_td_enabled); ++z7_tfa_toggles;
     if (W(SLV_OBJECT + 40) == (uint32_t)(uintptr_t)slv_meta && W(SLV_OBJECT + 36)) {
         slv_paint(SLV_OBJECT);

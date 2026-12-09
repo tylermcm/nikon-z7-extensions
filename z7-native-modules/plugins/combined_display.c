@@ -56,6 +56,12 @@ static void highlight_gui_publish(void);
 #endif
 #ifdef Z7_INFORMATION_APP_PROBE
 #include "information.h"
+#if defined(Z7_NATIVE_PLACEMENT) && defined(Z7_FOCAL_OVERLAY_PROBE)
+/* The combined build's pixel-shift J cancel sits in Nikon's GUI key slot and
+ * calls Nikon's entry (as display_focal_policy.h accepts it). */
+static uint32_t z7_pn_gui_key(uint32_t key, uint32_t a, uint32_t b, uint32_t c);
+#define IT_GUI_KEY_SHIM ((uint32_t)(uintptr_t)z7_pn_gui_key)
+#endif
 #include "information_transition.h"
 struct z7_information_transition z7_information_ledger;
 volatile uint32_t z7_information_suspended, z7_information_pending, z7_information_target;

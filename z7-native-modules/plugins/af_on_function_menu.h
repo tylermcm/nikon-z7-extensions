@@ -70,6 +70,7 @@ static void afo_enter(void) { afo_seed(); afo_label_widget = 0; afo_dirty = 1; }
  * applies it), so it stays documented, not patched. */
 static uint32_t afo_step(void)
 {
+    slv_unpress();   /* Nikon's pressed look landed on the group's native row */
     uint32_t mode = z7_afo_mode + 1u;
     __atomic_store_n(&z7_afo_mode, mode >= AFO_CHOICES ? AFO_OFF : mode, __ATOMIC_RELEASE);
     ++z7_afo_steps;

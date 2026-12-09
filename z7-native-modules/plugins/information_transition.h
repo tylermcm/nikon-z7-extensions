@@ -18,12 +18,18 @@ static uint32_t information_property(void)
 {
     return IT_F(0x104065a5u, uint32_t, uint32_t)(0x2f15u);
 }
+/* Nikon's GUI key callback, or a build's own pass-through to it in the same
+ * slot (IT_GUI_KEY_SHIM: the pixel-shift J cancel, pixel_nikon_input.h). */
+#ifndef IT_GUI_KEY_SHIM
+#define IT_GUI_KEY_SHIM 0x1030da57u
+#endif
 static uint32_t information_shooting_context(void)
 {
+    uint32_t key = IT_W(0xa1829b0cu);
     return IT_B(0xa1829af4u) == 0 &&
         IT_W(0xa20207bcu) == 0xa1829af8u &&
         IT_W(0xa20207bcu + 13 * 4) == 0xa182d16cu &&
-        IT_W(0xa1829b0cu) == 0x1030da57u && IT_W(0xa1829b10u) == 0x1030dd1fu &&
+        (key == 0x1030da57u || key == (IT_GUI_KEY_SHIM)) && IT_W(0xa1829b10u) == 0x1030dd1fu &&
         IT_F(0x103673adu, uint32_t, void)() == 0x2f15u;
 }
 static uint32_t information_bindings(void)

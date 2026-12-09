@@ -263,7 +263,7 @@ def main():
     p.add_argument('--output', type=Path, required=True)
     p.add_argument('--persistence-transport', action='store_true', help='Supply separate journal files for the API44 persistent profile')
     a = p.parse_args()
-    if not a.output.resolve().is_relative_to(ROOT / '.private') or a.output.exists():
+    if not a.output.resolve().is_relative_to((ROOT / '.private').resolve()) or a.output.exists():
         p.error('Choose a new private output')
     fixture_class = None
     if a.persistence_transport:

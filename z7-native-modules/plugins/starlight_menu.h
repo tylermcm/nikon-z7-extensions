@@ -178,6 +178,14 @@ static void wad_enter(void);
 static void ndm_paint(uint32_t object, uint32_t pool);
 static void ndm_enter(void);
 #endif
+/* Native rows that take Nikon's pressed look for the module's rows (slv_unpress). */
+#define SLV_LOOK_ROWS 4u
+#define SLV_LOOK_WIDGETS 4u
+static const uint16_t slv_look_id[SLV_LOOK_ROWS] = {0x19c1u /* a13 */, 0x1a67u /* d8 */, 0x19cdu /* d12 */, 0x1979u /* f7 */};
+static const uint8_t slv_look_at[6] = {0x34, 0x38, 0x3c, 0x40, 0xac, 0xb0};
+static uint32_t slv_look_widget[SLV_LOOK_ROWS][SLV_LOOK_WIDGETS], slv_look[SLV_LOOK_ROWS][SLV_LOOK_WIDGETS][6];
+volatile uint32_t z7_slv_unpressed;   /* native rows put back after OK on a module row */
+static void slv_look_keep(uint32_t pool);
 static uint32_t slv_paint(uint32_t object)
 {
     uint32_t pool = object == SLV_OBJECT ? W(object + 36) : 0;
@@ -185,6 +193,7 @@ static uint32_t slv_paint(uint32_t object)
     uint32_t result = F(0x104ecf15u, uint32_t, uint32_t)(object);
     if (object != SLV_OBJECT || !pool || W(object + 36) != pool || !ram(pool, 16)) return result;
     ++z7_slv_paints;
+    slv_look_keep(pool);
     uint32_t count = SLV_H(pool), reserved = SLV_H(pool + 4), pointers = W(pool + 8);
     if (seeded && pointers && reserved + SLV_INDEX < count && ram(pointers, count * 4u)) {
         uint32_t row = W(pointers + (reserved + SLV_INDEX) * 4u);
@@ -234,7 +243,11 @@ static uint32_t slv_paint(uint32_t object)
 }
 static uint32_t slv_enter(uint32_t object)
 {
-    if (object == SLV_OBJECT) { slv_seed(); slv_label_widget = 0; slv_dirty = 1; }
+    if (object == SLV_OBJECT) {
+        slv_seed(); slv_label_widget = 0; slv_dirty = 1;
+        for (uint32_t k = 0; k < SLV_LOOK_ROWS; ++k)
+            for (uint32_t i = 0; i < SLV_LOOK_WIDGETS; ++i) slv_look_widget[k][i] = 0;   /* new list: keep again */
+    }
 #ifdef Z7_TRAP_A14
     if (object == SLV_OBJECT) tfa_enter();
 #endif
@@ -262,8 +275,64 @@ static void slv_dirty_chain(uint32_t widget)
 {
     for (uint32_t i = 0; i < 6 && widget && ram(widget, 0x4c); ++i) { W(widget + 0x44) = 1; widget = W(widget + 0x48); }
 }
+/* OK on a list row: before the row's handler runs, Nikon's dispatcher
+ * (0x1048B50C) finds the row by its control id and gives it a pressed look
+ * for 50 ms (0x10405A92): new colors for its label, value, column 1 and code
+ * widgets. A Custom Settings row then opens its page and the list is built
+ * again, so Nikon never undoes the look in this list. The module's rows carry
+ * their group's last native control id (a13, d8, d12, f7) so Nikon's group
+ * lookups resolve, so the look lands on that native row and stayed (its code
+ * drew blank until the menu was left). Keep those rows' colors as the list
+ * paints (again whenever their widgets change) and put them back when a
+ * module row's action runs. Label: fill and text pairs plus 0xAC/0xB0;
+ * columns: the two pairs. QEMU- and camera-checked on d12 (d13, Dec 8). */
+static void slv_look_find(uint32_t pool, uint32_t k, uint32_t *w)
+{
+    uint32_t row = UINT32_MAX;
+    for (uint32_t i = 0; i < SLV_ROWS; ++i) if (slv_controls[i][6] == slv_look_id[k]) { row = i; break; }
+    for (uint32_t i = 0; i < SLV_LOOK_WIDGETS; ++i) w[i] = 0;
+    if (row == UINT32_MAX) return;
+    const uint32_t count = SLV_H(pool), reserved = SLV_H(pool + 4), pointers = W(pool + 8);
+    if (pointers && reserved + row < count && ram(pointers, count * 4u)) {
+        uint32_t label = W(pointers + (reserved + row) * 4u);
+        if (label && ram(label, 0xb4)) w[0] = label;
+    }
+    for (uint32_t i = 1; i < SLV_LOOK_WIDGETS; ++i) {
+        uint32_t widget = slv_widget(pool, row, i == 3u ? 3u : i - 1u);
+        w[i] = widget && ram(widget, 0x68) ? widget : 0;
+    }
+}
+static void slv_look_keep(uint32_t pool)
+{
+    for (uint32_t k = 0; k < SLV_LOOK_ROWS; ++k) {
+        uint32_t w[SLV_LOOK_WIDGETS];
+        slv_look_find(pool, k, w);
+        for (uint32_t i = 0; i < SLV_LOOK_WIDGETS; ++i) {
+            if (w[i] == slv_look_widget[k][i]) continue;
+            slv_look_widget[k][i] = w[i];
+            for (uint32_t n = 0; w[i] && n < (i ? 4u : 6u); ++n) slv_look[k][i][n] = W(w[i] + slv_look_at[n]);
+        }
+    }
+}
+static void slv_unpress(void)
+{
+    if (W(SLV_OBJECT + 40) != (uint32_t)(uintptr_t)slv_meta || !W(SLV_OBJECT + 36)) return;
+    uint32_t pool = W(SLV_OBJECT + 36);
+    for (uint32_t k = 0; k < SLV_LOOK_ROWS; ++k) {
+        uint32_t w[SLV_LOOK_WIDGETS];
+        slv_look_find(pool, k, w);
+        for (uint32_t i = 0; i < SLV_LOOK_WIDGETS; ++i) {
+            if (!w[i] || w[i] != slv_look_widget[k][i]) continue;
+            uint32_t changed = 0;
+            for (uint32_t n = 0; n < (i ? 4u : 6u); ++n)
+                if (W(w[i] + slv_look_at[n]) != slv_look[k][i][n]) { W(w[i] + slv_look_at[n]) = slv_look[k][i][n]; changed = 1; }
+            if (changed) { slv_dirty_chain(w[i]); ++z7_slv_unpressed; }
+        }
+    }
+}
 static uint32_t slv_toggle(void)
 {
+    slv_unpress();   /* d9's look landed on d8 */
     z7_slv_on ^= 1u; ++z7_slv_toggles;
     if (W(SLV_OBJECT + 40) == (uint32_t)(uintptr_t)slv_meta && W(SLV_OBJECT + 36)) {
         slv_paint(SLV_OBJECT);

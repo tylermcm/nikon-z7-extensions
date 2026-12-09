@@ -24,7 +24,7 @@
  * the real row and code, value and label are ours to set. C 3.80's image
  * table has codes up to "d13", so d14-d17 draw their code as text in group
  * d's color, the way a15 does. OK's pressed look lands on d12 (shared id);
- * d13's fix puts d12's colors back (fdm_look_restore).
+ * slv_unpress (starlight_menu.h) puts d12's colors back.
  */
 #ifndef Z7_FOCAL_DISPLAY
 #error "Native placement d14-d17 follow d13 Focal length display"
@@ -53,7 +53,15 @@ static uint32_t ndm_events[NDM_ROWS][SLV_EVENTS][4];
 static uint32_t ndm_label_widget[NDM_ROWS], ndm_code_widget[NDM_ROWS], ndm_value_widget[2], ndm_dirty;
 static const char *const ndm_labels[NDM_ROWS] = {
     "Virtual horizon type", "Histogram size", "Battery percentage", "Custom monitor shooting display"};
-static const char *const ndm_codes[NDM_ROWS] = {"d14", "d15", "d16", "d17"};
+/* "*" before the code when the value differs from its default, as Nikon
+ * marks a changed Custom Setting ("*d13" is image 0xED2). */
+static const char *const ndm_codes[NDM_ROWS] = {"*d14", "*d15", "*d16", "*d17"};
+static const char *ndm_code_text(uint32_t k)
+{
+    uint32_t changed = k == NDM_HORIZON ? z7_ds_horizon_type_a() : k == NDM_HISTOGRAM ? z7_ds_histogram_compact() :
+        (z7_menu_settings.flags & (k == NDM_BATTERY ? Z7_SETTINGS_BATTERY : Z7_SETTINGS_CUSTOM)) != 0u;
+    return ndm_codes[k] + !changed;
+}
 static const char *ndm_value_text(uint32_t k)
 {
     if (k == NDM_HORIZON) return z7_ds_horizon_type_a() ? "A" : "B";
@@ -96,7 +104,7 @@ static uint32_t ndm_seed(void)
 {
     uint32_t ok = 1, row = nrs_font(), code = ndm_code_font();
     for (uint32_t k = 0; k < NDM_ROWS; ++k) {
-        uint32_t a = ndm_seed_slot(NDM_SLOT + k, ndm_labels[k], row), b = ndm_seed_slot(NDM_CODE_SLOT + k, ndm_codes[k], code);
+        uint32_t a = ndm_seed_slot(NDM_SLOT + k, ndm_labels[k], row), b = ndm_seed_slot(NDM_CODE_SLOT + k, ndm_code_text(k), code);
         if (a == 2 || b == 2) ndm_dirty |= 1u << k;
         ok &= a && b;
     }
@@ -178,8 +186,8 @@ static void ndm_enter(void)
 /* Repaint one row after its value changed (d13's sequence). */
 static void ndm_refresh(uint32_t index)
 {
+    slv_unpress();
     if (W(SLV_OBJECT + 40) != (uint32_t)(uintptr_t)slv_meta || !W(SLV_OBJECT + 36)) return;
-    fdm_look_restore(W(SLV_OBJECT + 36));   /* undo the pressed look on d12 */
     slv_paint(SLV_OBJECT);
     uint32_t pool = W(SLV_OBJECT + 36);
     slv_dirty_chain(slv_widget(pool, index, 0));
@@ -205,7 +213,7 @@ static uint32_t ndm_battery(void)
 static uint32_t np_open_displays(void);   /* settings_menu_policy.h: the Display 1-4 page */
 static uint32_t ndm_custom(void)
 {
-    if (W(SLV_OBJECT + 40) == (uint32_t)(uintptr_t)slv_meta && W(SLV_OBJECT + 36)) fdm_look_restore(W(SLV_OBJECT + 36));
+    slv_unpress();
     ++z7_ndm_opens;
     return np_open_displays();
 }
@@ -237,7 +245,7 @@ static void ndm_reset(void)
     struct z7_display_settings staged = z7_menu_settings;
     if (z7_settings_valid(&staged)) {
         for (uint32_t page = 0; page < 4; ++page) z7_settings_reset(&staged, page);
-        staged.enabled_pages = 15u;
+        staged.enabled_pages = Z7_NP_STOCK_PAGES;
         staged.flags &= ~(Z7_SETTINGS_CUSTOM | Z7_SETTINGS_BATTERY);
         persistence_commit(&staged);
     }

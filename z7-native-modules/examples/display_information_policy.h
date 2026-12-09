@@ -73,7 +73,16 @@ static uint32_t information_preset_cycle(void)
     if (!readout_context() || information_fault) { ++z7_preset_delegated; return 0; }
     uint32_t next = z7_settings_next(&z7_menu_settings, z7_readout_preset);
     if (next < 4) z7_readout_preset = next;
-    else if (next != 4 || !information_start()) { ++z7_preset_delegated; return 0; }
+    else if (next != 4 || !information_start()) {
+#ifdef Z7_NATIVE_PLACEMENT
+        /* Display 5 could not start: go on to the next checked Display. Handing
+         * DISP to Nikon here would show its next stock page, and the module's
+         * cycle would not take it back (QEMU, Dec 9). */
+        uint32_t after = next == 4 ? z7_settings_next(&z7_menu_settings, 4) : 4u;
+        if (after < 4) { z7_readout_preset = after; ++z7_preset_cycles; return 0x100u; }
+#endif
+        ++z7_preset_delegated; return 0;
+    }
     ++z7_preset_cycles;
     return 0x100u;
 }

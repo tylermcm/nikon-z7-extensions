@@ -75,6 +75,7 @@ static __attribute__((noinline)) void iso_paint(uint32_t object, uint32_t pool)
 static void iso_enter(void) { iso_seed(); iso_label_widget = 0; iso_dirty = 1; }
 static uint32_t iso_toggle(void)
 {
+    slv_unpress();   /* Nikon's pressed look landed on the group's native row */
     __atomic_store_n(&z7_iso_on, z7_iso_on ? 0u : 1u, __ATOMIC_RELEASE); ++z7_iso_menu_toggles;
     z7_iso_gesture.phase = 0;   /* a pair never spans a menu change */
     if (W(SLV_OBJECT + 40) == (uint32_t)(uintptr_t)slv_meta && W(SLV_OBJECT + 36)) {

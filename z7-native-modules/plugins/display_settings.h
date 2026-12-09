@@ -44,6 +44,14 @@ uint32_t z7_settings_information(struct z7_display_settings *, uint32_t, uint32_
 uint32_t z7_settings_component(struct z7_display_settings *, uint32_t, uint32_t, uint32_t);
 uint32_t z7_settings_flag(struct z7_display_settings *, uint32_t, uint32_t);
 #ifdef Z7_NATIVE_PLACEMENT
+/* Stock DISP cycle: Display 1-4 and, with the information routing
+ * (display_information_policy.h), Display 5, Nikon's information display. */
+#ifdef Z7_INFORMATION_APP_PROBE
+#define Z7_NP_DISPLAYS 5u
+#else
+#define Z7_NP_DISPLAYS 4u
+#endif
+#define Z7_NP_STOCK_PAGES ((1u << Z7_NP_DISPLAYS) - 1u)
 /* Display `page` (0-3) still holds its default: the Z7's own screen. */
 uint32_t z7_settings_stock(const struct z7_display_settings *, uint32_t page);
 #endif

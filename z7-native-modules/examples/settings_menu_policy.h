@@ -550,8 +550,8 @@ static uint32_t sm_action(uint32_t object)
 #endif
     if (!view) {
 #ifdef Z7_NATIVE_PLACEMENT
-        /* OK checks Display 2-4 in or out of the DISP cycle; Display 1 stays. */
-        if (row && row < 4u) z7_settings_page(&SM_MODEL, row, !(SM_MODEL.enabled_pages & (1u << row)));
+        /* OK checks Display 2-5 in or out of the DISP cycle; Display 1 stays. */
+        if (row && row < Z7_NP_DISPLAYS) z7_settings_page(&SM_MODEL, row, !(SM_MODEL.enabled_pages & (1u << row)));
 #else
         if (row == 0) z7_settings_flag(&SM_MODEL, 0, !(SM_MODEL.flags & 1));
         else if (row < 5) { z7_settings_preset = row - 1; z7_settings_view = 1; }
@@ -743,9 +743,9 @@ static uint32_t sm_render(uint32_t object)
             continue;
         }
 #ifdef Z7_NATIVE_PLACEMENT
-        if (!z7_settings_view) {   /* Display 1-4: ON = in the DISP cycle */
-            static const char *const displays[4] = {"Display 1", "Display 2", "Display 3", "Display 4"};
-            sm_text_put(231+physical_row,displays[row&3u]);
+        if (!z7_settings_view) {   /* Display 1-5: ON = in the DISP cycle */
+            static const char *const displays[5] = {"Display 1", "Display 2", "Display 3", "Display 4", "Display 5"};
+            sm_text_put(231+physical_row,displays[row < 5u ? row : 0u]);
             sm_text_put(238+physical_row,z7_menu_settings.enabled_pages & (1u<<row) ? "ON" : "OFF");
             continue;
         }

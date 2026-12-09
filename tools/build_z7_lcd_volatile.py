@@ -49,8 +49,8 @@ def main():
     p.add_argument('--vr-motion',action='store_true',help='--trap-fire plus the RAM-ONLY body-VR motion logger (copies Nikon\'s IBIS history from main RAM, sends nothing to the chip; Z7VRMOT.DAT on the card)')
     p.add_argument('--subselector-nav',action='store_true',help='--raw-menu plus Custom Setting f10 Sub-selector navigation (OFF/ON, saved as Z7SSN.DAT): while ON the sub-selector acts as the multi-selector and its center as OK in MENU and photo playback; shooting unchanged (WonderLantern f10 port)')
     p.add_argument('--focal-display',action='store_true',help='--raw-menu plus Custom Setting d13 Focal length display (OFF / Always display / Detailed view only, saved as Z7FLD.DAT): live focal length of a CPU lens on the rear-LCD photo shooting display (WonderLantern d12 port)')
-    p.add_argument('--wonderlantern',action='store_true',help='--raw-menu plus every WonderLantern port of issue #13 together: a15 wide-area AF detection, d13 focal length display, f8 Auto ISO double-press, f9 Custom AF-ON function, f10 sub-selector navigation, Type A horizon and compact histogram styles, Nikon row font on the Display settings pages, 2x2 grid name and low-battery red')
-    p.add_argument('--native-placement',action='store_true',help="--wonderlantern with the module's display settings where Nikon's newer bodies put them (notes/NATIVE_MENU_PLACEMENT.md): Custom Settings d14 Virtual horizon type, d15 Histogram size, d16 Battery percentage, d17 Custom monitor shooting display (Display 1-4, each at the Z7's own screen until changed); Setup menu Shutter sound after Beep options (Volume, Type); the h Display settings group and its Extras page are gone")
+    p.add_argument('--wonderlantern',action='store_true',help="--raw-menu plus every WonderLantern port of issue #13 together (a15 wide-area AF detection, d13 focal length display, f8 Auto ISO double-press, f9 Custom AF-ON function, f10 sub-selector navigation, Type A horizon and compact histogram styles, 2x2 grid name and low-battery red), with the module's settings where Nikon's newer bodies put them (--native-placement)")
+    p.add_argument('--native-placement',action='store_true',help="Same as --wonderlantern: the module's settings where Nikon's newer bodies put them (notes/NATIVE_MENU_PLACEMENT.md): Custom Settings d14 Virtual horizon type, d15 Histogram size, d16 Battery percentage, d17 Custom monitor shooting display (Display 1-5, each at the Z7's own screen until changed); Setup menu Shutter sound after Beep options (Volume, Type); Reset custom settings resets them; the h Display settings group and its Extras page are gone")
     p.add_argument('--af-on-function',action='store_true',help='--raw-menu plus Custom Setting f9 Custom AF-ON function (WonderLantern port): OFF, AF-S to AF-C while AF-ON is held, or the center point while held (af_on_function.h); saved in Z7AFO.DAT, OFF by default')
     p.add_argument('--type-a-horizon',action='store_true',help="--raw-menu plus WonderLantern's Type A virtual horizon (Z8 look) on the photo LCD and EVF: Display settings > preset > Horizon style Z7/Z8 (Z7 = Nikon's, default), saved in Z7DSTY.DAT; card-module painter in the horizon widget's RAM paint slot; may be combined with --compact-histogram")
     p.add_argument('--compact-histogram',action='store_true',help="--raw-menu plus WonderLantern's compact LCD histogram (Z8 layout, 162x82 at 466,254): Display settings > preset > Histogram style Z7/Z8 (Z7 = Nikon's, default), saved in Z7DSTY.DAT; may be combined with --type-a-horizon")
@@ -186,8 +186,8 @@ def main():
     if a.vr_motion:
         assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('vr_motion','pixel_merge_nefx','output')),'vr-motion builds on the trap-fire line only'
         a.trap_fire=True
-    if a.native_placement:
-        a.wonderlantern=True
+    if a.native_placement or a.wonderlantern:
+        a.wonderlantern=a.native_placement=True   # the combined build has every setting in Nikon's places
     if a.wonderlantern:
         assert not any(v for k,v in vars(a).items() if k not in ('wonderlantern','native_placement','output')),'wonderlantern is a standalone profile (every port on the raw-menu line)'
         a.raw_menu=True;a.grid_2x2=True;a.battery_red=True
@@ -521,7 +521,7 @@ def main():
     if a.native_placement:
         meta['configuration'].update(native_placement=True,native_placement_spec='notes/NATIVE_MENU_PLACEMENT.md',
                                      native_placement_rows=['d14 Virtual horizon type','d15 Histogram size','d16 Battery percentage',
-                                                            'd17 Custom monitor shooting display',
+                                                            'd17 Custom monitor shooting display (Display 1-5)',
                                                             'Setup: Shutter sound after Beep options (Volume, Type)'],
                                      native_placement_reset='Reset custom settings (page 0x126 Yes) also resets d14-d17',
                                      native_placement_label_slots=list(range(201,212)),

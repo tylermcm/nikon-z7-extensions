@@ -57,9 +57,11 @@ untouched camera is genuinely stock, not our drawing of it.
 
 ## What the build does (`--native-placement`)
 
-`tools/build_z7_lcd_volatile.py --native-placement` is `--wonderlantern` plus `Z7_NATIVE_PLACEMENT`
-(`z7-native-modules/plugins/lcd_native_placement_checkpoint.c`). Builds without the flag are unchanged
-byte for byte (`--wonderlantern` 452dcffd, `--raw-menu` 0e088948).
+`tools/build_z7_lcd_volatile.py --wonderlantern` (the combined build; `--native-placement` is the same)
+compiles `z7-native-modules/plugins/lcd_native_placement_checkpoint.c`: every #13 port plus
+`Z7_NATIVE_PLACEMENT` and the information-display routing (`Z7_INFORMATION_APP_PROBE`). The first
+commit of this line kept the other profiles byte for byte; the later menu fixes (pressed look, code
+asterisks) are in shared code, so older profiles such as `--raw-menu` change with them.
 
 Checked in QEMU (probe in `.private/research/20261209-native-placement/probe`, part `np5`, 13 checks):
 every row publishes, Setup > Shutter sound opens its page and returns, Volume steps, d14-d16 step,
@@ -76,8 +78,16 @@ lacks (a15 reads its AF slots).
 - **Values fit the 75 px column** (measured in QEMU on the real rows, Nikon's row font): d14 shows
   **B** (Type B, the Z7's own, default) or **A** (Type A), since "Type B" is 95 px; d15 shows **Full**
   (the Z7's own size, default) or **Small** (73 px), since "Large" is 77 px and "Normal" about 101 px.
-- **d17 page: Display 1-4.** OK checks Display 2-4 in or out of the DISP cycle (Display 1 stays
-  checked); right opens a Display's items: Framing grid, Virtual horizon, Histogram, and Shooting
+- **d17 page: Display 1-5.** OK checks Display 2-5 in or out of the DISP cycle (Display 1 stays
+  checked). Display 5 is Nikon's information display, check only: while some Display is custom the
+  module's DISP cycle reaches it through Nikon's own information application (the routing of the
+  November information-page trial, `display_information_policy.h`, host information-cycle API). In the
+  combined build that route's fingerprint of Nikon's GUI key slot now also accepts the pixel-shift J
+  cancel pass-through installed there (before, the route always declined, DISP fell to Nikon's own cycle
+  and the module never took it back). If Display 5 cannot start, DISP goes on to the next checked
+  Display. QEMU (build np-06): Display 1-4, information display, Display 1; unchecked, Display 4 wraps
+  to Display 1 (routing counters; QEMU does not draw Nikon's information display). Right opens a
+  Display 1-4's items: Framing grid, Virtual horizon, Histogram, and Shooting
   information (the eight items, on two pages, no Back rows). Values are Nikon's own check boxes
   (0xD5 checked, 0xD6 empty, as in the Z7's Playback display options) and "--" for a row that opens a
   page. OK is event 0x25F and right is 0x239/0x252 (QEMU-checked). OK toggles and saves at once.
@@ -85,6 +95,12 @@ lacks (a15 reads its AF slots).
   Nikon's Setup list (35 rows become 36), "--" in the value column like Beep options. OK or right opens
   the Shutter sound page with Volume and Type; Back returns to the row. Nikon's Beep options page is
   untouched.
+- **Changed-setting asterisk.** The text codes show "*" when the value is not the default, as Nikon's
+  code images do ("*d13"): a15 when ON, d14 at Type A, d15 at Small, d16 when ON, d17 while a Display
+  is custom.
+- **Pressed look.** OK on a module row used to leave Nikon's pressed colors on the group's last native
+  row (a13, d8, d12, f7), whose control id the module rows share. d13's fix now covers all four
+  (`slv_unpress`, `starlight_menu.h`).
 - **Reset custom settings** (Custom Settings, Yes) also resets d14-d17: Type B, Full, battery OFF,
   Displays 1-4 stock. The Yes row's copy of its event list runs the module's reset, then Nikon's
   handler unchanged (QEMU trace in `.private/research/20261209-native-placement/reset-slots`).
@@ -107,8 +123,8 @@ lacks (a15 reads its AF slots).
   (Nikon clamps an out-of-range row, QEMU-checked).
 - Reset custom settings resets d14-d17 only. The module's older Custom Settings rows (a14, a15, d9,
   d13, f8-f10) keep their own values, as before; Setup > Reset all settings leaves every module file.
-- Display 5 (information display) is not in this line: while any Display is custom, DISP cycles
-  Display 1-4 and skips Nikon's information display. With all Displays stock, DISP is Nikon's own.
+- Display 5's routing was audited offline in November (54 routing checks) but never camera-tested;
+  it only runs while some Display is custom and Display 5 is checked.
 - Photo highlights are not in the combined build, so there is no d item for them.
 
 ## Open before building

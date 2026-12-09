@@ -90,61 +90,14 @@ static void fdm_value(uint32_t widget, uint32_t mode)
     if (W(widget + 12) == 2) { F(0x103fb341u, uint32_t, uint32_t, uint32_t, uint32_t)(widget, id, 0); W(widget + 0x44) = 1; }
     else slv_image(widget, id);
 }
-/* OK on a list row: before the row's event handler runs, Nikon's dispatcher
- * (0x1048B50C) gives the row its control id finds a pressed look for 50 ms
- * (0x10405A92): new colors for that row's label and its value, column 1 and
- * code widgets. A Custom Settings row then opens its page and the list is
- * built again, so Nikon never undoes the look in this list. d13 shares View
- * all's id, so the look lands on d12 and stayed: d12's code drew blank
- * until the menu was left. So keep d12's colors as the list paints (taken
- * again whenever its widgets change) and put them back when OK on d13 has
- * run. Label: fill and text pairs plus 0xAC/0xB0; columns: the two pairs. */
-#define FDM_LOOKS 4u
-volatile uint32_t z7_fdm_unpressed;   /* d12 widgets put back after OK on d13 */
-static uint32_t fdm_look_widget[FDM_LOOKS], fdm_look[FDM_LOOKS][6];
-static const uint8_t fdm_look_at[6] = {0x34, 0x38, 0x3c, 0x40, 0xac, 0xb0};
-static void fdm_look_find(uint32_t pool, uint32_t *w)
-{
-    const uint32_t row = FDM_INDEX - 1u, count = SLV_H(pool), reserved = SLV_H(pool + 4), pointers = W(pool + 8);
-    w[0] = 0;
-    if (pointers && reserved + row < count && ram(pointers, count * 4u)) {
-        uint32_t label = W(pointers + (reserved + row) * 4u);
-        if (label && ram(label, 0xb4)) w[0] = label;
-    }
-    for (uint32_t i = 1; i < FDM_LOOKS; ++i) {
-        uint32_t widget = slv_widget(pool, row, i == 3u ? 3u : i - 1u);
-        w[i] = widget && ram(widget, 0x68) ? widget : 0;
-    }
-}
-static void fdm_look_keep(uint32_t pool)
-{
-    uint32_t w[FDM_LOOKS];
-    fdm_look_find(pool, w);
-    for (uint32_t i = 0; i < FDM_LOOKS; ++i) {
-        if (w[i] == fdm_look_widget[i]) continue;
-        fdm_look_widget[i] = w[i];
-        for (uint32_t k = 0; w[i] && k < (i ? 4u : 6u); ++k) fdm_look[i][k] = W(w[i] + fdm_look_at[k]);
-    }
-}
-static void fdm_look_restore(uint32_t pool)
-{
-    uint32_t w[FDM_LOOKS];
-    fdm_look_find(pool, w);
-    for (uint32_t i = 0; i < FDM_LOOKS; ++i) {
-        if (!w[i] || w[i] != fdm_look_widget[i]) continue;
-        uint32_t changed = 0;
-        for (uint32_t k = 0; k < (i ? 4u : 6u); ++k)
-            if (W(w[i] + fdm_look_at[k]) != fdm_look[i][k]) { W(w[i] + fdm_look_at[k]) = fdm_look[i][k]; changed = 1; }
-        if (changed) { slv_dirty_chain(w[i]); ++z7_fdm_unpressed; }
-    }
-}
+/* OK on d13 gives d12 Nikon's pressed look (its control id is d12's): the
+ * generic fix is in starlight_menu.h (slv_unpress). */
 /* After Nikon's paint, as for d9 and a14. */
 static void fdm_paint(uint32_t object, uint32_t pool)
 {
     uint32_t count = SLV_H(pool), reserved = SLV_H(pool + 4), pointers = W(pool + 8);
     uint32_t seeded = fdm_seed();
     ++z7_fdm_paints;
-    fdm_look_keep(pool);
     if (seeded && pointers && reserved + FDM_INDEX < count && ram(pointers, count * 4u)) {
         uint32_t row = W(pointers + (reserved + FDM_INDEX) * 4u);
         if (row && ram(row, 0x68) && W(row + 8) == FDM_SLOT) {
@@ -165,15 +118,14 @@ static void fdm_paint(uint32_t object, uint32_t pool)
 static void fdm_enter(void)
 {
     fdm_seed(); fdm_label_widget = 0; fdm_dirty = fdm_value_dirty = 1;
-    for (uint32_t i = 0; i < FDM_LOOKS; ++i) fdm_look_widget[i] = 0;   /* new list: keep again */
 }
 static uint32_t fdm_cycle(void)
 {
+    slv_unpress();
     uint32_t mode = z7_fdm_mode;
     z7_fdm_mode = mode == FDM_OFF ? FDM_ALWAYS : mode == FDM_ALWAYS ? FDM_DETAILED : FDM_OFF;
     ++z7_fdm_cycles;
     if (W(SLV_OBJECT + 40) == (uint32_t)(uintptr_t)slv_meta && W(SLV_OBJECT + 36)) {
-        fdm_look_restore(W(SLV_OBJECT + 36));   /* undo the pressed look on d12 */
         slv_paint(SLV_OBJECT);
         uint32_t pool = W(SLV_OBJECT + 36);
         slv_dirty_chain(slv_widget(pool, FDM_INDEX, 0));

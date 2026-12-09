@@ -150,3 +150,57 @@ words, so no new emulator build was needed.
      `0x080289F8`. That means reflashing the companion MCU through a Nikon
      update container. It is a separate, much riskier flash target than MAIN
      (no proven recovery path), and outside what the card module can do.
+
+## Top display picture splash: emulator test (December 9, later)
+
+Tool: `tools/shoulder_splash_lab.py` (tests: `tools/test_shoulder_splash_lab.py`).
+It builds a modified ex1610 **in memory**, checks it in Unicorn and writes
+the patched image only under `.private/`. It writes no update container and
+flashes nothing.
+
+- **Patch.**
+  - The compositor entry `0x080289F8` (6 bytes: `push.w {r4-r8,lr}`,
+    `ldr r6,[pc,#0xd0]`) becomes `b.w 0x08070000` plus a nop.
+  - The hook, 54 bytes, and a 1536-byte bitmap sit in the zero gap
+    `0x08049658`-`0x0807FFE0`. When snapshot byte 4 is `0x5A`, the hook
+    copies the bitmap into the framebuffer and returns. Otherwise it replays
+    the two displaced instructions (literal `0x2000EA3C`) and jumps back to
+    `0x080289FE`.
+  - 479 bytes change in total.
+- **Trigger from MAIN.** MAIN's packer copies model record byte 0
+  (`0xA18FB0E2`) to snapshot byte 4. The MCU neither validates nor draws that
+  byte; stock ex1610 renders identically with it set.
+
+  In QEMU:
+  - writing `0x5A` there before the packer ran put `0x5A` in byte 4 of the
+    packed snapshot;
+  - a later SPI0 frame carried it;
+  - writing `0x00` cleared it.
+
+  A card module can therefore turn the splash on and off with a one-byte
+  write.
+- **Results (9/9):**
+  - **Startup:** the initialized data is identical to stock, and the changes
+    are confined to the entry point and the cave.
+  - **Trigger off:** output matches stock across 353 frames (53 captured
+    from MAIN plus 300 random valid states). The 14 random states that fault
+    stock code fault the patched code the same way.
+  - **Frame MAIN sent with the trigger:** draws exactly the splash bitmap.
+    The trigger state still passes the MCU's field validator.
+  - **After the splash:** the next normal frame renders exactly as stock.
+  - **Checksum:** the stock module trailer `0x79AC` is CRC-16/XMODEM. The
+    patched module would need `0x171C` (for the default bitmap).
+- **Not covered by the emulator (the risks of a real flash):**
+  - **When it redraws.** The MCU's display task only recomposes when one of
+    the 65 validated fields changes (compare at `0x08027BAC`). Byte 4 alone
+    does not cause a redraw, so the splash appears or clears on the next real
+    change. A boot splash would need the hook placed earlier, or MAIN to send
+    a field change together with the trigger.
+  - **Whether ex1610's bootloader accepts a modified application.** A quick
+    look found a 9-byte version-string compare at `0x08000D3C` (footer
+    `03.70.00`) but no application CRC. This is not exhaustive.
+  - **How MAIN's updater sends the module to the MCU,** and whether it
+    rewrites the bootloader region too: the module is the full 512 KiB,
+    from `0x08000000`. A failed write there could leave the top display
+    and MCU unbootable, with no known recovery path.
+  - **Panel timing and the full MCU RTOS:** not emulated.

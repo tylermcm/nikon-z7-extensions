@@ -177,13 +177,110 @@ look (`nikon_row_style.h`), Nikon's OFF / ON value images, no arrow.
 
 Code column: C 3.80's image table has "a14" (`0xB2E`, `0xB2F`) but no "a15"
 image, and Z7APP.BIN ships no Nikon art, so the code shows the **text "a15"**
-from label slot 57 in group a's color.
+from label slot 57 in group a's color, laid out in the row face at 54% width
+so it fills the code column as Nikon's codes do (35 px; "a14" is 36 px). Its
+stroke is lighter than Nikon's code images.
 
 ## Checks
 
 Fast checks only; the camera is the real test.
 
-CHECKS_PLACEHOLDER
+- **Build.** `--wide-af-detect` builds
+  `.private/builds/20261208-wl-wide-af-detect-03/Z7APP.BIN`, 115,592 bytes,
+  SHA-256 `8859b46effa0378c089083f955e278ec096db8b4e56e9386e8bbc8ecb893401c`.
+  `tools/gen_z7_wide_af_detect.py --check`: the committed span table matches
+  the stock image.
+- **Other builds unchanged.** Six existing profiles rebuilt before and after
+  the change are byte-identical: `--af-buttons` (`e33474d1…`),
+  `--histogram-presets` (`f97ba8b4…`), `--inverted-playback` (`9ee04c4a…`),
+  `--raw-menu` (`0e088948…`), `--starlight` (`a10bf52a…`) and `--trap-fire`
+  (`a194c556…`) (`.private/builds/20261208-wl-wide-af-detect-01/identity/`);
+  raw-menu and trap-fire again after the last menu change
+  (`20261208-wl-wide-af-detect-03/identity-*`).
+- **Values fit "Card".** `tools/measure_z7_menu_value_width.py`: Card 75 px,
+  OFF 57 px, ON 36 px (`value-width.json`). The tool's built-in emulator host
+  now fails the probe's host check, so it ran with
+  `20261204-trap-dry-host-01` (same main image) through a wrapper; the tool
+  itself is unchanged.
+- **Offline audit** `tools/audit_z7_wide_af_detect.py`: 149 of 149 checks
+  pass (`audit-01.json`, 529 s). It loads the built module through the
+  original-Z7 host loader in the Unicorn fixture f10's audit uses:
+  - static (11): the span table, hashes and 26 fingerprints match the stock
+    image; the six adapters and `af_validate_roi` are WonderLantern's source
+    line for line; in a reference copy built from the table, every
+    instruction the copies can reach (1,853) is Nikon's byte for byte, or a
+    call or branch (155) that reaches the same ROM target through its stub,
+    or one of the 7 overlays; bytes differ from ROM only there; overlays
+    reach their adapters; the adapters' 10 exits land on the copies of
+    exactly WonderLantern's resume addresses and call only their helpers;
+    the module's own buffer after load equals the reference copy;
+  - install (18): checked at load, no slot touched at load; OFF moves
+    nothing; ON waits while any slot is unregistered; ON installs all 18 in
+    order (filter, wrappers, detection) and once; OFF restores all 18 in
+    reverse; a foreign value in a video, subject, notify or drawer slot
+    installs nothing; a foreign value after install puts Nikon's values back;
+    an unpublished row installs nothing;
+  - fall-back (32): a changed byte in each of the 4 spans (5 sites) and in
+    each of the 26 fingerprinted regions refuses with the right number,
+    copies nothing and installs nothing;
+  - result filter (22), entered through the copy's own stub with Nikon's
+    writer recorded: in-box subject kept as the only one; outside left /
+    below, status 1 / 2, type 0 / 4, count 0, invalid and empty L box give
+    "no subject"; center on the edge, on the corner and negative coordinates
+    kept; animal kept; OFF, Auto-area, Single-point, a4 off, a4 4, a frame
+    that is not Wide-L and an unpublished row pass Nikon's block through;
+    Nikon's block never written;
+  - display (20): marked Auto-area for a4 1, 2, 3; not marked when OFF, for
+    packet modes 6 and 1, live area not Wide-L, a4 off or different from the
+    packet's, tracking, status 0 or 4, two targets, no subject, zero frame
+    size, flat or inverted box; other events and packets forwarded
+    untouched; Nikon's handler always called once with the same arguments;
+  - outline (21): Nikon's drawer first with the same five arguments, then
+    WonderLantern's steps in order with their arguments; red (palette 1)
+    before focus, green (2) only with focus result 2 and the valid word;
+    no outline for another caller, an unmarked packet, mode 4, record types
+    4 and 7, 42 lines, OFF, wrong lines pointer, empty geometry or a failed
+    clip; Nikon's non-zero result returned untouched;
+  - menu (9): 54 rows with Nikon's 51 in order around a14, a15 and d9; a15's
+    record, label slot, group ids, events; OK installs and OFF restores;
+  - saved value (16): good, missing and six kinds of damaged `Z7WAD.DAT`,
+    install from the saved value, save timing, no rewrite of an unchanged
+    value, Starlight's file untouched.
+- **Unit tests.** 273 run: 267 pass, 4 skipped, 2 fail: the two
+  `test_card_inspection` backup tests that fail only inside a worktree whose
+  `.private` is a junction; all 8 of that file pass in the main checkout.
+  No test touches this feature.
+- **QEMU** (`z7-qemu`, original Z7 C 3.80 host, emulator only), 16 of 16
+  checks. As for f10, the walk tool cannot run the full module, so it runs a
+  probe module built from the same sources with Starlight, a14, the Nikon
+  row look and a15 (69,892 bytes, `0b13a32c…`, `qemu-probe/` with the walk
+  `walk.py`, a copy of `tools/probe_z7_display_module.py` with an a15
+  section). Screenshots in `20261208-wl-wide-af-detect-03/qemu-01/`:
+  - `a15-row-OFF.png`, `a15-row-ON.png`: a15 after a14, OFF and ON, label
+    "Wide-area AF detection", code "a15" 35 px wide at x 78-112 (Nikon's a14:
+    36 px at 78-113).
+  - `a15-up-to-a14.png`, `a15-up-to-a13.png`, `a15-refocused.png`,
+    `a15-row-OFF-again.png`, `a15-ok-*`: cursor moves and OK both ways.
+  - In QEMU both AF tasks register: all 18 slots hold Nikon's values at
+    boot, the fingerprints match (state 1, nothing refused), OK ON swaps all
+    18 to the module's copies and wrappers, OK OFF puts all 18 back. The
+    emulator kept running with them installed through the menu and playback
+    (`playback-a15-on.png`, `shooting-a15-on*.png`: the second Play stayed on
+    "No memory card.").
+  - What QEMU cannot show: no detection or AF runs in the emulator (no lens
+    or sensor; the AF-area word reads 0), so the filter, display and outline
+    counters stay 0. AF behavior is camera-only.
+  - Saves count as errors in QEMU, whose file service is read-only.
+  - Nikon's list hides a13 in QEMU (no lens): Down from a12 goes to a14.
+  - Build 01's `qemu-01/` shows the first code text, in the label font
+    (59 px, runs into the row name); build 02's, at the row look's 75%
+    (50 px, still touches it). Build 03 lays it out at 54%.
+
+Not checked anywhere but the camera: everything AF does with a15 ON
+(detection inside the L box, the subject box, focus on the subject, the
+red/green outline, movie mode, frame rate), whether `0xA24F3D60` and
+`0xA24F1784` are the live AF-area and a4 values on the body, the effect of
+the differences above, and saving and loading `Z7WAD.DAT` on a card.
 
 ## Camera steps
 
@@ -192,7 +289,8 @@ Staging needs the owner's own approval. Use a lens with AF.
 1. Custom Settings > a: a15 Wide-area AF detection comes after a14 and shows
    OFF with the code "a15". Press OK: ON. Look at a13's and a14's codes right
    after OK (rows that borrow a13's id can lose the code drawing until the
-   cursor moves; QEMU shows the same with a14, d9 and f10).
+   cursor moves; QEMU showed this after OK on d9 and f10; in QEMU a13 is
+   hidden, so it could not be seen for a15).
 2. AF-area mode Wide-area AF (L), a4 Face and eye detection on, AF-C.
    - A face inside the L box: Nikon's face (or eye) box shows; the L box is
      red. Half-press: focus lands on the face and the L box turns green.
@@ -210,7 +308,8 @@ Staging needs the owner's own approval. Use a lens with AF.
 
 ## Owner choices
 
-- The code column: text "a15" (no Nikon image exists), or leave it blank.
+- The code column: condensed text "a15" (no Nikon image exists; compare
+  `a15-row-ON.png` with a14 above it), or leave it blank.
 - The lost code drawing on the row above after OK is shared with a14, d9 and
   f10; d13's `fdm_look_keep` fix could be applied to those rows in a later
   change (it changes those builds' bytes).

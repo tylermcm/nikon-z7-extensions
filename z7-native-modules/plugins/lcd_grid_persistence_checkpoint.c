@@ -15,10 +15,6 @@ static void lcd_grid_selected(uint32_t value);
 
 static const char *lcd_grid_settings_path(uint32_t slot)
 {
-#ifdef Z7_ISO_DOUBLE_PRESS
-    /* Separate slots: older modules reject the new flag and must never rewrite it. */
-    return slot ? "A:\\Z7ISO1.DAT" : "A:\\Z7ISO0.DAT";
-#endif
 #ifdef Z7_COMBINED_DISPLAY_PREFERENCES
     if (lcd_grid_legacy_paths == 2) return slot ? "A:\\Z7CFG1.DAT" : "A:\\Z7CFG0.DAT";
     if (lcd_grid_legacy_paths == 1) return slot ? "A:\\Z7DSP1.DAT" : "A:\\Z7DSP0.DAT";
@@ -62,9 +58,6 @@ static uint32_t lcd_grid_load_settings(void)
     /* Existing invalid/unknown new records must not silently fall back to
      * defaults/legacy and then overwrite evidence on the next menu edit. */
     if (lcd_grid_absent_slots != 3) return Z7_STORAGE_INVALID;
-#ifdef Z7_ISO_DOUBLE_PRESS
-    return result; /* new feature profile starts with its own defaults */
-#endif
     lcd_grid_legacy_paths = 1;
     result = z7_storage_load(&input,&z7_menu_settings,&z7_persistence_info);
     lcd_grid_legacy_paths = 0;

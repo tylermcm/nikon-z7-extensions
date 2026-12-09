@@ -2,11 +2,17 @@
  * WonderLantern/wonder-lantern-z7 (MIT), commit 2f61604, gesture semantics.
  * Unlike its ROM trampoline, this reads the existing switch object in GUI
  * context. No ROM, host, native input callback or switch data is changed.
+ * The f8 row (iso_double_press_menu.h) lives in Starlight's copy of the
+ * Custom Settings list; the value is z7_iso_on, kept in A:\Z7ISO.DAT by the
+ * module worker below, OFF by default. Display settings are not involved.
  */
+#ifndef Z7_ISO_DOUBLE_PRESS_H
+#define Z7_ISO_DOUBLE_PRESS_H
 #include "iso_double_press_policy.h"
 #define ISO_MASK 0x20000000u
-#define ISO_SETTING_FLAG 4u
+volatile uint32_t z7_iso_on;                  /* f8: 0 OFF (default), 1 ON */
 static struct z7_iso_gesture z7_iso_gesture;
+volatile uint32_t z7_iso_menu=0xffffffffu;    /* 0 once the f8 row is published */
 volatile uint32_t z7_iso_ready, z7_iso_toggles, z7_iso_refused;
 static uint32_t iso_controls_previous, iso_controls_sampled;
 static uint32_t iso_fnv(uint32_t at, uint32_t size)
@@ -24,7 +30,7 @@ static uint32_t iso_matches(void)
         {0x104ee1aeu,162,0xe30d7c24u}, /* native f7 value/default badge decision */
         {0x11ecb664u,4,0x38ac58abu}, /* native f7 scalar key 106E */
         {0x114d13bcu,16,0x0f7301dfu}, /* photo Auto ISO descriptor -> A24E3278 */
-        {0x114d8e28u,16,0x9a115938u}, /* group-5 scalar catalogue */
+        {0x114d8e28u,16,0x9a115938u}, /* group-5 scalar catalog */
         {0x104065a4u,24,0xadde10d3u}, /* menu scalar get/set wrappers */
         {0x1012978cu,16,0xab9f2af1u}, {0x10129908u,16,0x436cc209u},
         {0x10406238u,12,0xad395eb4u}, {0x1015ba56u,12,0x61446253u},
@@ -34,7 +40,7 @@ static uint32_t iso_matches(void)
         if (iso_fnv(windows[i][0],windows[i][1]) != windows[i][2]) return 0;
     return 1;
 }
-static uint32_t iso_enabled(void) { return (z7_menu_settings.flags & ISO_SETTING_FLAG) != 0; }
+static uint32_t iso_enabled(void) { return __atomic_load_n(&z7_iso_on,__ATOMIC_ACQUIRE)==1u; }
 /* Called once on every GUI update, before the histogram throttle. All native
  * inputs continue through Nikon without delay, including ISO+command dial. */
 static __attribute__((noinline)) void z7_iso_gui(void)
@@ -69,3 +75,52 @@ static __attribute__((noinline)) void z7_iso_gui(void)
     if (F(0x104065a5u,uint32_t,uint32_t)(0x508) == (value^1u)) ++z7_iso_toggles;
     else ++z7_iso_refused;
 }
+
+/* f8 is saved in its own 16-byte file, A:\Z7ISO.DAT, by the module worker
+ * after the value has been stable for two worker ticks, like f10's Z7SSN.DAT.
+ * No file or a damaged one: OFF. The worker does nothing until the row is
+ * published (z7_iso_ready), and never touches the Z7DSP/Z7CFG journals. */
+enum { ISO_MAGIC=0x5349375au /* "Z7IS" */, ISO_VERSION=1u };
+volatile uint32_t z7_iso_loaded, z7_iso_saves, z7_iso_errors;
+static uint32_t z7_iso_saved, z7_iso_observed, z7_iso_quiet, z7_iso_retry;
+static _Alignas(64) uint32_t z7_iso_record[16];
+static const char z7_iso_path[]="A:\\Z7ISO.DAT";
+static uint32_t z7_iso_check(uint32_t s) { return ISO_MAGIC^(ISO_VERSION<<8)^s*0x9e3779b1u; }
+static void z7_iso_load(void)
+{
+    z7_iso_loaded=2u;
+    uint32_t fd=F(0x1027bfa3u,uint32_t,const char *,uint32_t,uint32_t)(z7_iso_path,0,0),actual=0;
+    if ((int32_t)fd>=0) {
+        F(0x101e9f77u,void,void *,uint32_t)(z7_iso_record,sizeof(z7_iso_record));
+        uint32_t r=F(0x1027c019u,uint32_t,uint32_t,void *,uint32_t,uint32_t *)(fd,z7_iso_record,sizeof(z7_iso_record),&actual);
+        F(0x101e9f77u,void,void *,uint32_t)(z7_iso_record,sizeof(z7_iso_record));
+        uint32_t closed=F(0x1027bfcdu,uint32_t,uint32_t)(fd),s=z7_iso_record[2];
+        if (!r && !closed && actual==16u && z7_iso_record[0]==ISO_MAGIC && z7_iso_record[1]==ISO_VERSION &&
+            s<=1u && z7_iso_record[3]==z7_iso_check(s)) { z7_iso_on=s; z7_iso_loaded=1u; }
+    }
+    z7_iso_saved=z7_iso_observed=z7_iso_on;
+}
+static void z7_iso_save(void)
+{
+    uint32_t s=z7_iso_on;
+    if (s==z7_iso_saved) return;
+    if (s!=z7_iso_observed) { z7_iso_observed=s; z7_iso_quiet=0; return; }
+    if (z7_iso_quiet<2u) { ++z7_iso_quiet; return; }
+    if (z7_iso_retry) { --z7_iso_retry; return; }
+    z7_iso_record[0]=ISO_MAGIC; z7_iso_record[1]=ISO_VERSION; z7_iso_record[2]=s; z7_iso_record[3]=z7_iso_check(s);
+    F(0x101e9f39u,void,const void *,uint32_t)(z7_iso_record,sizeof(z7_iso_record));
+    uint32_t fd=F(0x1027c0dbu,uint32_t,const char *,uint32_t)(z7_iso_path,0),actual=0,r=fd;
+    if ((int32_t)fd>=0) {
+        r=F(0x1027c049u,uint32_t,uint32_t,const void *,uint32_t,uint32_t *)(fd,z7_iso_record,16u,&actual);
+        uint32_t closed=F(0x1027bfcdu,uint32_t,uint32_t)(fd);
+        if (!r && (closed || actual!=16u)) r=1u;
+    }
+    if (!r) { z7_iso_saved=s; ++z7_iso_saves; } else { ++z7_iso_errors; z7_iso_retry=5u; }
+}
+static __attribute__((noinline)) void z7_iso_worker(void)
+{
+    if (!z7_iso_ready) return;
+    if (!z7_iso_loaded) z7_iso_load();
+    z7_iso_save();
+}
+#endif

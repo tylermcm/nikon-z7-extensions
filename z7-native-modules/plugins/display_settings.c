@@ -46,11 +46,7 @@ void z7_settings_defaults(struct z7_display_settings *s)
 }
 uint32_t z7_settings_valid(const struct z7_display_settings *s)
 {
-#ifdef Z7_ISO_DOUBLE_PRESS
-    if (!s || s->flags & ~7u || !s->enabled_pages || s->enabled_pages & ~31u) return 0;   /* bit 2: f8 */
-#else
     if (!s || s->flags & ~3u || !s->enabled_pages || s->enabled_pages & ~31u) return 0;
-#endif
 #ifdef Z7_GRID_LAYOUT_PREFERENCES
     if (s->grid_layout < 1 || s->grid_layout > 5) return 0;
 #endif

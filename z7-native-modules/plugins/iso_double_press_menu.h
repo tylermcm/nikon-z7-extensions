@@ -1,159 +1,112 @@
-/* SPDX-License-Identifier: MIT. Independent original-Z7 Custom Setting f8.
- * WonderLantern/wonder-lantern-z7 (MIT), 2f61604: f8 placement and stock badge.
- * Append at the end of group f; RAM metadata/callback copies only. OFF/ON
- * uses Nikon images, no submenu arrow. Labels use nikon_row_style.h.
+/* SPDX-License-Identifier: MIT. Independent original-Z7 C 3.80 menu binding.
+ * Auto ISO double-press as Custom Setting f8, the spot WonderLantern/
+ * wonder-lantern-z7 (MIT, commit 2f61604) gives it: group f (Controls) right
+ * after Nikon's f7 "Reverse indicators", before the f9 and f10 module rows.
+ * OK toggles OFF/ON with Nikon's value images (0x00D1/0x00D2); the code column
+ * is Nikon's "f8" (0x076E), or "*f8" (0x07B0) when ON, in group f's color.
+ * The value is z7_iso_on (iso_double_press.h), saved in A:\Z7ISO.DAT by the
+ * module worker, OFF by default; Display settings are not involved.
+ * The row lives in Starlight's copy of Nikon's list (starlight_menu.h) and
+ * takes the same checks, plus the 14 stock windows the ISO gesture reads
+ * (iso_matches): any mismatch leaves the whole list Nikon's and f8 stays OFF
+ * whatever the card file says. Known limits as for a14: My Menu and Recent
+ * settings can't list it, and Reset custom settings leaves it alone.
  */
+#ifndef Z7_STARLIGHT
+#error "Auto ISO double-press f8 is published with Starlight's list copy"
+#endif
 #include "nikon_row_style.h"
-#define ISO_MENU_OBJECT 0xa18367fcu
-#define ISO_MENU_INDEX 45u
-#define ISO_MENU_SLOT 50u
-static uint32_t iso_menu_meta[7], iso_menu_callbacks[10], iso_menu_controls[52][7], iso_menu_maps[52];
-static uint32_t iso_menu_events[40][4];
-volatile uint32_t z7_iso_menu_status;
-static const char iso_menu_label[] = "Auto ISO double-press";
-static uint32_t iso_menu_seed(void)
+#include "iso_double_press.h"
+/* f8 follows native f7 and precedes the f9/f10 module rows. */
+#define ISO_F7 44u              /* Nikon's f7 "Reverse indicators" (native row) */
+#define ISO_INDEX SLV_F8_INDEX   /* all preceding module rows counted by Starlight */
+#define ISO_SLOT 52u            /* label slot (claims: a15 51, f8 52, f9 53, f10 54) */
+#define ISO_GROUP_ID 0x1979u    /* f7's control id: group lookups resolve to f */
+#define ISO_NEXT_ID 0x1a69u     /* g1 */
+#define ISO_COLOR 0x22u         /* group f's code color (Nikon's code table 0x10658F00) */
+#define ISO_CODE 0x76eu         /* "f8" */
+#define ISO_CODE_ON 0x7b0u      /* "*f8": ON differs from the OFF default */
+static uint32_t iso_events[SLV_EVENTS][4], iso_label_widget, iso_dirty;
+volatile uint32_t z7_iso_menu_toggles;
+static const char iso_label[] = "Auto ISO double-press";
+static uint32_t iso_seed(void)
 {
-    uint32_t record=0xa2019e78u+ISO_MENU_SLOT*12u, buffer=W(record+4);
-    if (!ram(buffer & ~3u,56)) return 0;
-    uint32_t same=W(record)==sizeof(iso_menu_label)-1u;
-    if (same) for (uint32_t i=0;i<sizeof(iso_menu_label);++i)
-        if (B(buffer+i)!=(uint8_t)iso_menu_label[i]) { same=0; break; }
-    if (!same) nrs_register(iso_menu_label,ISO_MENU_SLOT);
+    uint32_t record = SLV_LABELS + ISO_SLOT * 12u, buffer = W(record + 4), length = sizeof(iso_label) - 1u;
+    if (!ram(buffer & ~3u, 56)) return 0;
+    uint32_t same = W(record) == length && W(record + 8) == NRS_FONT;
+    if (same) for (uint32_t j = 0; j <= length; ++j)
+        if (B(buffer + j) != (uint8_t)iso_label[j]) { same = 0; break; }
+    if (!same) { F(0x103fbb5du, void, const char *, uint32_t, uint32_t)(iso_label, ISO_SLOT, NRS_FONT); iso_dirty = 1; }
     return 1;
 }
-static uint32_t iso_menu_child(uint32_t pool,uint32_t row,uint32_t column)
+/* After Nikon's paint, as for a14: label in Nikon's row look, OFF/ON value
+ * image, and the f8 code in group f's color. */
+static __attribute__((noinline)) void iso_paint(uint32_t object, uint32_t pool)
 {
-    if (!F(0x103fcf3bu,uint32_t,uint32_t,uint32_t,uint32_t)(pool,row,column)) return 0;
-    return F(0x103fcf5du,uint32_t,uint32_t,uint32_t,uint32_t)(pool,row,column);
-}
-static uint32_t iso_menu_widget(uint32_t pool,uint32_t column)
-{
-    return iso_menu_child(pool,ISO_MENU_INDEX,column);
-}
-static void iso_menu_image(uint32_t w,uint32_t id)
-{
-    if (w && ram(w,0x68) && W(w+12)!=2 && W(w+8)!=id)
-        F(0x103fb345u,void,uint32_t,uint32_t)(w,id);
-}
-static uint32_t iso_menu_paint(uint32_t object)
-{
-    if (object==ISO_MENU_OBJECT) iso_menu_seed();
-    uint32_t result=F(0x104ecf15u,uint32_t,uint32_t)(object);
-    uint32_t pool=object==ISO_MENU_OBJECT ? W(object+36) : 0;
-    if (!pool || !ram(pool,16)) return result;
-    uint32_t count=*(volatile uint16_t *)(uintptr_t)pool;
-    uint32_t reserved=*(volatile uint16_t *)(uintptr_t)(pool+4), pointers=W(pool+8);
-    if (reserved+ISO_MENU_INDEX<count && ram(pointers,count*4u)) {
-        uint32_t label=W(pointers+(reserved+ISO_MENU_INDEX)*4u);
-        if (label && ram(label,0x68) && W(label+8)==ISO_MENU_SLOT) nrs_style(label,ISO_MENU_SLOT);
+    uint32_t count = SLV_H(pool), reserved = SLV_H(pool + 4), pointers = W(pool + 8);
+    if (iso_seed() && pointers && reserved + ISO_INDEX < count && ram(pointers, count * 4u)) {
+        uint32_t row = W(pointers + (reserved + ISO_INDEX) * 4u);
+        if (row && ram(row, 0x68) && W(row + 8) == ISO_SLOT) {
+            if (row != iso_label_widget || iso_dirty) { slv_bind_text(row, ISO_SLOT); iso_label_widget = row; iso_dirty = 0; }
+            nrs_style(row, ISO_SLOT);
+        }
     }
-    iso_menu_image(iso_menu_widget(pool,0),iso_enabled()?0xd2u:0xd1u);
-    uint32_t prefix=iso_menu_widget(pool,3);
-    /* Nikon's duplicate-control lookup can leave the real f7 widgets blank
-     * after refresh. Reproduce its measured 104EE1AE..104EE24E decision for
-     * property 106E: default 1 uses plain f7, otherwise starred f7. */
+    uint32_t theme = F(0x103fb315u, uint32_t, uint32_t)(W(object + 12)) ? 0 : 1;
+    uint32_t color = F(0x104f9531u, uint32_t, uint32_t, uint32_t)(ISO_COLOR, theme);
+    uint32_t on = z7_iso_on & 1u;
+    slv_image(slv_widget(pool, ISO_INDEX, 0), on ? 0xd2u : 0xd1u);
+    uint32_t prefix = slv_widget(pool, ISO_INDEX, 3);
+    if (!prefix || !ram(prefix, 0x68)) return;
+    slv_image(prefix, on ? ISO_CODE_ON : ISO_CODE);
+    W(prefix + 0x38) = color;
+    /* Duplicate group identities make Nikon's refresh blank the real f7
+     * widgets (seen in QEMU by the first f8 port). Restore them with Nikon's
+     * own decision at 0x104EE1AE (fingerprinted): property 0x106E, default 1
+     * draws plain f7 and 0x2E2, 0 draws *f7 and 0x2E3. Other values: leave
+     * f7 to Nikon. */
     uint32_t reverse=F(0x104065a5u,uint32_t,uint32_t)(0x106e);
-    uint32_t f7=0;
-    if (F(0x103fcf3bu,uint32_t,uint32_t,uint32_t,uint32_t)(pool,44,0)) {
-        f7=F(0x103fcf5du,uint32_t,uint32_t,uint32_t,uint32_t)(pool,44,0);
-        iso_menu_image(f7,reverse==0?0x2e3u:reverse==1?0x2e2u:0);
-    }
-    if (F(0x103fcf3bu,uint32_t,uint32_t,uint32_t,uint32_t)(pool,44,3)) {
-        f7=F(0x103fcf5du,uint32_t,uint32_t,uint32_t,uint32_t)(pool,44,3);
-        iso_menu_image(f7,reverse==1?0x76du:0x7afu);
-        if (f7 && ram(f7,0x68)) {
-            uint32_t theme=F(0x103fb315u,uint32_t,uint32_t)(W(object+12))?0:1;
-            W(f7+0x38)=F(0x104f9531u,uint32_t,uint32_t,uint32_t)(0x22,theme);
-        }
-    }
-    iso_menu_image(prefix,iso_enabled()?0x7b0u:0x76eu);
+    if (reverse>1u) return;
+    slv_image(slv_widget(pool, ISO_INDEX-1u, 0), reverse?0x2e2u:0x2e3u);
+    prefix=slv_widget(pool, ISO_INDEX-1u, 3);
     if (prefix && ram(prefix,0x68)) {
-        uint32_t theme=F(0x103fb315u,uint32_t,uint32_t)(W(object+12))?0:1;
-        W(prefix+0x38)=F(0x104f9531u,uint32_t,uint32_t,uint32_t)(0x22,theme);
+        slv_image(prefix, reverse?0x76du:0x7afu); W(prefix+0x38)=color;
     }
-    return result;
 }
-static uint32_t iso_menu_enter(uint32_t object)
+static void iso_enter(void) { iso_seed(); iso_label_widget = 0; iso_dirty = 1; }
+static uint32_t iso_toggle(void)
 {
-    if (object==ISO_MENU_OBJECT) iso_menu_seed();
-    return F(0x104eca65u,uint32_t,uint32_t)(object);
-}
-static uint32_t iso_menu_toggle(void)
-{
-    struct z7_display_settings staged=z7_menu_settings;
-    staged.flags ^= ISO_SETTING_FLAG;
-    persistence_commit(&staged);
-    z7_iso_gesture.phase=0;
-    uint32_t pool=W(ISO_MENU_OBJECT+36);
-    if (W(ISO_MENU_OBJECT+40)==(uint32_t)(uintptr_t)iso_menu_meta && pool && ram(pool,16)) {
-        iso_menu_paint(ISO_MENU_OBJECT);
-        uint32_t widgets[4]={iso_menu_widget(pool,0),iso_menu_widget(pool,3),
-            iso_menu_child(pool,44,0),iso_menu_child(pool,44,3)};
-        for (uint32_t i=0;i<4;++i) for(uint32_t w=widgets[i],j=0;j<6 && w && ram(w,0x4c);++j) {
-            W(w+0x44)=1;w=W(w+0x48);
+    __atomic_store_n(&z7_iso_on, z7_iso_on ? 0u : 1u, __ATOMIC_RELEASE); ++z7_iso_menu_toggles;
+    z7_iso_gesture.phase = 0;   /* a pair never spans a menu change */
+    if (W(SLV_OBJECT + 40) == (uint32_t)(uintptr_t)slv_meta && W(SLV_OBJECT + 36)) {
+        slv_paint(SLV_OBJECT);
+        uint32_t pool = W(SLV_OBJECT + 36);
+        for (uint32_t row=ISO_INDEX-1u;row<=ISO_INDEX;++row) {
+            slv_dirty_chain(slv_widget(pool,row,0));
+            slv_dirty_chain(slv_widget(pool,row,3));
+            if (SLV_H(pool+4)+row<SLV_H(pool) && ram(W(pool+8),SLV_H(pool)*4u))
+                slv_dirty_chain(W(W(pool+8)+(SLV_H(pool+4)+row)*4u));
         }
-        uint32_t count=*(volatile uint16_t *)(uintptr_t)pool;
-        uint32_t reserved=*(volatile uint16_t *)(uintptr_t)(pool+4), pointers=W(pool+8);
-        if (reserved+ISO_MENU_INDEX<count && ram(pointers,count*4u)) {
-            for(uint32_t row=44;row<=ISO_MENU_INDEX;++row) {
-                uint32_t w=W(pointers+(reserved+row)*4u);
-                for(uint32_t j=0;j<6 && w && ram(w,0x4c);++j) { W(w+0x44)=1;w=W(w+0x48); }
-            }
-        }
-        uint32_t component=W(ISO_MENU_OBJECT+12);
-        if (ram(component,256)) F(0x103faec7u,uint32_t,uint32_t,uint32_t)(component,0);
-        F(0x103fac5bu,void,uint32_t,uint32_t,uint32_t)(0x103fa771u,3,7);
+        uint32_t component = W(SLV_OBJECT + 12);
+        if (ram(component, 256)) F(0x103faec7u, uint32_t, uint32_t, uint32_t)(component, 0);
+        F(0x103fac5bu, void, uint32_t, uint32_t, uint32_t)(0x103fa771u, 3, 7);
     }
     return 0;
 }
-static uint32_t iso_menu_prepare(void)
+/* f7's record (group f), label from slot ISO_SLOT, d9's events with OK
+ * toggling f8. Call after slv_events is built. Status 22: an ISO window
+ * differs from stock C 3.80 (a15 uses 20 and 21). */
+static __attribute__((noinline)) uint32_t iso_prepare(const uint32_t *c)
 {
-    if (!iso_matches()) return 1;
-    const uint32_t *o=(const uint32_t *)(uintptr_t)ISO_MENU_OBJECT;
-    if (o[0]!=0x01270002u || o[1]!=0xa1833574u || o[3] || o[9] ||
-        o[4]!=0x1066cb0cu || o[10]!=0xa18719e8u) return 2;
-    const uint32_t *m=(const uint32_t *)(uintptr_t)o[10];
-    if(m[0]!=0x1200u || m[3]!=0x112d6ae8u || m[4]!=0x11307af4u || m[5]!=0x00080033u) return 3;
-    if (iso_fnv(m[3],51*28)!=0xca3e4e52u || iso_fnv(m[4],51*4)!=0x3f455097u ||
-        iso_fnv(o[4],40)!=0xbdfa5470u || W(0xa2019e78u+ISO_MENU_SLOT*12u)) return 4;
-    const uint32_t *c=(const uint32_t *)(uintptr_t)m[3], *maps=(const uint32_t *)(uintptr_t)m[4];
-    uint32_t source=maps[29], activations=0, ended=0;
-    for(uint32_t i=0;i<40 && !ended;++i) {
-        if(!readable(source+i*16u,16)) return 5;
-        for(uint32_t j=0;j<4;++j) iso_menu_events[i][j]=W(source+i*16+j*4);
-        uint32_t event=iso_menu_events[i][0];
-        if(event==0x2f2u) {ended=1;continue;}
-        if(event==0x261u) return 6;
-        if(event==0x239u || event==0x252u || event==0x25fu) {
-            if(iso_menu_events[i][1]!=0x10404f89u || iso_menu_events[i][3]!=0x154u) return 7;
-            iso_menu_events[i][1]=(uint32_t)(uintptr_t)iso_menu_toggle;
-            iso_menu_events[i][3]=0x3a0u;++activations;
-        }
+    if (!iso_matches()) return 22;
+    if (c[ISO_F7 * 7 + 6] != ISO_GROUP_ID || c[(ISO_F7 + 1) * 7 + 6] != ISO_NEXT_ID) return 18;
+    if (W(SLV_LABELS + ISO_SLOT * 12u)) return 19;
+    for (uint32_t i = 0; i < SLV_EVENTS; ++i) for (uint32_t j = 0; j < 4; ++j) {
+        uint32_t v = slv_events[i][j];
+        iso_events[i][j] = j == 1 && v == (uint32_t)(uintptr_t)slv_toggle ? (uint32_t)(uintptr_t)iso_toggle : v;
     }
-    if(activations!=3 || !ended) return 8;
-    for(uint32_t i=0,k=0;i<52;++i) {
-        if(i==ISO_MENU_INDEX) continue;
-        for(uint32_t j=0;j<7;++j) iso_menu_controls[i][j]=c[k*7+j];
-        iso_menu_maps[i]=maps[k++];
-    }
-    for(uint32_t j=0;j<7;++j) iso_menu_controls[ISO_MENU_INDEX][j]=c[44*7+j];
-    uint32_t *row=iso_menu_controls[ISO_MENU_INDEX];
-    row[0]=ISO_MENU_SLOT;row[1]=row[2]=0xffff;row[4]=0x1a01;row[5]=0;row[6]=0x1979;
-    iso_menu_maps[ISO_MENU_INDEX]=(uint32_t)(uintptr_t)iso_menu_events;
-    for(uint32_t i=0;i<7;++i) iso_menu_meta[i]=m[i];
-    for(uint32_t i=0;i<10;++i) iso_menu_callbacks[i]=W(o[4]+i*4);
-    iso_menu_meta[3]=(uint32_t)(uintptr_t)iso_menu_controls;
-    iso_menu_meta[4]=(uint32_t)(uintptr_t)iso_menu_maps;iso_menu_meta[5]=0x00080034;
-    iso_menu_callbacks[0]=(uint32_t)(uintptr_t)iso_menu_enter;
-    iso_menu_callbacks[4]=(uint32_t)(uintptr_t)iso_menu_paint;
+    for (uint32_t j = 0; j < 7; ++j) slv_controls[ISO_INDEX][j] = c[ISO_F7 * 7 + j];
+    slv_controls[ISO_INDEX][0] = ISO_SLOT; slv_controls[ISO_INDEX][1] = 0xffff; slv_controls[ISO_INDEX][2] = 0xffff;
+    slv_controls[ISO_INDEX][4] = 0x1a01; slv_controls[ISO_INDEX][5] = 0; slv_controls[ISO_INDEX][6] = ISO_GROUP_ID;
+    slv_maps[ISO_INDEX] = (uint32_t)(uintptr_t)iso_events;
     return 0;
-}
-static void z7_iso_menu_publish(void)
-{
-    z7_iso_menu_status=iso_menu_prepare();
-    if(z7_iso_menu_status) return;
-    W(ISO_MENU_OBJECT+40)=(uint32_t)(uintptr_t)iso_menu_meta;
-    __asm__ volatile("dmb sy" ::: "memory");
-    W(ISO_MENU_OBJECT+16)=(uint32_t)(uintptr_t)iso_menu_callbacks;
-    z7_iso_ready=1;
 }

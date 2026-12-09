@@ -11,6 +11,11 @@
  */
 #define SLV_OBJECT 0xa18367fcu
 #define SLV_NATIVE 51u
+#ifdef Z7_ISO_DOUBLE_PRESS
+#define SLV_ISO_ROWS 1u   /* Auto ISO double-press f8 (iso_double_press_menu.h) */
+#else
+#define SLV_ISO_ROWS 0u
+#endif
 #ifdef Z7_SUBSELECTOR_NAV
 #define SLV_SSN_ROWS 1u   /* Sub-selector navigation f10 (subselector_nav_menu.h) */
 #else
@@ -32,10 +37,10 @@
 #define SLV_WAD_ROWS 0u
 #endif
 #ifdef Z7_TRAP_A14
-#define SLV_ROWS (53u + SLV_SSN_ROWS + SLV_FOCAL_ROWS + SLV_AFO_ROWS + SLV_WAD_ROWS)
+#define SLV_ROWS (53u + SLV_SSN_ROWS + SLV_FOCAL_ROWS + SLV_AFO_ROWS + SLV_WAD_ROWS + SLV_ISO_ROWS)
 #define SLV_INDEX (29u + SLV_WAD_ROWS)   /* Trap focus a14 (trap_focus_menu.h) and a15 sit above d9 */
 #else
-#define SLV_ROWS (52u + SLV_SSN_ROWS + SLV_FOCAL_ROWS + SLV_AFO_ROWS + SLV_WAD_ROWS)
+#define SLV_ROWS (52u + SLV_SSN_ROWS + SLV_FOCAL_ROWS + SLV_AFO_ROWS + SLV_WAD_ROWS + SLV_ISO_ROWS)
 #define SLV_INDEX 28u
 #endif
 /* Group f module rows follow Nikon's f7 (native row 44) in this order:
@@ -46,9 +51,6 @@
 #define SLV_A14_ROWS 1u
 #else
 #define SLV_A14_ROWS 0u
-#endif
-#ifndef SLV_ISO_ROWS
-#define SLV_ISO_ROWS 0u   /* f8 joins this list copy in a later change */
 #endif
 #define SLV_F_ROWS_ABOVE (1u + SLV_A14_ROWS + SLV_WAD_ROWS + SLV_FOCAL_ROWS)
 #define SLV_F8_INDEX (45u + SLV_F_ROWS_ABOVE)
@@ -147,6 +149,10 @@ static void slv_image(uint32_t widget, uint32_t id)
 static void tfa_paint(uint32_t object, uint32_t pool);
 static void tfa_enter(void);
 #endif
+#ifdef Z7_ISO_DOUBLE_PRESS
+static void iso_paint(uint32_t object, uint32_t pool);
+static void iso_enter(void);
+#endif
 #ifdef Z7_SUBSELECTOR_NAV
 static void ssn_paint(uint32_t object, uint32_t pool);
 static void ssn_enter(void);
@@ -197,6 +203,9 @@ static uint32_t slv_paint(uint32_t object)
 #ifdef Z7_TRAP_A14
     tfa_paint(object, pool);
 #endif
+#ifdef Z7_ISO_DOUBLE_PRESS
+    iso_paint(object, pool);
+#endif
 #ifdef Z7_SUBSELECTOR_NAV
     ssn_paint(object, pool);
 #endif
@@ -216,6 +225,9 @@ static uint32_t slv_enter(uint32_t object)
     if (object == SLV_OBJECT) { slv_seed(); slv_label_widget = 0; slv_dirty = 1; }
 #ifdef Z7_TRAP_A14
     if (object == SLV_OBJECT) tfa_enter();
+#endif
+#ifdef Z7_ISO_DOUBLE_PRESS
+    if (object == SLV_OBJECT) iso_enter();
 #endif
 #ifdef Z7_SUBSELECTOR_NAV
     if (object == SLV_OBJECT) ssn_enter();
@@ -254,6 +266,9 @@ static uint32_t slv_toggle(void)
 }
 #ifdef Z7_TRAP_A14
 #include "trap_focus_menu.h"
+#endif
+#ifdef Z7_ISO_DOUBLE_PRESS
+#include "iso_double_press_menu.h"
 #endif
 #ifdef Z7_SUBSELECTOR_NAV
 #include "subselector_nav_menu.h"
@@ -308,6 +323,9 @@ static uint32_t slv_prepare(void)
 #ifdef Z7_TRAP_A14
         if (i == TFA_INDEX) continue;
 #endif
+#ifdef Z7_ISO_DOUBLE_PRESS
+        if (i == ISO_INDEX) continue;
+#endif
 #ifdef Z7_SUBSELECTOR_NAV
         if (i == SSN_INDEX) continue;
 #endif
@@ -331,6 +349,10 @@ static uint32_t slv_prepare(void)
 #ifdef Z7_TRAP_A14
     uint32_t trap = tfa_prepare(c);
     if (trap) return trap;
+#endif
+#ifdef Z7_ISO_DOUBLE_PRESS
+    uint32_t f8 = iso_prepare(c);
+    if (f8) return f8;
 #endif
 #ifdef Z7_SUBSELECTOR_NAV
     uint32_t f10 = ssn_prepare(c);
@@ -374,6 +396,10 @@ static void z7_slv_menu_publish(void)
 {
     uint32_t status = slv_prepare();
     z7_slv_menu = status;
+#ifdef Z7_ISO_DOUBLE_PRESS
+    z7_iso_menu = status;
+    z7_iso_ready = status == 0;
+#endif
 #ifdef Z7_SUBSELECTOR_NAV
     z7_ssn_menu = status;   /* f10 stays OFF unless its row is published */
 #endif

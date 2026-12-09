@@ -12,10 +12,9 @@
  * card file says. Known limits as for a14: My Menu and Recent settings can't
  * list it, and Reset custom settings leaves it alone.
  * Code: C 3.80's image table has "a14" (0xB2E, 0xB2F) but no "a15" image,
- * and Z7APP.BIN ships no Nikon art. WAD_CODE_IMAGE picks what the code
- * column shows (an owner choice, notes/WIDE_AREA_AF_DETECTION.md); by
- * default it is the text "a15" from label slot WAD_CODE_SLOT in group a's
- * color.
+ * and Z7APP.BIN ships no Nikon art, so the code column shows the text "a15"
+ * from label slot WAD_CODE_SLOT in group a's color (an owner choice,
+ * notes/WIDE_AREA_AF_DETECTION.md).
  */
 #ifndef Z7_STARLIGHT
 #error "Wide-area AF detection a15 is published with Starlight's list copy"

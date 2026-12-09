@@ -38,15 +38,22 @@
 #define SLV_ROWS (52u + SLV_SSN_ROWS + SLV_FOCAL_ROWS + SLV_AFO_ROWS + SLV_WAD_ROWS)
 #define SLV_INDEX 28u
 #endif
-#ifdef Z7_AF_ON_FUNCTION
-/* f9 follows Nikon's f7 (its row 44). Each module row above it moves it down
- * one: d9 and a14 here; an a15, d13 or f8 row adds one when merged. */
+/* Group f module rows follow Nikon's f7 (native row 44) in this order:
+ * f8 Auto ISO double-press, f9 Custom AF-ON function, f10 Sub-selector
+ * navigation. Each sits one row lower for every module row above it: d9
+ * always, then a14, a15 and d13 when they are built in. */
 #ifdef Z7_TRAP_A14
-#define AFO_ROWS_ABOVE 2u
+#define SLV_A14_ROWS 1u
 #else
-#define AFO_ROWS_ABOVE 1u
+#define SLV_A14_ROWS 0u
 #endif
-#define AFO_INDEX (45u + AFO_ROWS_ABOVE)
+#ifndef SLV_ISO_ROWS
+#define SLV_ISO_ROWS 0u   /* f8 joins this list copy in a later change */
+#endif
+#define SLV_F_ROWS_ABOVE (1u + SLV_A14_ROWS + SLV_WAD_ROWS + SLV_FOCAL_ROWS)
+#define SLV_F8_INDEX (45u + SLV_F_ROWS_ABOVE)
+#ifdef Z7_AF_ON_FUNCTION
+#define AFO_INDEX (SLV_F8_INDEX + SLV_ISO_ROWS)
 #endif
 #define SLV_SLOT 48u
 #define SLV_GROUP_ID 0x1a67u   /* d8's control id: group lookups resolve to d */

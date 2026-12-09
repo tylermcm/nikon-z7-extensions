@@ -21,25 +21,10 @@
 #endif
 #include "nikon_row_style.h"
 #include "subselector_nav.h"
+/* f10 is group f's last module row: after f7, an f8 row and an f9 row
+ * (SLV_F8_INDEX in starlight_menu.h counts the module rows above group f). */
 #define SSN_F7 44u              /* Nikon's f7 "Reverse indicators" (native row) */
-/* f10 is group f's last row: count every row other ports insert above it in
- * Starlight's list copy (d9 always; a14, and when merged d13 and f9). */
-#ifdef Z7_TRAP_A14
-#define SSN_ABOVE_A14 1u
-#else
-#define SSN_ABOVE_A14 0u
-#endif
-#ifdef Z7_FOCAL_DISPLAY
-#define SSN_ABOVE_D13 1u
-#else
-#define SSN_ABOVE_D13 0u
-#endif
-#ifdef Z7_AF_ON_FUNCTION
-#define SSN_ABOVE_F9 1u
-#else
-#define SSN_ABOVE_F9 0u
-#endif
-#define SSN_INDEX (SSN_F7 + 2u + SSN_ABOVE_A14 + SSN_ABOVE_D13 + SSN_ABOVE_F9)   /* 47 with a14 and d9 */
+#define SSN_INDEX (SLV_F8_INDEX + SLV_ISO_ROWS + SLV_AFO_ROWS)   /* 47 with a14 and d9 */
 #define SSN_SLOT 54u            /* label slot (claims: a15 51, f8 52, f9 53, f10 54) */
 #define SSN_GROUP_ID 0x1979u    /* f7's control id: group lookups resolve to f */
 #define SSN_NEXT_ID 0x1a69u     /* g1 */

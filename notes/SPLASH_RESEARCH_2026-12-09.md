@@ -65,6 +65,19 @@ the October firmware hook, which is a host change.
   - or, on the camera, a read-only logger module (like the network logger)
     that snapshots candidate RAM as the top display changes (turn a dial),
     to find its buffer.
+- **Tasks** (December 9, later). Nikon's 277 task descriptors (28 bytes
+  each, 8-character names, table from `0x11F99950`) are looked up by ID
+  through `0x101F247B`; task ID = `0x10000` + index. The candidates:
+  - **`DS`** (index 256, ID `0x10100`), next to **`SBCMDSVC`** (255,
+    `0x100FF`);
+  - in the component table, SubDisplayService (`0x0309`) likewise sits next
+    to SbService (`0x0308`);
+  - **`EXMCUSRV`** (264, `0x10108`), an external-MCU service.
+
+  Nothing in the code references the `DS` or `SBCMDSVC` descriptors or IDs
+  directly: tasks are started from a table. The likely picture is a small
+  sub-board processor that drives the top display, with the main CPU sending
+  it commands through SbService. That is to be confirmed.
 - **The open question:** whether the top display can show a picture at all,
   or only Nikon's fixed characters and icons. That decides whether a top
   "splash" is a picture or a short text message.

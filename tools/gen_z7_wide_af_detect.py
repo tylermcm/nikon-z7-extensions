@@ -55,6 +55,49 @@ SITES = (
 # to the module's result filter (the stub's word is set on the camera).
 RING_SITE, RING_BYTES, RING_TARGET = 0x100BAC6E, 'b3f08efa', 0x1016E18E
 
+# RAM slots pointed at the copies while a15 is ON: {slot, stock value, ROM
+# entry}. The CV handler tables are Nikon .data (their ROM image is checked
+# here); the two task objects are filled at task start (0x1017085E), from
+# the literals at 0x100751DC and 0x100BB7A4.
+DATA_IMAGE, DATA_RAM = 0x11E9C214, 0xA1800000
+SLOTS = (
+    (0xA2558AF4, 0x10074288),   # front-end task (object 0xA2558AC8 + 0x2C)
+    *((s, 0x100B722E) for s in (0xA18BA788, 0xA18BAEA0, 0xA18BB5B8, 0xA18BBBB8, 0xA18BC0A0, 0xA18BC7B8, 0xA18BCDB8)),
+    *((s, 0x100B900C) for s in (0xA18BA2D0, 0xA18BA7B8, 0xA18BAED0, 0xA18BB60C)),
+    *((s, 0x100B9166) for s in (0xA18BBBE8, 0xA18BC0D0, 0xA18BC80C)),
+    (0xA261C75C, 0x100BB5DC),   # CV subject task (object 0xA261C730 + 0x2C)
+)
+TASK_LITERALS = ((0x100751DC, 0x10074289), (0x100BB7A4, 0x100BB5DD))
+# Everything else the feature relies on, fingerprinted on the camera before
+# anything is copied or installed: {ROM address, bytes} (FNV-1a computed here).
+CHECKS = (
+    (0x1016E0F0, 0x1B2),   # latest-result copy 0x1016E0F0 and result writer 0x1016E18E
+    (0x10169DC6, 0x2EC),   # AF target builder (subject path the filter feeds)
+    (0x1016B3D8, 0x14),    # display notify: [0xA18B6108](0x4370001, packet)
+    (0x1016B5B8, 8),       # its literals: 0xA18B6108, 0x4370001
+    (0x1016B1BC, 4),       # packet literal 0xA2367974 in the packet builder
+    (0x10164588, 0x14),    # notify registration (set once)
+    (0x1042B19A, 0x14),    # stock notify handler
+    (0x1042B2D4, 4),       # its registration literal 0x1042B19B
+    (0x1036629C, 0x34),    # display classification: mode 6 -> subject styles
+    (0x10365D74, 0x20),    # display position: mode 6 -> subject position
+    (0x1043691C, 0x124),   # outline call site (blx [drawers + 4], return 0x10436A31)
+    (0x10464528, 0x10),    # drawer table getter
+    (0x10523C9C, 0x10),    # stock drawer head (one stack argument)
+    (0x10170A80, 0x10),    # memset
+    (0x10365542, 0x10),    # focus geometry
+    (0x104641F0, 0x10),    # clip focus rectangles
+    (0x1048895A, 0x10),    # focus palette entry
+    (0x105245D4, 0x10),    # add focus outline
+    (0x10163ABC, 0x26),    # box center (adapters)
+    (0x100731C0, 0x10),    # AF-to-CV map (adapters)
+    (0x101E9218, 0x10),    # CV submit (adapters)
+    (0x114D5254, 4),       # property record storage: live AF area 0xA24F3D60
+    (0x114D2E34, 4),       # property record storage: a4 0xA24F1784
+    (DATA_IMAGE + 0xA181B998 - DATA_RAM, 4),   # drawer slot .data image: 0x10523C9D
+    *((0x100751DC, 4), (0x100BB7A4, 4)),
+)
+
 data = MAIN.read_bytes() if MAIN.is_file() else b''
 md = capstone.Cs(capstone.CS_ARCH_ARM, capstone.CS_MODE_THUMB)
 md.detail = True
@@ -331,8 +374,24 @@ def symbols(elf):
     return out
 
 
+def check_static(spans):
+    for slot, entry in SLOTS:
+        if slot < 0xA2000000 and w32(DATA_IMAGE + slot - DATA_RAM) != entry | 1:
+            raise SystemExit(f'slot {slot:#x} .data image is not {entry | 1:#x}')
+        clone(spans, entry)
+    for lit, value in TASK_LITERALS:
+        if w32(lit) != value:
+            raise SystemExit(f'task literal {lit:#x} is not {value:#x}')
+    expect = {0x1016B5B8: 0xA18B6108, 0x1016B5BC: 0x4370001, 0x1016B1BC: 0xA2367974, 0x1042B2D4: 0x1042B19B,
+              0x114D5254: 0xA24F3D60, 0x114D2E34: 0xA24F1784, DATA_IMAGE + 0xA181B998 - DATA_RAM: 0x10523C9D}
+    for a, v in expect.items():
+        if w32(a) != v:
+            raise SystemExit(f'{a:#x} is not {v:#x}')
+
+
 def generate():
     spans, escapes, copy_bytes = layout()
+    check_static(spans)
     stubs_at = (copy_bytes + 7) & ~7
     ring_stub = stubs_at + 8 * len(escapes)
     adapters_at = ring_stub + 8
@@ -381,6 +440,18 @@ def emit(g):
     L.append('};')
     for s in g['spans']:
         L.append(f'#define WAD_{s["name"].upper()}_ENTRY {s["dest"] + s["entries"][0] - s["lo"]:#06x}u   /* copy of {s["entries"][0]:#x} */')
+    L.append(f'#define WAD_SLOTS {len(SLOTS)}u')
+    L.append('/* RAM slots: {slot, stock value, buffer offset of the copy}. */')
+    L.append('static const uint32_t wad_slots[WAD_SLOTS][3] = {')
+    for slot, entry in SLOTS:
+        L.append(f'    {{{slot:#010x}u, {entry | 1:#010x}u, {clone(g["spans"], entry):#06x}u}},')
+    L.append('};')
+    L.append(f'#define WAD_CHECKS {len(CHECKS)}u')
+    L.append('/* ROM fingerprints: {address, bytes, FNV-1a}. */')
+    L.append('static const uint32_t wad_checks[WAD_CHECKS][3] = {')
+    for a, n in CHECKS:
+        L.append(f'    {{{a:#010x}u, {n:#05x}u, {fnv(rd(a, n)):#010x}u}},')
+    L.append('};')
     L.append('/* Calls and branches leaving a span: {buffer offset, ROM target, kind 0 BL / 1 B.W / 2+cond Bcc.W}. */')
     L.append('static const uint32_t wad_escapes[WAD_ESCAPES][3] = {')
     row = []

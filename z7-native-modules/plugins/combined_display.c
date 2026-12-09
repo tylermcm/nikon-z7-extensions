@@ -326,6 +326,11 @@ uint32_t z7_main(const struct z7_module_api *api)
     /* Optional, cannot fail the module: wraps two native handlers when stock. */
     z7_ip_prepare();
 #endif
+#ifdef Z7_WIDE_AF_DETECT
+    /* a15 Wide-area AF detection (wide_af_detect.h): checks the stock code and
+     * makes the RAM copies; cannot fail the module. Slots move in the worker. */
+    z7_wad_prepare();
+#endif
     /* No failing operation follows these native scalar stores. Host readiness
      * and native menu pointer publication still follow successful return.
      */

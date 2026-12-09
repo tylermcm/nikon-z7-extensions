@@ -32,7 +32,24 @@ enum { CR_OPEN=0x1027bfa3u, CR_READ=0x1027c019u, CR_CLOSE=0x1027bfcdu,
 enum { CR_NOT_TRIED=0u, CR_READY=1u, CR_MISSING=2u, CR_READ_ERROR=3u, CR_SIZE=4u, CR_HEADER_BAD=5u,
        CR_CRC=6u, CR_NO_MEMORY=7u, CR_FIRMWARE=8u, CR_LOADING=9u, CR_CLOSE_ERROR=10u };
 /* Gate bits recorded on each skipped paint (z7_cr_gate). */
-enum { CRG_NOT_READY=1u, CRG_OUTPUT=2u, CRG_MENU=4u, CRG_MOVIE=8u, CRG_APP=16u, CRG_TARGET=32u, CRG_LOCKED_TARGET=64u };
+enum { CRG_NOT_READY=1u, CRG_OUTPUT=2u, CRG_MENU=4u, CRG_MOVIE=8u, CRG_APP=16u, CRG_TARGET=32u, CRG_LOCKED_TARGET=64u, CRG_OFF=128u };
+#ifdef Z7_COMP_REF_ROW
+/* Custom Setting d18 (comp_ref_menu.h): 0 OFF, 1 25%, 2 50%, 3 75%. The file
+ * is read only once d18 is first set above OFF; the original alpha is kept so
+ * a new level only re-runs the stipple. */
+enum { CR_LEVELS=4u, CR_RESTIPPLE=11u, CR_ALPHA_BYTES=CR_STRIDE*CR_H };
+static const uint8_t z7_cr_level_alpha[CR_LEVELS]={0u,64u,128u,192u};
+volatile uint32_t z7_cr_level;                  /* d18 value: menu (GUI), file (worker) */
+volatile uint32_t z7_crm_menu=0xffffffffu;      /* 0 once the d18 row is published */
+/* The level in effect: OFF unless the d18 row is published. */
+static uint32_t z7_cr_want(void)
+{
+    return z7_crm_menu ? 0u : __atomic_load_n(&z7_cr_level,__ATOMIC_ACQUIRE)%CR_LEVELS;
+}
+volatile uint32_t z7_cr_applied, z7_cr_restipples;
+static uint8_t *z7_cr_alpha;                    /* original alpha, one byte per pixel */
+static void z7_crm_worker(void);                /* comp_ref_menu.h: d18 file */
+#endif
 
 #ifndef Z7_COMP_REF_PATH
 #define Z7_COMP_REF_PATH "A:\\Z7REF1.RFG"
@@ -89,6 +106,7 @@ static uint32_t z7_cr_header_ok(const uint8_t *h)
     for (uint32_t i=40u;i<CR_HEADER;++i) if (h[i]) return 0;
     return 1;
 }
+#ifndef Z7_COMP_REF_ROW
 /* Fixed 50% coverage: keep a pixel if (a/255)*(128/255) > (t+0.5)/16. */
 static void z7_cr_stipple(uint8_t *pixels)
 {
@@ -100,6 +118,20 @@ static void z7_cr_stipple(uint8_t *pixels)
             p[3]=(uint32_t)p[3]*CR_ALPHA*32u>(t*2u+1u)*65025u ? 255u : 0u;
         }
 }
+#else
+/* Coverage `level`: keep a pixel if (a/255)*(level/255) > (t+0.5)/16, from
+ * the kept original alpha, so any level can follow any other. */
+static void z7_cr_stipple_level(uint8_t *pixels, const uint8_t *alpha, uint32_t level)
+{
+    static const uint8_t bayer[16]={0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5};
+    for (uint32_t y=0;y<CR_H;++y)
+        for (uint32_t x=0;x<CR_STRIDE;++x) {
+            uint32_t i=y*CR_STRIDE+x;
+            uint32_t t=bayer[(y&3u)*4u+(x&3u)];
+            pixels[4u*i+3u]=(uint32_t)alpha[i]*level*32u>(t*2u+1u)*65025u ? 255u : 0u;
+        }
+}
+#endif
 /* Validate and prepare a complete file image already in memory (128-aligned). */
 static uint32_t z7_cr_prepare(uint8_t *file, uint32_t actual)
 {
@@ -108,7 +140,14 @@ static uint32_t z7_cr_prepare(uint8_t *file, uint32_t actual)
     uint32_t crc=z7_cr_crc32(file+CR_HEADER,CR_DATA);
     z7_cr_crc=crc;
     if (crc!=z7_cr_le32(file+32u)) return CR_CRC;
+#ifndef Z7_COMP_REF_ROW
     z7_cr_stipple(file+CR_HEADER);
+#else
+    for (uint32_t i=0;i<CR_ALPHA_BYTES;++i) z7_cr_alpha[i]=file[CR_HEADER+4u*i+3u];
+    uint32_t level=z7_cr_want();
+    z7_cr_stipple_level(file+CR_HEADER,z7_cr_alpha,z7_cr_level_alpha[level]);
+    z7_cr_applied=level;
+#endif
     z7_cr_cache(CR_CLEAN,file+CR_HEADER,CR_DATA);
     return CR_READY;
 }
@@ -132,13 +171,38 @@ static uint32_t z7_cr_fetch(uint8_t *file, uint32_t capacity, uint32_t *actual)
 /* Resident worker only. Runs once per boot; removing the file turns it off. */
 __attribute__((noinline,used)) static void z7_cr_worker(void)
 {
+#ifdef Z7_COMP_REF_ROW
+    uint32_t want=z7_cr_want();
+    if (z7_cr_loads) {
+        /* Loaded: a new non-OFF level re-runs the stipple, with drawing paused. */
+        uint32_t s=__atomic_load_n(&z7_cr_status,__ATOMIC_ACQUIRE);
+        if ((s!=CR_READY && s!=CR_RESTIPPLE) || !want || want==z7_cr_applied) return;
+        __atomic_store_n(&z7_cr_status,CR_RESTIPPLE,__ATOMIC_RELEASE);
+        uint8_t *pixels=(uint8_t *)(uintptr_t)z7_cr_pixels_addr;
+        z7_cr_stipple_level(pixels,z7_cr_alpha,z7_cr_level_alpha[want]);
+        z7_cr_cache(CR_CLEAN,pixels,CR_DATA);
+        z7_cr_applied=want;++z7_cr_restipples;
+        __asm__ volatile("dmb sy" ::: "memory");
+        __atomic_store_n(&z7_cr_status,CR_READY,__ATOMIC_RELEASE);
+        return;
+    }
+    if (!want) return;   /* nothing is read or allocated while d18 is OFF */
+#else
     if (z7_cr_loads) return;
+#endif
     z7_cr_loads=1;
     if (!z7_cr_firmware_matches()) { z7_cr_status=CR_FIRMWARE; return; }
     uint32_t capacity=CR_FILE+1u;
+#ifdef Z7_COMP_REF_ROW
+    void *owner=CR_F(CR_ALLOC,void *,uint32_t,uint32_t)(capacity+127u+CR_ALPHA_BYTES,0);
+#else
     void *owner=CR_F(CR_ALLOC,void *,uint32_t,uint32_t)(capacity+127u,0);
+#endif
     if (!owner) { z7_cr_status=CR_NO_MEMORY; return; }
     uint8_t *file=(uint8_t *)(((uintptr_t)owner+127u)&~(uintptr_t)127u);
+#ifdef Z7_COMP_REF_ROW
+    z7_cr_alpha=file+capacity;
+#endif
     uint32_t actual=0, status=z7_cr_fetch(file,capacity,&actual);
     if (status==CR_LOADING) status=z7_cr_prepare(file,actual);
     if (status!=CR_READY) {
@@ -165,6 +229,9 @@ static uint32_t z7_cr_layer_ok(void)
 __attribute__((noinline,used)) static uint32_t z7_cr_gate_bits(void)
 {
     uint32_t bits=0;
+#ifdef Z7_COMP_REF_ROW
+    if (!z7_cr_want()) return CRG_OFF;
+#endif
     if (__atomic_load_n(&z7_cr_status,__ATOMIC_ACQUIRE)!=CR_READY) return CRG_NOT_READY;
     if ((CR_W32(0xa1821370u+0x24u)&7u)!=1u) bits|=CRG_OUTPUT;   /* rear LCD only */
     if (CR_B8(0xa18237c6u)) bits|=CRG_MENU;                     /* menu or playback */

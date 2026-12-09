@@ -134,8 +134,8 @@ static uint32_t stk_toggle(void)
  * toggling a16. Call after slv_events is built. */
 static uint32_t stk_prepare(const uint32_t *c)
 {
-    if (c[12 * 7 + 6] != STK_GROUP_ID || c[13 * 7 + 6] != STK_NEXT_ID) return 22;
-    if (W(SLV_LABELS + STK_SLOT * 12u) || W(SLV_LABELS + STK_CODE_SLOT * 12u)) return 23;
+    if (c[12 * 7 + 6] != STK_GROUP_ID || c[13 * 7 + 6] != STK_NEXT_ID) return 24;
+    if (W(SLV_LABELS + STK_SLOT * 12u) || W(SLV_LABELS + STK_CODE_SLOT * 12u)) return 25;
     for (uint32_t i = 0; i < SLV_EVENTS; ++i) for (uint32_t j = 0; j < 4; ++j) {
         uint32_t v = slv_events[i][j];
         stk_events[i][j] = j == 1 && v == (uint32_t)(uintptr_t)slv_toggle ? (uint32_t)(uintptr_t)stk_toggle : v;

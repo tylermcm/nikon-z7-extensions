@@ -160,6 +160,10 @@ static void persistence_worker(void)
 #ifdef Z7_SUBJECT_TRACK
     z7_stk_worker();   /* a16: load Z7STK.DAT once, save changes */
 #endif
+#ifdef Z7_COMP_REF_ROW
+    z7_crm_worker();   /* d18: load Z7CRM.DAT once, save changes */
+    z7_cr_worker();    /* d18: load Z7REF1.RFG once d18 is set, re-stipple on a new level */
+#endif
 #ifdef Z7_WIDE_AREA
     z7_wa_worker();
 #endif

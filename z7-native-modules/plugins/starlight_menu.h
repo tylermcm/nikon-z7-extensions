@@ -41,28 +41,33 @@
 #else
 #define SLV_STK_ROWS 0u
 #endif
+#ifdef Z7_COMP_REF_ROW
+#define SLV_CRM_ROWS 1u   /* d18 Composition reference (comp_ref_menu.h), after d17 */
+#else
+#define SLV_CRM_ROWS 0u
+#endif
 #ifdef Z7_NATIVE_PLACEMENT
 #define SLV_NDM_ROWS 4u   /* d14-d17 display settings after d13 (native_display_menu.h) */
 #else
 #define SLV_NDM_ROWS 0u
 #endif
 #ifdef Z7_TRAP_A14
-#define SLV_ROWS (53u + SLV_SSN_ROWS + SLV_FOCAL_ROWS + SLV_AFO_ROWS + SLV_WAD_ROWS + SLV_STK_ROWS + SLV_ISO_ROWS + SLV_NDM_ROWS)
+#define SLV_ROWS (53u + SLV_SSN_ROWS + SLV_FOCAL_ROWS + SLV_AFO_ROWS + SLV_WAD_ROWS + SLV_STK_ROWS + SLV_ISO_ROWS + SLV_NDM_ROWS + SLV_CRM_ROWS)
 #define SLV_INDEX (29u + SLV_WAD_ROWS + SLV_STK_ROWS)   /* Trap focus a14 (trap_focus_menu.h), a15 and a16 sit above d9 */
 #else
-#define SLV_ROWS (52u + SLV_SSN_ROWS + SLV_FOCAL_ROWS + SLV_AFO_ROWS + SLV_WAD_ROWS + SLV_STK_ROWS + SLV_ISO_ROWS + SLV_NDM_ROWS)
+#define SLV_ROWS (52u + SLV_SSN_ROWS + SLV_FOCAL_ROWS + SLV_AFO_ROWS + SLV_WAD_ROWS + SLV_STK_ROWS + SLV_ISO_ROWS + SLV_NDM_ROWS + SLV_CRM_ROWS)
 #define SLV_INDEX 28u
 #endif
 /* Group f module rows follow Nikon's f7 (native row 44) in this order:
  * f8 Auto ISO double-press, f9 Custom AF-ON function, f10 Sub-selector
  * navigation. Each sits one row lower for every module row above it: d9
- * always, then a14, a15, a16, d13 and d14-d17 when they are built in. */
+ * always, then a14, a15, a16, d13, d14-d17 and d18 when they are built in. */
 #ifdef Z7_TRAP_A14
 #define SLV_A14_ROWS 1u
 #else
 #define SLV_A14_ROWS 0u
 #endif
-#define SLV_F_ROWS_ABOVE (1u + SLV_A14_ROWS + SLV_WAD_ROWS + SLV_STK_ROWS + SLV_FOCAL_ROWS + SLV_NDM_ROWS)
+#define SLV_F_ROWS_ABOVE (1u + SLV_A14_ROWS + SLV_WAD_ROWS + SLV_STK_ROWS + SLV_FOCAL_ROWS + SLV_NDM_ROWS + SLV_CRM_ROWS)
 #define SLV_F8_INDEX (45u + SLV_F_ROWS_ABOVE)
 #ifdef Z7_AF_ON_FUNCTION
 #define AFO_INDEX (SLV_F8_INDEX + SLV_ISO_ROWS)
@@ -187,6 +192,10 @@ static void stk_enter(void);
 static void ndm_paint(uint32_t object, uint32_t pool);
 static void ndm_enter(void);
 #endif
+#ifdef Z7_COMP_REF_ROW
+static void crm_paint(uint32_t object, uint32_t pool);
+static void crm_enter(void);
+#endif
 /* Native rows that take Nikon's pressed look for the module's rows (slv_unpress). */
 #define SLV_LOOK_ROWS 4u
 #define SLV_LOOK_WIDGETS 4u
@@ -251,6 +260,9 @@ static uint32_t slv_paint(uint32_t object)
 #ifdef Z7_NATIVE_PLACEMENT
     ndm_paint(object, pool);
 #endif
+#ifdef Z7_COMP_REF_ROW
+    crm_paint(object, pool);
+#endif
     return result;
 }
 static uint32_t slv_enter(uint32_t object)
@@ -283,6 +295,9 @@ static uint32_t slv_enter(uint32_t object)
 #endif
 #ifdef Z7_NATIVE_PLACEMENT
     if (object == SLV_OBJECT) ndm_enter();
+#endif
+#ifdef Z7_COMP_REF_ROW
+    if (object == SLV_OBJECT) crm_enter();
 #endif
     return F(0x104eca65u, uint32_t, uint32_t)(object);
 }
@@ -387,6 +402,9 @@ static uint32_t slv_toggle(void)
 #ifdef Z7_NATIVE_PLACEMENT
 #include "native_display_menu.h"
 #endif
+#ifdef Z7_COMP_REF_ROW
+#include "comp_ref_menu.h"
+#endif
 static uint32_t slv_layout(uint32_t *layout, uint32_t source, uint32_t from, uint32_t to)
 {
     if (!readable(source, 128)) return 0;
@@ -449,6 +467,9 @@ static uint32_t slv_prepare(void)
 #ifdef Z7_NATIVE_PLACEMENT
         if (i >= NDM_INDEX && i < NDM_INDEX + NDM_ROWS) continue;
 #endif
+#ifdef Z7_COMP_REF_ROW
+        if (i == CRM_INDEX) continue;
+#endif
         for (uint32_t j = 0; j < 7; ++j) slv_controls[i][j] = c[k * 7 + j];
         slv_maps[i] = maps[k++];
     }
@@ -488,6 +509,10 @@ static uint32_t slv_prepare(void)
 #ifdef Z7_NATIVE_PLACEMENT
     uint32_t d14 = ndm_prepare(c);
     if (d14) return d14;
+#endif
+#ifdef Z7_COMP_REF_ROW
+    uint32_t d18 = crm_prepare(c);
+    if (d18) return d18;
 #endif
     for (uint32_t i = 0; i < 7; ++i) slv_meta[i] = m[i];
     for (uint32_t i = 0; i < 10; ++i) slv_callbacks[i] = cb[i];
@@ -537,6 +562,9 @@ static void z7_slv_menu_publish(void)
 #ifdef Z7_NATIVE_PLACEMENT
     z7_ndm_menu = status;   /* without d14-d17 the display settings stay Nikon's */
     if (status) ndm_unpublished();
+#endif
+#ifdef Z7_COMP_REF_ROW
+    z7_crm_menu = status;   /* the reference stays off unless d18 is published */
 #endif
     if (status) return;
     W(SLV_OBJECT + 40) = (uint32_t)(uintptr_t)slv_meta;

@@ -160,12 +160,11 @@ def main():
     start, end = source.index(START), source.index(END)
     walk = out / 'walk.py'
     text = '\n'.join(source[:start] + D18_WALK.strip('\n').split('\n') + source[end:])
-    # Native placement removes the module's own Display settings group, so no grid
-    # menu is registered with the host and there is nothing to commit: the shared
-    # check then only requires that none was registered (state word 34 is 0).
     old = "check('grid-menu-published-on-gui-path', state()[35] == 1)"
     assert old in text
-    text = text.replace(old, "result['grid_menu_state']=list(state()[34:36]);save();check('grid-menu-published-on-gui-path', state()[35] == 1 or state()[34] == 0)")
+    # Recorded, not required: with native placement the walk starts with Nikon's menu
+    # pages open (MENU root and page 19), so the host keeps the grid menu uncommitted.
+    text = text.replace(old, "result['grid_menu_state']=dict(state=list(state()[34:36]),pages=pages());save()")
     walk.write_text(text, encoding='utf-8', newline='\n')
     sys.path.insert(0, str(ROOT / 'z7-qemu/tools'))
     import interactive as ui

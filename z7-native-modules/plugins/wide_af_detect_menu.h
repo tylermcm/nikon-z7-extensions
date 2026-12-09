@@ -68,6 +68,9 @@ static void wad_paint(uint32_t object, uint32_t pool)
     if (code && (prefix != wad_code_widget || wad_dirty || W(prefix + 12) != 2 || W(prefix + 8) != WAD_CODE_SLOT)) {
         slv_bind_text(prefix, WAD_CODE_SLOT); wad_code_widget = prefix;
     }
+    /* Nikon's code images are condensed; in the label font "a15" runs into
+     * the row name (QEMU qemu-01), so draw it in the row look too. */
+    nrs_style(prefix, WAD_CODE_SLOT);
     W(prefix + 0x38) = color;
     wad_dirty = 0;
 }

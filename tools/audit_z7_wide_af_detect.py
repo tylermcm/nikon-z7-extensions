@@ -409,8 +409,8 @@ def main():
         f.u.mem_write(PACKET+0x55,bytes([tracking,status]))
         w(PACKET+0x328,targets);w(PACKET+0x348,subjects)
         f.u.mem_write(PACKET+0x9c,struct.pack('<2H',*space));f.u.mem_write(PACKET+0xa0,struct.pack('<4h',*box))
-    def notify(event=EVENT,packet=PACKET,on=1,live=4,a4=1,**kw):
-        put('z7_wad_on',on);w(AREA,live);w(A4,a4);pkt(**kw);f.rec=[]
+    def notify(event=EVENT,packet=PACKET,on=1,live=4,a4=1,packet_a4=None,**kw):
+        put('z7_wad_on',on);w(AREA,live);w(A4,a4);pkt(a4=a4 if packet_a4 is None else packet_a4,**kw);f.rec=[]
         f.call(S('z7_wad_notify'),event,packet,0x1234,0x5678)
         got=[r for r in f.rec if r[0]=='notify']
         assert len(got)==1,'Nikon handler not reached once'
@@ -423,7 +423,7 @@ def main():
             _,mode,_=notify(a4=a4,status=a4)
             check('marked-for-a4-%d'%a4,mode==6)
         for name,kw in (('off',dict(on=0)),('packet-mode-auto',dict(mode=6)),('packet-mode-single',dict(mode=1)),
-                        ('live-area-not-wide-l',dict(live=6)),('a4-off',dict(a4=0)),('a4-differs-from-packet',dict(a4=2)),
+                        ('live-area-not-wide-l',dict(live=6)),('a4-off',dict(a4=0)),('a4-differs-from-packet',dict(a4=2,packet_a4=1)),
                         ('tracking',dict(tracking=1)),('status-0',dict(status=0)),('status-4',dict(status=4)),
                         ('two-targets',dict(targets=2)),('no-subject',dict(subjects=0)),('space-0-wide',dict(space=(0,480))),
                         ('space-0-high',dict(space=(640,0))),('box-flat',dict(box=(10,10,50,10))),('box-inverted',dict(box=(50,10,10,50)))):

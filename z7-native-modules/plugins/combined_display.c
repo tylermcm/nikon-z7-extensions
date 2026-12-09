@@ -338,6 +338,11 @@ uint32_t z7_main(const struct z7_module_api *api)
 #ifdef Z7_PIXEL_NIKON_MENU
     z7_pn_input_publish();
 #endif
+#ifdef Z7_AF_ON_FUNCTION
+    /* Custom Setting f9: on only with the dispatcher, the f9 row and every
+     * stock word it relies on in place; cannot fail the module. */
+    z7_afo_publish(__atomic_load_n(&z7_pn_input_ready, __ATOMIC_ACQUIRE));
+#endif
 #ifdef Z7_DISP_KEY_PROBE
     __asm__ volatile("dmb sy" ::: "memory");
     W(0xa1829b0cu) = (uint32_t)(uintptr_t)clean_key;

@@ -83,11 +83,18 @@ static void z7_pn_input_dispatch(uint32_t flags)
                 } else ++z7_pn_input_refused;
             }
         }
+#ifdef Z7_AF_ON_FUNCTION
+        /* f9 (af_on_function.h): before Nikon's AF-ON down (slot 4) and up (5). */
+        if (i==4u) z7_afo_down(); else if (i==5u) z7_afo_up();
+#endif
         if (!consume) VM_F(PN_INPUT_NATIVE,void,uint32_t)(1u<<i);
     }
     if (flags&0xffffc000u) VM_F(PN_INPUT_NATIVE,void,uint32_t)(flags&0xffffc000u);
 #ifdef Z7_TRAP_FIRE
     z7_tf_input();
+#endif
+#ifdef Z7_AF_ON_FUNCTION
+    z7_afo_service();
 #endif
 }
 static void z7_pn_input_publish(void)

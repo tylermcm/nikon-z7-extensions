@@ -142,6 +142,9 @@ static void persistence_worker(void)
 #ifdef Z7_AF_BUTTONS_MENU
     z7_ab_worker();
 #endif
+#ifdef Z7_AF_ON_FUNCTION
+    z7_afo_worker();   /* f9 value, A:\Z7AFO.DAT */
+#endif
 #ifdef Z7_WIDE_AREA
     z7_wa_worker();
 #endif

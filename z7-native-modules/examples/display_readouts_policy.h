@@ -112,6 +112,9 @@ static void readouts_before(void)
 #ifdef Z7_AF_BUTTONS_MENU
     z7_ab_update();
 #endif
+#ifdef Z7_AF_ON_FUNCTION
+    z7_afo_gui();   /* f9 center lock and owed restores */
+#endif
 #ifdef Z7_SETTINGS_DISP_PROBE
     readout_sync_preset();
 #endif

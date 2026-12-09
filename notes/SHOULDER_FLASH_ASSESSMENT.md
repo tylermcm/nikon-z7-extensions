@@ -106,17 +106,47 @@ change.
 - **Still open: whether MAIN sends indices 0-0x3FF.** The block loop runs in
   the EXMCUFUP task, reached only through runtime vtables, so static analysis
   can't settle it.
-  - **Leaning yes (full image, moderate confidence) [I]:**
-    - the whole `0x80000` is staged from offset 0;
-    - a DMA count of `0xFFF` appears at `0x1005B2C2`;
-    - the driver has a "boot region `0x20000`" request (`0x10058874`) next to
-      `0x40000` and `0x80000` variants.
-  - An app-only design (indices `0x400`+) is also plausible and cannot be
-    ruled out.
-- **Next step to settle it without hardware:** a QEMU dry run. Stage the
-  image in guest RAM, call MAIN's EX install stage directly, and log the
-  first commands and DMA descriptors on SPI0/SPI1 and `0x2C0B0000`. The
-  first block index sent answers the question.
+  - **No longer leaning either way.** An earlier reading took the driver's
+    `0x20000`/`0x40000`/`0x80000` requests (`0x10058874`/`0x100588C0`/
+    `0x10058904`) as "program the boot / 256 KiB / 512 KiB region". On a
+    closer read **[C]** those values are **event-flag bit masks**, passed to
+    the clear/wait-event helpers (`0x10170BEE`/`0x10170C32`); the three stubs
+    are just three commands (opcodes 5/6/7) distinguished by event bit, not
+    three region sizes. That pillar of the "rewrites sector 0" guess is
+    **withdrawn.** What remains is only that the whole `0x80000` is staged
+    from offset 0 and a `0xFFF` count appears near the DMA setup — both
+    ambiguous. The question is genuinely open.
+  - The real block-send command is **opcode 5**, stub `0x10058875`, held in
+    the EX driver vtable at `0x11EAB1B0`. Its caller (the EXMCUFUP block loop)
+    is reached only through that vtable, so static analysis cannot read the
+    loop bounds. **[C]**
+
+### QEMU dry run (December 9, later)
+
+`tools/.../ex_dry_run.py` (scratch) stages the stock EX file in guest RAM,
+primes the accept-step state, and calls the commit gate `0x101B6E4E` and the
+EX install stage `0x101B7294` directly, with breakpoints on the driver stubs
+and read-watchpoints on the staged image. Result:
+
+- Commit gate returned success; EX stage returned success; the driver service
+  group started. **[C]**
+- **No firmware block was ever sent.** Over the watch window the only EX
+  traffic was the ordinary periodic top-display state (the shared packer
+  `0x10068D36`), no opcode-5 block writes, and **neither read-watchpoint
+  fired** — MAIN never read the staged image at offset 0 or at `+0x20000`.
+- Cause: the transfer is gated on the MCU's firmware-update handshake. The
+  QEMU test peer (`z7_exmcu_shift`/`z7_exmcu_packet`) is deliberately a
+  minimal idle/lens responder and does not model the update protocol, so the
+  EXMCUFUP worker waits and never reaches the block loop. The dry run
+  therefore **cannot** answer the sector-0 question as built.
+
+- **To settle it without hardware:** add a firmware-update responder to the
+  QEMU EX-MCU peer, driven by the MCU flasher's own command loop
+  (`0x08001B00`: opcode 5 program-block, status opcodes 0x35/0x36/0x37/0x3A/
+  0x3B/0x5D, commit footer), so MAIN's EXMCUFUP worker proceeds and the block
+  indices it sends can be logged. This is a real but non-trivial build (a C
+  change to the QEMU model, plus imitating the MCU bootloader's status
+  replies). It is the only route found that answers the question offline.
 
 ## Open items before any real flash
 

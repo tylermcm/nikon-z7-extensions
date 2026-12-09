@@ -46,7 +46,10 @@ the October firmware hook, which is a host change.
    appears.
 3. Check the EVF layer in QEMU's 1024x682 mode.
 
-## Top (shoulder) display: open
+## Top (shoulder) display
+
+(Answered below under "Top display: answered"; the bullets here are the
+earlier dead ends.)
 
 - **The component:** Nikon's component table names it **SubDisplayService**,
   component `0x0309` (table entry at `0x11F98C5E`, next to SbService `0x0308`
@@ -81,3 +84,69 @@ the October firmware hook, which is a host change.
 - **The open question:** whether the top display can show a picture at all,
   or only Nikon's fixed characters and icons. That decides whether a top
   "splash" is a picture or a short text message.
+
+## Top display: answered (December 9, later)
+
+Lead from the user: ExMiku's shoulder-display replay, merged into
+WonderLantern/z7-qemu as PR #5 (merge `03c06c1`). Its harness runs the
+original companion-MCU renderer in Unicorn. Our own QEMU already logs SPI0
+words, so no new emulator build was needed.
+
+- **Hardware path.** The top display is a 128x96, 1-bit panel driven by the
+  companion MCU firmware **ex1610** (`ex1610_037000.bi` inside
+  `Z_7_0380.bin`, offset 176, 512 KiB, SHA-256 `be901882...d42e`). MAIN never
+  sends pixels. It sends a **112-byte state snapshot** over SPI0 (256-byte
+  frame: channel 8, length 112, tag 4; byte sum 255 mod 256).
+- **Captured live.** Booting stock MAIN in our QEMU with the EX MCU test peer
+  (`exmcu_test_device=True`) produces the frames; without the peer, MAIN sends
+  none. Replaying them through ex1610 draws the battery, the mode box and the
+  `[- E -]` card indicator, matching the stock no-card, no-lens state.
+- **The MCU accepts only two tags:** 1 (20 bytes) and 4 (112 bytes). See its
+  receive function `0x080274BC`. There is no bitmap, text or test-pattern
+  command.
+- **The MCU validates every field.** The checker at `0x08027538` walks 65
+  fields:
+  - **flags and enums:** less than 2, 4, 5, 6 or 9;
+  - **digit slots:** 0-9 or `0xFF` (blank), with some also allowing 11 (`-`)
+    or 12;
+  - **hex slots:** 0-15 or `0xFF`.
+
+  An invalid field raises MCU error `0x426A`. Anything we send must stay
+  inside these ranges.
+- **What it can show:** digit slots, as Nikon's segment-style numerals, and
+  icon flags. Confirmed slots:
+  - big 4-digit group: bytes `0x10`-`0x13` (top left, shutter area);
+  - 6 digits: `0x4C`-`0x51` (middle right);
+  - 3 digits: `0x5B`-`0x5D` (bottom, frame count);
+  - other digit slots exist (`0x1D`-`0x1F`, `0x30`-`0x31`, `0x67`-`0x69`,
+    hex `0x21`-`0x22`), but their page flags have not been mapped yet.
+
+  A replay with `0x10..0x13 = FF 03 08 00` draws a large **380** in the
+  shutter area. Rendered mockups (`.private/research/shoulder/`) are Nikon
+  renderer output: kept private, not committed.
+- **Where MAIN builds it.**
+  - **Model:** Nikon's top-display state is a 67-byte (`0x43`) record at
+    **`0xA18FB0E2`**. The code that updates it is at `0x10536xxx`-`0x10537xxx`
+    (literal pool refs `0x1053741C`, `0x105378A0` and `0x10537DE0`).
+  - **Packer:** **`0x102330F0`** (descriptor table entry `0x11F6D210`,
+    24-byte entries) copies the record field by field into the 112-byte
+    snapshot at `0xA2554252`, sets tag 4, and queues the frame. It is called
+    through the generic dispatcher (return `0x10058FE3`).
+  - **Message:** in QEMU it is `{3, 0xA18FB0E2, 0x0400, 0xA18D087C}`.
+- **What a splash could be:**
+  1. **Glyph splash from the card module (feasible, no flash).** For the
+     first few seconds after module start, write valid values into the model
+     record at `0xA18FB0E2` (for example **380**, or the module version, in
+     the big digit slot, with the other icons blank). Then let Nikon's own
+     packer send it, and stop writing so Nikon's updater takes over.
+     - Open: what triggers a resend (change detection or a timer), and which
+       record bytes gate each digit page (the bytes before the packer's
+       mapping).
+     - Risk is low as long as every field stays within the validator's
+       ranges. The worst case is a stale top display until Nikon's next
+       update.
+  2. **Picture splash (not recommended).** This needs a modified ex1610
+     companion firmware: a new tag or a hook in the compositor
+     `0x080289F8`. That means reflashing the companion MCU through a Nikon
+     update container. It is a separate, much riskier flash target than MAIN
+     (no proven recovery path), and outside what the card module can do.

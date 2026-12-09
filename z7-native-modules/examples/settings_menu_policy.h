@@ -345,6 +345,15 @@ static uint32_t sm_action(uint32_t object)
 #ifdef Z7_LCD_FIRST_RELEASE
     row = z7_lcd_release_row(z7_settings_view,row);
 #endif
+#if defined(Z7_TYPE_A_HORIZON) || defined(Z7_COMPACT_HISTOGRAM)
+    /* Display styles (display_styles.h): own file, no display journal edit. */
+    if (z7_settings_view == 1 && z7_ds_menu_row(row)) {
+        z7_ds_menu_next(row);
+        ++z7_settings_actions;
+        sm_render(object);
+        sm_redraw_request(); return 0;
+    }
+#endif
 #ifdef Z7_SHUTTER_SOUND_MENU
     /* Sound level is not a display setting: own file, no display journal edit. */
 #ifdef Z7_PIXEL_MENU
@@ -646,6 +655,12 @@ static uint32_t sm_render(uint32_t object)
             sm_text_put(231+physical_row,"");sm_text_put(238+physical_row,"");
             continue;
         }
+#if defined(Z7_TYPE_A_HORIZON) || defined(Z7_COMPACT_HISTOGRAM)
+        if (z7_settings_view==1u && z7_ds_menu_row(row)) {   /* display styles */
+            sm_text_put(231+physical_row,z7_ds_menu_label(row));sm_text_put(238+physical_row,z7_ds_menu_value(row));
+            continue;
+        }
+#endif
 #ifdef Z7_SHUTTER_SOUND_MENU
         if (!z7_settings_view && row==7) {
 #if defined(Z7_AF_BUTTONS_MENU) || defined(Z7_PIXEL_MENU)

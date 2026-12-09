@@ -1305,3 +1305,14 @@ open. Snapshot validation does not make later application atomic with writers.
 The full display-port goal also retains orientation/portrait, native Info mirror,
 real histogram producer, lifecycle and final installation/recovery assessment.
 See the [public development update](../notes/DEVELOPMENT_UPDATE_2026-11-23.md) and `evidence/20261120-highlight-handoff.json` for validation.
+
+## Horizon and histogram style rows (WonderLantern port)
+
+The opt-in `--type-a-horizon` and `--compact-histogram` builds (RAW-menu line)
+add two rows to every preset page, after Virtual horizon: "Horizon (all
+pages)" and "Histogram (all pages)", each Z7 (Nikon's, default) or Z8
+(WonderLantern's Type A level on the photo LCD and EVF, and the compact LCD
+histogram). The value is shared by all pages and saved in its own file,
+`A:\Z7DSTY.DAT`; the preset journals and their format are unchanged. See
+[TYPE_A_HORIZON.md](../notes/TYPE_A_HORIZON.md) for the design, the lag
+measurement and the camera test.

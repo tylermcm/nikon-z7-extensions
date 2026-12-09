@@ -102,6 +102,9 @@ static void focal_note_update(uint32_t changed);
 #undef hooks
 #undef z7_main
 #undef Z7_GRID_DEFER_MASKS
+#if defined(Z7_TYPE_A_HORIZON) || defined(Z7_COMPACT_HISTOGRAM)
+#include "display_styles.h"   /* WonderLantern Type A horizon / compact histogram */
+#endif
 #ifdef Z7_SETTINGS_MENU_PROBE
 #include "../examples/settings_menu_policy.h"
 #ifdef Z7_PIXEL_NIKON_MENU
@@ -177,6 +180,17 @@ static void focal_combined_after_gui(void)
 #define Z7_COMBINED_BEFORE before
 #endif
 #endif
+#if defined(Z7_TYPE_A_HORIZON) || defined(Z7_COMPACT_HISTOGRAM)
+/* Display styles run after the combined before-paint work, same paint. */
+static void display_styles_before_paint(void)
+{
+    Z7_COMBINED_BEFORE();
+    z7_ds_before_paint();
+}
+#define Z7_COMBINED_PAINT_BEFORE display_styles_before_paint
+#else
+#define Z7_COMBINED_PAINT_BEFORE Z7_COMBINED_BEFORE
+#endif
 
 static const struct z7_display_hooks *pending_grid, *pending_battery;
 static const struct z7_grid_menu *pending_menu;
@@ -197,7 +211,7 @@ static const struct z7_module_api staging = {
 };
 static const struct z7_display_hooks combined_hooks = {
     Z7_DISPLAY_ABI, sizeof(combined_hooks), grid_source, grid_geometry,
-    scalar_value, histogram_gate, Z7_COMBINED_BEFORE, after
+    scalar_value, histogram_gate, Z7_COMBINED_PAINT_BEFORE, after
 };
 uint32_t z7_main(const struct z7_module_api *api)
 {
@@ -316,6 +330,9 @@ uint32_t z7_main(const struct z7_module_api *api)
 #endif
 #ifdef Z7_WIDE_AREA
     z7_wa_prepare();  /* mismatch: off; no file: Nikon's Wide-L */
+#endif
+#if defined(Z7_TYPE_A_HORIZON) || defined(Z7_COMPACT_HISTOGRAM)
+    z7_ds_prepare();  /* mismatch or no file: Nikon's horizon and histogram */
 #endif
 #ifdef Z7_LCD_EXIF_ORIENTATION
     /* Upside-down photos get EXIF Orientation 3 (camera-verified Nov 25, 2026).

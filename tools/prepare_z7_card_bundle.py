@@ -30,6 +30,8 @@ CANDIDATES={
                      note='Adds AF-area buttons to the pre-capture module line. Run this first.'),
     'precap-af-wide':dict(title='Wide-L size (custom wide-area AF)',doc='notes/LCD_WIDE_AREA_TEST.md',files='Z7AFB.DAT, Z7WAF.DAT',
                           note='Everything in precap-af plus Wide-L size. Run after precap-af passes.'),
+    'subject-track':dict(title='Subject tracking (Custom Setting a16)',doc='notes/SUBJECT_TRACKING.md',files='Z7STK.DAT (and the native-placement build\'s own files)',
+                         note='The native-placement build plus a16. Independent of the two AF-area builds.'),
 }
 
 

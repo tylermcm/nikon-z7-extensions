@@ -3,7 +3,9 @@
 Status: **research**, offline only.
 - Reacquire after occlusion has a prototype build (see below). It has never
   run on a camera and is not a card candidate.
-- Subject tracking is not built yet.
+- Subject tracking is built as Custom Setting a16 (see
+  [SUBJECT_TRACKING.md](SUBJECT_TRACKING.md)); offline and emulator checks
+  only.
 
 Upstream: JKWTCN's MIT z7ii-extensions at `126a292`. The two features are
 documented in

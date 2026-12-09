@@ -159,7 +159,14 @@ def main():
     source = (ROOT / 'tools/probe_z7_display_module.py').read_text(encoding='utf-8').split('\n')
     start, end = source.index(START), source.index(END)
     walk = out / 'walk.py'
-    walk.write_text('\n'.join(source[:start] + D18_WALK.strip('\n').split('\n') + source[end:]), encoding='utf-8', newline='\n')
+    text = '\n'.join(source[:start] + D18_WALK.strip('\n').split('\n') + source[end:])
+    # Native placement removes the module's own Display settings group, so no grid
+    # menu is registered with the host and there is nothing to commit: the shared
+    # check then only requires that none was registered (state word 34 is 0).
+    old = "check('grid-menu-published-on-gui-path', state()[35] == 1)"
+    assert old in text
+    text = text.replace(old, "result['grid_menu_state']=list(state()[34:36]);save();check('grid-menu-published-on-gui-path', state()[35] == 1 or state()[34] == 0)")
+    walk.write_text(text, encoding='utf-8', newline='\n')
     sys.path.insert(0, str(ROOT / 'z7-qemu/tools'))
     import interactive as ui
     ui.PROJECT = a.lab_root.resolve() / 'z7-qemu'

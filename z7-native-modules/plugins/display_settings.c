@@ -3,12 +3,25 @@
  * CRC detects damage, not authenticity. Optional profiles remain independent.
  */
 #include "display_settings.h"
-#ifdef Z7_LCD_FIRST_RELEASE
+#ifdef Z7_NATIVE_PLACEMENT
+/* Display 1-4 default to the Z7's own four photo live-view screens (native
+ * DISP pages 0-3): indicators on, simplified display, histogram, virtual
+ * horizon. Framing grid ON means Nikon's grid as d10 sets it. A Display left
+ * at its default is drawn by Nikon itself (z7_settings_stock). */
+#ifndef Z7_NP_SIMPLIFIED_INFO
+#define Z7_NP_SIMPLIFIED_INFO (Z7_INFO_SHUTTER | Z7_INFO_APERTURE | Z7_INFO_ISO)
+#endif
+static const uint32_t default_components[4] = {
+    Z7_COMPONENT_GRID, Z7_COMPONENT_GRID, Z7_COMPONENT_GRID | Z7_COMPONENT_HISTOGRAM, Z7_COMPONENT_GRID | Z7_COMPONENT_HORIZON};
+static const uint32_t default_information[4] = {127, Z7_NP_SIMPLIFIED_INFO, 127, 127};
+#elif defined(Z7_LCD_FIRST_RELEASE)
 static const uint32_t default_components[4] = {1, 0, 5, 0};
 #else
 static const uint32_t default_components[4] = {1, 0, 5, 10};
 #endif
+#ifndef Z7_NATIVE_PLACEMENT
 static const uint32_t default_information[4] = {127, 7, 0, 127};
+#endif
 static uint32_t get32(const uint8_t *p)
 {
     return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
@@ -148,6 +161,13 @@ uint32_t z7_settings_reset(struct z7_display_settings *s, uint32_t page)
     if (!z7_settings_valid(s) || page >= 4) return 0;
     s->components[page] = default_components[page]; s->information[page] = default_information[page]; return 1;
 }
+#ifdef Z7_NATIVE_PLACEMENT
+uint32_t z7_settings_stock(const struct z7_display_settings *s, uint32_t page)
+{
+    return s && page < 4 && s->components[page] == default_components[page] &&
+        s->information[page] == default_information[page];
+}
+#endif
 uint32_t z7_settings_next(const struct z7_display_settings *s, uint32_t current)
 {
     if (!z7_settings_valid(s) || current >= 5) return Z7_SETTINGS_INVALID;

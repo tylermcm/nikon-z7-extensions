@@ -43,8 +43,22 @@ static uint32_t focal_label_owned(void)
  * native painter calls this. */
 static uint32_t focal_custom(void)
 {
-    return z7_settings_valid(&z7_menu_settings) && (z7_menu_settings.flags & Z7_SETTINGS_CUSTOM);
+    return z7_settings_valid(&z7_menu_settings) && (z7_menu_settings.flags & Z7_SETTINGS_CUSTOM)
+#ifdef Z7_NATIVE_PLACEMENT
+        && !z7_settings_stock(&z7_menu_settings, z7_readout_preset)   /* stock Display: d13 and Nikon's page decide */
+#endif
+        ;
 }
+#ifdef Z7_NATIVE_PLACEMENT
+/* The module holds the DISP page but shows Nikon's own screen (stock Display). */
+static uint32_t focal_handoff(void)
+{
+    return z7_base_active && !base_releasing && z7_settings_valid(&z7_menu_settings) &&
+        (z7_menu_settings.flags & Z7_SETTINGS_CUSTOM) && z7_settings_stock(&z7_menu_settings, z7_readout_preset);
+}
+#else
+#define focal_handoff() 0u
+#endif
 /* Nikon's GUI key callback is in place: either its own entry, or the
  * pixel-shift pass-through (pixel_nikon_input.h) that every pixel-Nikon
  * line build installs there and that calls the same entry. Anything else
@@ -62,7 +76,7 @@ static uint32_t focal_memory_context(void)
         if (!z7_base_active || base_blocked || base_releasing || (Z7_INFORMATION_CONFIG_BLOCKED) ||
             z7_readout_preset >= 4 || !(z7_menu_settings.information[z7_readout_preset] & Z7_INFO_FOCAL) ||
             B(0xa201d4d0u + 0x18a) != z7_base_applied) return 0;
-    } else if (z7_base_active || base_releasing || !fdm_page_wanted(B(0xa201d4d0u + 0x18a))) return 0;
+    } else if ((z7_base_active && !focal_handoff()) || base_releasing || !fdm_page_wanted(B(0xa201d4d0u + 0x18a))) return 0;
     if (B(0xa201d4d0u) || B(0xa201d4d0u + 0x192) || B(0xa201d4d0u + 0x193) ||
         *(volatile uint16_t *)(uintptr_t)(0xa201d4d0u + 0x338) ||
         (W(0xa1821370u + 0x24) & 7u) != 1 || !focal_native_key()) return 0;

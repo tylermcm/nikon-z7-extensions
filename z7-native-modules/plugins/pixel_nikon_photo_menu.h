@@ -164,6 +164,9 @@ static uint32_t z7_pn_photo_prepare(void)
 #ifdef Z7_RAW_REC_MENU
 #include "raw_movie_menu.h"
 #endif
+#ifdef Z7_NATIVE_PLACEMENT
+#include "setup_sound_menu.h"
+#endif
 static void z7_pn_photo_publish(void)
 {
     W(PN_PHOTO_OBJECT+40)=(uint32_t)(uintptr_t)z7_pn_photo_meta;
@@ -174,5 +177,8 @@ static void z7_pn_photo_publish(void)
 #endif
 #ifdef Z7_RAW_REC_MENU
     z7_rvm_publish();       /* Movie shooting menu row; cannot fail the module */
+#endif
+#ifdef Z7_NATIVE_PLACEMENT
+    z7_ssm_publish();       /* Setup menu Shutter sound row; cannot fail the module */
 #endif
 }

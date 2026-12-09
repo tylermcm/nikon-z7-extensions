@@ -14,17 +14,36 @@ static inline uint32_t z7_lcd_release_filter(struct z7_display_settings *s)
 #endif
     if (!s->enabled_pages) s->enabled_pages = 1;
     for (uint32_t i=0;i<4;++i) s->components[i] &= Z7_COMPONENT_GRID | Z7_COMPONENT_HORIZON
-#ifdef Z7_LCD_HISTOGRAM_PRESETS
-        | Z7_COMPONENT_HISTOGRAM
+#if defined(Z7_LCD_HISTOGRAM_PRESETS) || defined(Z7_NATIVE_PLACEMENT)
+        | Z7_COMPONENT_HISTOGRAM   /* native placement: Nikon's histogram page */
 #endif
 #ifdef Z7_HIGHLIGHT_PREFERENCES
         | Z7_COMPONENT_HIGHLIGHTS
 #endif
         ;
+#ifdef Z7_NATIVE_PLACEMENT
+    /* No master switch: custom pages are on exactly while a Display differs
+     * from the Z7's own screen or is unchecked. A journal saved with them
+     * off (by an older module) starts from the stock Displays. Menu edits
+     * stage the flag set, so this only clears it once all is stock again. */
+    if (!(s->flags & Z7_SETTINGS_CUSTOM)) {
+        for (uint32_t i=0;i<4;++i) z7_settings_reset(s,i);
+        s->enabled_pages = 15u;
+    }
+    uint32_t stock = s->enabled_pages == 15u;
+    for (uint32_t i=0;i<4;++i) stock &= z7_settings_stock(s,i);
+    s->flags = stock ? s->flags & ~Z7_SETTINGS_CUSTOM : s->flags | Z7_SETTINGS_CUSTOM;
+#endif
     return 1;
 }
 static inline uint32_t z7_lcd_release_rows(uint32_t view)
 {
+#ifdef Z7_NATIVE_PLACEMENT
+    /* d17: Display 1-4; Display N: Framing grid, Virtual horizon, Histogram,
+     * Shooting information; Setup Shutter sound: Volume, Type. */
+    if (view==0u || view==1u) return 4;
+    if (view==3u || view==5u) return 2;   /* no Back rows: left goes back, as on Nikon's pages */
+#endif
 #ifdef Z7_PIXEL_MENU
 #ifdef Z7_PIXEL_NIKON_MENU
     if (view==7u || view==10u) return 7;
@@ -98,6 +117,11 @@ static inline uint32_t z7_lcd_release_rows(uint32_t view)
 /* Physical compact-menu row -> existing settings action/label index. */
 static inline uint32_t z7_lcd_release_row(uint32_t view,uint32_t row)
 {
+#ifdef Z7_NATIVE_PLACEMENT
+    if (view==0u) return row<4u ? row : UINT32_MAX;
+    if (view==1u) { static const uint8_t items[4]={2,4,3,1}; return row<4u ? items[row] : UINT32_MAX; }
+    if (view==3u || view==5u) return row<2u ? row : UINT32_MAX;
+#endif
 #ifdef Z7_PIXEL_MENU
 #ifdef Z7_PIXEL_NIKON_MENU
     if (view==7u || view==10u) return row<7u ? row : UINT32_MAX;

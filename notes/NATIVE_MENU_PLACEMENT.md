@@ -5,8 +5,9 @@ puts the same setting on its newer Z bodies (Z8, Z9, Zf, Z6III). Where no Nikon 
 Nikon logically would. Nothing is a child of an unrelated page. This retires the module's own Custom
 Settings group **h Display settings** and its **Extras** page.
 
-Status: **decided, not built.** Build after the issue #13 ports merge, because most of those branches add
-rows to Extras or the settings pages.
+Status: **built and QEMU-checked, not staged, not camera-tested** (`--native-placement`, module
+61f78f9a, branch `claude/native-menu-placement` from `4ead213`). See "What the build does" below for
+what is in it and what is still open.
 
 ## Decisions
 
@@ -54,15 +55,67 @@ display comes last. So Display 1-4 default to those four and Display 5 is checke
 idea: a Display left at its stock default hands the screen to Nikon (the module draws nothing), so an
 untouched camera is genuinely stock, not our drawing of it.
 
+## What the build does (`--native-placement`)
+
+`tools/build_z7_lcd_volatile.py --native-placement` is `--wonderlantern` plus `Z7_NATIVE_PLACEMENT`
+(`z7-native-modules/plugins/lcd_native_placement_checkpoint.c`). Builds without the flag are unchanged
+byte for byte (`--wonderlantern` 452dcffd, `--raw-menu` 0e088948).
+
+Checked in QEMU (probe in `.private/research/20261209-native-placement/probe`, part `np5`, 13 checks):
+every row publishes, Setup > Shutter sound opens its page and returns, Volume steps, d14-d16 step,
+d17 opens Display 1-4 and its item pages, and Reset custom settings puts d14-d17 back.
+`tools/audit_z7_type_a_horizon.py` covers the Type A and compact histogram painters and the d14/d15
+style file; its worker ticks now map zero pages where other workers read camera RAM the fixture
+lacks (a15 reads its AF slots).
+
+- **No h group.** The Custom Settings overview ends at g again, and the Extras page is gone.
+- **d14-d17** follow d13 in Starlight's copy of Nikon's list (`plugins/native_display_menu.h`):
+  d14 Virtual horizon type, d15 Histogram size, d16 Battery percentage, d17 Custom monitor shooting
+  display. OK steps d14-d16; d17 opens the Display page and Back returns to d17. The codes are text
+  (C 3.80 has code images up to d13 only), condensed like a15's.
+- **Values fit the 75 px column** (measured in QEMU on the real rows, Nikon's row font): d14 shows
+  **B** (Type B, the Z7's own, default) or **A** (Type A), since "Type B" is 95 px; d15 shows **Full**
+  (the Z7's own size, default) or **Small** (73 px), since "Large" is 77 px and "Normal" about 101 px.
+- **d17 page: Display 1-4.** OK checks Display 2-4 in or out of the DISP cycle (Display 1 stays
+  checked); right opens a Display's items: Framing grid, Virtual horizon, Histogram, and Shooting
+  information (the eight items, on two pages, no Back rows). Values are Nikon's own check boxes
+  (0xD5 checked, 0xD6 empty, as in the Z7's Playback display options) and "--" for a row that opens a
+  page. OK is event 0x25F and right is 0x239/0x252 (QEMU-checked). OK toggles and saves at once.
+- **Setup > Shutter sound** (`plugins/setup_sound_menu.h`): a row after Beep options in a copy of
+  Nikon's Setup list (35 rows become 36), "--" in the value column like Beep options. OK or right opens
+  the Shutter sound page with Volume and Type; Back returns to the row. Nikon's Beep options page is
+  untouched.
+- **Reset custom settings** (Custom Settings, Yes) also resets d14-d17: Type B, Full, battery OFF,
+  Displays 1-4 stock. The Yes row's copy of its event list runs the module's reset, then Nikon's
+  handler unchanged (QEMU trace in `.private/research/20261209-native-placement/reset-slots`).
+- **Label slots 201-211.** Nikon writes slots up to 200 only (58-61 and 67 are playback Shooting data,
+  so the first draft's 58-67 would have collided); the module's others are 39-57, 230-244, 298, 299.
+- **Stock by default, per Display.** Display 1-4 default to the Z7's own four screens (indicators on,
+  simplified, histogram, virtual horizon). A Display still at its default is drawn by Nikon: the module
+  selects Nikon's page N and draws nothing of its own, so an untouched camera is the stock camera. There
+  is no master switch: custom pages are on exactly while some Display differs from its default or is
+  unchecked (`z7_lcd_release_filter`). A changed Display with Histogram uses Nikon's histogram page.
+- **Old settings.** A journal saved by the h-menu module with custom pages off loads as the stock
+  Displays; one with custom pages on keeps its four presets as Display 1-4.
+- **If d14-d17 cannot be published** (a list table differs from stock C 3.80), the displays stay Nikon's
+  in RAM whatever the files say; nothing is rewritten.
+
+### Still open in this line
+
+- Setup > Shutter sound: My Menu and Recent settings can't list it, Reset all settings leaves it alone,
+  and Nikon's saved Setup cursor below Beep options lands one row off if the module is not loaded
+  (Nikon clamps an out-of-range row, QEMU-checked).
+- Reset custom settings resets d14-d17 only. The module's older Custom Settings rows (a14, a15, d9,
+  d13, f8-f10) keep their own values, as before; Setup > Reset all settings leaves every module file.
+- Display 5 (information display) is not in this line: while any Display is custom, DISP cycles
+  Display 1-4 and skips Nikon's information display. With all Displays stock, DISP is Nikon's own.
+- Photo highlights are not in the combined build, so there is no d item for them.
+
 ## Open before building
 
-- Measure "Type A", "Type B" and the histogram-size values against the 75 px value limit
-  (`tools/measure_z7_menu_value_width.py`, run from the main checkout).
-- Decision 4 needs a hook on Nikon's Reset custom settings (none of the module's rows reset with it today).
 - Decision 7 needs Nikon's f2 role tables copied and extended, as the Custom Settings list copy does
   for a14 and d9. Research first; the other port's Extras page stays until it works.
 - Decision 6: Nikon's Z6III applies the shutter sound to the electronic shutter only; check what ours does.
-- QEMU screenshots of every moved page before any card step.
 
 ## Sources
 

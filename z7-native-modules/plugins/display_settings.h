@@ -43,6 +43,10 @@ uint32_t z7_settings_next(const struct z7_display_settings *, uint32_t);
 uint32_t z7_settings_information(struct z7_display_settings *, uint32_t, uint32_t, uint32_t);
 uint32_t z7_settings_component(struct z7_display_settings *, uint32_t, uint32_t, uint32_t);
 uint32_t z7_settings_flag(struct z7_display_settings *, uint32_t, uint32_t);
+#ifdef Z7_NATIVE_PLACEMENT
+/* Display `page` (0-3) still holds its default: the Z7's own screen. */
+uint32_t z7_settings_stock(const struct z7_display_settings *, uint32_t page);
+#endif
 #ifdef Z7_HIGHLIGHT_PREFERENCES
 uint32_t z7_settings_highlights(struct z7_display_settings *, uint32_t pattern, uint32_t threshold);
 #endif

@@ -29,6 +29,9 @@ static uint32_t base_grid_suppressed(void)
         /* This is called inside native scalar reads. Ownership is validated
          * by base_before; do not re-enter the property service here. */
         base_gui_memory_context() && B(0xa201d4d0u + 0x18a) == z7_base_applied &&
+#ifdef Z7_NATIVE_PLACEMENT
+        !z7_settings_stock(&z7_menu_settings, z7_readout_preset) &&   /* stock: Nikon's grid as d10 sets it */
+#endif
         !(z7_menu_settings.components[z7_readout_preset] & Z7_COMPONENT_GRID);
 }
 static uint32_t base_release(void)
@@ -90,6 +93,12 @@ static uint32_t base_before(void)
 #endif
     base_grid_key = grid; base_grid_valid = 1;
     uint32_t desired = components & Z7_COMPONENT_HORIZON ? 3u : 0u;
+#ifdef Z7_NATIVE_PLACEMENT
+    /* A Display left at its default is the Z7's own screen: Nikon's page N.
+     * A changed one with Histogram (and no horizon) uses Nikon's histogram page. */
+    if (z7_settings_stock(&z7_menu_settings, z7_readout_preset)) desired = z7_readout_preset;
+    else if (desired == 0u && (components & Z7_COMPONENT_HISTOGRAM)) desired = 2u;
+#endif
     if (desired == z7_base_applied) return changed;
     uint32_t ok = F(0x103673dfu, uint32_t, uint32_t)(desired);
     if (!ok || base_property() != desired) {

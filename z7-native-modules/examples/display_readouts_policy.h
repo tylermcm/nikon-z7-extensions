@@ -29,7 +29,12 @@ static readout_ownership readout_pending;
 static uint32_t readout_saved[READOUT_COUNT][2], readout_applied[READOUT_COUNT][2];
 #ifdef Z7_SETTINGS_BASE_PROBE
 #include "display_base_policy.h"
+#ifdef Z7_NATIVE_PLACEMENT
+/* A Display at its default shows Nikon's own readouts. */
+#define READOUT_RENDER_CONTEXT() (readout_context() && z7_base_active && !z7_settings_stock(&z7_menu_settings, z7_readout_preset))
+#else
 #define READOUT_RENDER_CONTEXT() (readout_context() && z7_base_active)
+#endif
 #else
 #define READOUT_RENDER_CONTEXT() readout_context()
 #endif

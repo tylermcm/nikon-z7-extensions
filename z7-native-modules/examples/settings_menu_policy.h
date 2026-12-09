@@ -98,7 +98,18 @@ static uint32_t sm_render(uint32_t object);
 static uint32_t sm_action(uint32_t object);
 static uint32_t sm_back(uint32_t object);
 /* Native event router does not promise the page pointer in R0 at BLX R7. */
+#ifdef Z7_NATIVE_PLACEMENT
+/* Display 1-4 page: OK (0x25F) checks a Display, right (0x239/0x252) opens
+ * its items, as Nikon's Custom monitor shooting display. */
+static uint32_t sm_key;
+volatile uint32_t z7_np_ok_keys, z7_np_right_keys;
+static uint32_t sm_activate(void) { sm_key = 0; ++z7_np_ok_keys; return sm_action(0xa1833548u); }
+static uint32_t sm_activate_right(void) { sm_key = 1; ++z7_np_right_keys; return sm_action(0xa1833548u); }
+#define SM_ACTIVATE(event) ((event) == 0x25fu ? (uint32_t)(uintptr_t)sm_activate : (uint32_t)(uintptr_t)sm_activate_right)
+#else
 static uint32_t sm_activate(void) { return sm_action(0xa1833548u); }
+#define SM_ACTIVATE(event) ((uint32_t)(uintptr_t)sm_activate)
+#endif
 static uint32_t sm_back_event(void) { return sm_back(0xa1833548u); }
 static uint32_t sm_zero(uint32_t object) { (void)object; return 0; }
 static uint32_t sm_one(uint32_t object) { (void)object; return 1; }
@@ -145,8 +156,23 @@ static uint32_t sm_open(void)
 #include "../plugins/nikon_row_style.h"
 static void sm_text_put_row(uint32_t slot, const char *text);
 #endif
-#ifdef Z7_SETTINGS_ROOT_ENTRY
+#if defined(Z7_SETTINGS_ROOT_ENTRY) && !defined(Z7_NATIVE_PLACEMENT)
 #include "settings_root_entry.h"
+#endif
+#ifdef Z7_NATIVE_PLACEMENT
+/* d17 Custom monitor shooting display (native_display_menu.h) opens this page;
+ * there is no h entry in the Custom Settings overview. */
+static uint32_t np_open_displays(void) { return sm_open(); }
+/* Setup > Shutter sound (setup_sound_menu.h): Volume and Type; Back
+ * returns to the Setup row. */
+static uint32_t np_open_sound(void)
+{
+    if (!sm_owned(0xa1833548u)) return 0;
+    z7_pn_photo_origin = 0;
+    sm_lcd_prepare_rows();
+    z7_settings_view = 5;
+    return F(0x10404c43u, uint32_t, uint32_t, uint32_t)(2, 0);
+}
 #endif
 #ifdef Z7_PN_ROW_STYLE
 #include "../plugins/nikon_row_style.h"
@@ -218,6 +244,14 @@ static uint32_t sm_value_image(uint32_t row)
     static const char *const text[7] = {"Off", "On", "1 s", "2 s", "3 s", "5 s", "10 s"};
     static const uint16_t image[7] = {0xd1, 0xd2, 0x103, 0x116, 0x120, 0x12f, 0xef};
     const char *t = sm_text[8 + row];
+#ifdef Z7_NATIVE_PLACEMENT
+    /* Display pages: Nikon's check boxes (0xD5 checked, 0xD6 empty: the Z7's
+     * own check list, Playback display options) and "--" (0xD7) for a row that
+     * opens a page. Shutter sound: Nikon's OFF image. */
+    if (z7_settings_view <= 3u && sm_font[8 + row] && t)
+        return sm_same(t, "ON") ? 0xd5u : sm_same(t, "OFF") ? 0xd6u : sm_same(t, "--") ? 0xd7u : 0u;
+    if (z7_settings_view == 5u && sm_font[8 + row] && t) return sm_same(t, "OFF") ? 0xd1u : 0u;
+#endif
     if (z7_settings_view != 7u || !sm_font[8 + row] || !t) return 0;
     if (sm_same(t, "10s")) return 0xefu;
     for (uint32_t i = 0; i < 7; ++i) if (sm_same(t, text[i]))
@@ -273,6 +307,14 @@ static uint32_t sm_back(uint32_t object)
     if (!sm_owned(object)) return 0;
     uint32_t old = z7_settings_view;
     if (!old) return F(0x104025edu, uint32_t, uint32_t)(0x3a1);
+#ifdef Z7_NATIVE_PLACEMENT
+    if (old == 5u) return F(0x104025edu, uint32_t, uint32_t)(0x3a1);   /* Setup > Shutter sound */
+    if (old <= 3u) {   /* Display N -> its row; Shooting information -> its row */
+        z7_settings_view = old == 3u ? 2u : old == 2u ? 1u : 0u;
+        sm_render(object); sm_focus(object, old == 1u ? z7_settings_preset : old == 2u ? 3u : 6u);
+        sm_redraw_request(); return 0;
+    }
+#endif
 #ifdef Z7_PIXEL_MENU
 #ifdef Z7_PIXEL_NIKON_MENU
     if (old==18u) {
@@ -358,6 +400,19 @@ static uint32_t sm_action(uint32_t object)
     uint32_t row = *(volatile uint16_t *)(uintptr_t)(object + 22) + *(volatile uint16_t *)(uintptr_t)(object + 24);
 #ifdef Z7_LCD_FIRST_RELEASE
     row = z7_lcd_release_row(z7_settings_view,row);
+#endif
+#ifdef Z7_NATIVE_PLACEMENT
+    if (z7_settings_view == 5u) {   /* Setup > Shutter sound: own files */
+        if (row == 0) z7_sl_menu_next();
+        else if (row == 1) z7_sf_menu_next();
+        ++z7_settings_actions;
+        sm_render(object); sm_redraw_request(); return 0;
+    }
+    if (!z7_settings_view && row < 4u && (sm_key || !row)) {   /* right (Display 1: OK too): its items */
+        z7_settings_preset = row; z7_settings_view = 1;
+        ++z7_settings_actions;
+        sm_render(object); sm_focus(object, 0); sm_redraw_request(); return 0;
+    }
 #endif
 #if defined(Z7_TYPE_A_HORIZON) || defined(Z7_COMPACT_HISTOGRAM)
     /* Display styles (display_styles.h): own file, no display journal edit. */
@@ -494,10 +549,15 @@ static uint32_t sm_action(uint32_t object)
 #define SM_MODEL z7_menu_settings
 #endif
     if (!view) {
+#ifdef Z7_NATIVE_PLACEMENT
+        /* OK checks Display 2-4 in or out of the DISP cycle; Display 1 stays. */
+        if (row && row < 4u) z7_settings_page(&SM_MODEL, row, !(SM_MODEL.enabled_pages & (1u << row)));
+#else
         if (row == 0) z7_settings_flag(&SM_MODEL, 0, !(SM_MODEL.flags & 1));
         else if (row < 5) { z7_settings_preset = row - 1; z7_settings_view = 1; }
         else if (row == 5) z7_settings_page(&SM_MODEL, 4, !(SM_MODEL.enabled_pages & 16));
         else z7_settings_flag(&SM_MODEL, 1, !(SM_MODEL.flags & 2));
+#endif
     } else if (view == 1) {
         if (!row) z7_settings_page(&SM_MODEL, p, !(SM_MODEL.enabled_pages & (1u << p)));
         else if (row == 1) z7_settings_view = 2;
@@ -520,6 +580,11 @@ static uint32_t sm_action(uint32_t object)
         else if (row == 6) z7_settings_view = 1;
 #endif
     }
+#ifdef Z7_NATIVE_PLACEMENT
+    /* An edit keeps custom pages on; the filter turns them off again once
+     * every Display is back to the Z7's own screen. */
+    SM_MODEL.flags |= Z7_SETTINGS_CUSTOM;
+#endif
 #ifdef Z7_SETTINGS_PERSISTENCE
     persistence_commit(&staged);
 #elif defined(Z7_LCD_FIRST_RELEASE)
@@ -654,6 +719,14 @@ static uint32_t sm_render(uint32_t object)
 #endif
         z7_settings_view == 1 ? title : "Information", save_status);
 #endif
+#ifdef Z7_NATIVE_PLACEMENT
+    /* Nikon's page titles; no save status in a native Custom Setting. */
+    static char np_title[] = "Display 1";
+    np_title[8] = (char)('1' + (z7_settings_preset & 3u));
+    if (z7_settings_view <= 3u) title = !z7_settings_view ? "Custom monitor shooting display" :
+        z7_settings_view == 1u ? np_title : "Shooting information";
+    else if (z7_settings_view == 5u) title = "Shutter sound";
+#endif
 #ifdef Z7_PN_ROW_STYLE
     if (z7_settings_view >= 7u && z7_settings_view <= 18u) sm_text_put_row(230, title); else
 #endif
@@ -669,6 +742,19 @@ static uint32_t sm_render(uint32_t object)
             sm_text_put(231+physical_row,"");sm_text_put(238+physical_row,"");
             continue;
         }
+#ifdef Z7_NATIVE_PLACEMENT
+        if (!z7_settings_view) {   /* Display 1-4: ON = in the DISP cycle */
+            static const char *const displays[4] = {"Display 1", "Display 2", "Display 3", "Display 4"};
+            sm_text_put(231+physical_row,displays[row&3u]);
+            sm_text_put(238+physical_row,z7_menu_settings.enabled_pages & (1u<<row) ? "ON" : "OFF");
+            continue;
+        }
+        if (z7_settings_view==5u) {   /* Setup > Shutter sound */
+            sm_text_put(231+physical_row,row==0 ? "Volume" : "Type");
+            sm_text_put(238+physical_row,row==0 ? z7_sl_value_text() : z7_sf_value_text());
+            continue;
+        }
+#endif
 #if defined(Z7_TYPE_A_HORIZON) || defined(Z7_COMPACT_HISTOGRAM)
         if (z7_settings_view==1u && z7_ds_menu_row(row)) {   /* display styles */
             sm_text_put(231+physical_row,z7_ds_menu_label(row));sm_text_put(238+physical_row,z7_ds_menu_value(row));
@@ -871,7 +957,7 @@ static uint32_t sm_prepare(void)
 #ifdef Z7_PIXEL_NIKON_MENU
     if (!z7_pn_photo_prepare()) return 0;
 #endif
-#ifdef Z7_SETTINGS_ROOT_ENTRY
+#if defined(Z7_SETTINGS_ROOT_ENTRY) && !defined(Z7_NATIVE_PLACEMENT)
     if (!sm_root_prepare()) return 0;
 #endif
 #ifdef Z7_SETTINGS_PERSISTENCE
@@ -886,7 +972,7 @@ static uint32_t sm_prepare(void)
     if (!readable((uint32_t)(uintptr_t)map, 14 * 16) || map[13 * 4] != 0x2f2) return 0;
     for (uint32_t i = 0; i < 14; ++i) for (uint32_t j = 0; j < 4; ++j) sm_events[i][j] = map[i * 4 + j];
     for (uint32_t i = 0; i < 14; ++i) if (sm_events[i][0] == 0x239 || sm_events[i][0] == 0x25f || sm_events[i][0] == 0x252) {
-        sm_events[i][1] = (uint32_t)(uintptr_t)sm_activate; sm_events[i][2] = 0; sm_events[i][3] = 0x3a0;
+        sm_events[i][1] = SM_ACTIVATE(sm_events[i][0]); sm_events[i][2] = 0; sm_events[i][3] = 0x3a0;
     }
     for (uint32_t i = 0; i < 24; ++i) sm_layout[i] = W(meta[2] + i * 4);
     if (sm_layout[7] >> 16 != 0x203) return 0;
@@ -929,7 +1015,7 @@ static void sm_publish(void)
 #ifdef Z7_PIXEL_NIKON_MENU
     z7_pn_photo_publish();
 #endif
-#ifdef Z7_SETTINGS_ROOT_ENTRY
+#if defined(Z7_SETTINGS_ROOT_ENTRY) && !defined(Z7_NATIVE_PLACEMENT)
     sm_root_publish();
 #endif
     for (uint32_t i = 1; i < 11; ++i) W(0xa1833548u + i * 4) = sm_object[i];

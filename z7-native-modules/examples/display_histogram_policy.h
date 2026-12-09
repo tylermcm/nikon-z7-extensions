@@ -43,7 +43,13 @@ static uint32_t histogram_context(void)
         (((W(0xa1829b0cu) != 0x1030da57u) || (W(0xa1829b10u) != 0x1030dd1fu)) << 7) |
         (!!B(0xa201f698u + 0x1f) << 8) |
         ((F(0x103fef81u, uint32_t, void)() != 1) << 9) |
-        (((W(0xa1821370u + 0x24) & 7u) != 1) << 14);
+        (((W(0xa1821370u + 0x24) & 7u) != 1) << 14)
+#ifdef Z7_NATIVE_PLACEMENT
+        /* Histogram on a Display is Nikon's own histogram page (base page 2),
+         * never the module's extra pass on another page. */
+        | (1u << 15)
+#endif
+        ;
     z7_histogram_context_bits = bits;
     return !bits;
 }

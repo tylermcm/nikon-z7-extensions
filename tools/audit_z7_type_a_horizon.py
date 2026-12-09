@@ -405,8 +405,18 @@ def main():
             return out
         def press(row):
             f.u.mem_write(OBJECT+22,struct.pack('<2H',row,0));f.call(S('sm_activate'))
+        zero_pages=[]
+        def zero_page(u,access,address,size,value,data):
+            # The combined build's other workers read camera RAM the fixture never maps
+            # (a15's z7_wad_apply reads its AF slots, 0xA261C75C). A zero page fails their
+            # stock fingerprints, so they install nothing; record each page mapped.
+            if not 0xa0000000<=address<0xb0000000:return False
+            u.mem_map(address&~0xfff,0x1000);zero_pages.append(dict(pc=hex(u.reg_read(UC_ARM_REG_PC)),address=hex(address)));return True
         def tick(n=1):
-            for _ in range(n):f.call(S('persistence_worker'))
+            hook=f.u.hook_add(UC_HOOK_MEM_UNMAPPED,zero_page)
+            try:
+                for _ in range(n):f.call(S('persistence_worker'))
+            finally:f.u.hook_del(hook);costs['menu_worker_zero_pages']=zero_pages[:8]
         f.write(S('z7_settings_view'),1);f.write(S('z7_settings_preset'),0)
         unmapped=[]
         def on_unmapped(u,access,address,size,value,data):
@@ -426,24 +436,35 @@ def main():
         finally:costs['menu_unmapped_reads']=unmapped[:8];f.u.hook_del(unmapped_hook)
         rows=[('Horizon (all pages)',1)] if horizon else []
         rows+=[('Histogram (all pages)',2)] if histogram else []
-        want=['Page enabled','Shooting information','Framing grid','Virtual horizon']+[r[0] for r in rows]+['Reset preset']
-        check('menu-preset-page-rows',[lab.get(231+i) for i in range(len(want))]==want,dict(got=[lab.get(231+i) for i in range(7)]))
-        check('menu-values-z7-at-load',all(lab.get(238+4+i)=='Z7' for i in range(len(rows))))
+        native=cfg.get('native_placement')
+        if native:
+            # --native-placement: the styles are d14/d15 in Custom Settings (native_display_menu.h);
+            # the module's page is Display N with its check items, no style rows.
+            want=['Framing grid','Virtual horizon','Histogram','Shooting information','','','']
+            check('menu-display-page-rows',[lab.get(231+i) for i in range(7)]==want,dict(got=[lab.get(231+i) for i in range(7)]))
+            check('menu-values-z7-at-load',word('z7_ds_style')==0)
+        else:
+            want=['Page enabled','Shooting information','Framing grid','Virtual horizon']+[r[0] for r in rows]+['Reset preset']
+            check('menu-preset-page-rows',[lab.get(231+i) for i in range(len(want))]==want,dict(got=[lab.get(231+i) for i in range(7)]))
+            check('menu-values-z7-at-load',all(lab.get(238+4+i)=='Z7' for i in range(len(rows))))
         # --settings-row-style: every page slot in the module's row-look font; otherwise font 0 as before.
         fonts=[struct.unpack('<I',bytes(f.u.mem_read(0xa2019e78+slot*12+8,4)))[0] for slot in range(230,245)]
         if cfg.get('settings_row_style'):
             check('menu-page-in-nikon-row-font',len(set(fonts))==1 and fonts[0]!=0,dict(fonts=fonts))
         else:
             check('menu-page-in-module-label-font',set(fonts)=={0},dict(fonts=fonts))
+        def step(i,bit):
+            if native:f.call(S('ndm_horizon' if bit==1 else 'ndm_histogram'))
+            else:press(4+i)
         for i,(name,bit) in enumerate(rows):
-            press(4+i);lab=labels()
-            check('menu-ok-%d-toggles-z8'%bit,word('z7_ds_style')&bit and lab.get(238+4+i)=='Z8' and word('z7_settings_view')==1)
+            step(i,bit);lab=labels()
+            check('menu-ok-%d-toggles-z8'%bit,word('z7_ds_style')&bit and (native or lab.get(238+4+i)=='Z8') and word('z7_settings_view')==1)
         style=word('z7_ds_style')
         tick(1);check('save-waits-for-quiet-ticks',DS_PATH not in f.sound_files)
         tick(3);rec=f.sound_files.get(DS_PATH,b'')
         good=struct.pack('<4I',0x5344375a,1,style,(0x5344375a^(1<<8)^(style*0x9e3779b1))&0xffffffff)
         check('saved-record-z7dsty',rec==good and word('z7_ds_saves')==1,dict(rec=rec.hex()))
-        press(4);press(4);tick(4);check('no-write-when-value-returns',word('z7_ds_saves')==1)
+        step(0,1);step(0,1);tick(4);check('no-write-when-value-returns',word('z7_ds_saves')==1)
         costs['menu_other_files_written']=sorted(k for k,v in f.sound_files.items() if k!=DS_PATH and before_files.get(k)!=v)
         for name,data,expect in (('good',good,style),('damaged',good[:12]+b'\0\0\0\0',0),('missing',None,0),('short',good[:8],0)):
             restore()

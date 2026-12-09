@@ -107,3 +107,17 @@ recording. The first recorder build wrote clean 1080p RAW frames next to
 Nikon's MP4 but stopped each file after 8 frames; the fix and a Movie
 shooting menu OFF/ON row await a camera run. See
 [RAW_VIDEO_REC_TEST.md](notes/RAW_VIDEO_REC_TEST.md).
+
+WonderLantern features and Nikon's menu places (December 9): seven
+features from WonderLantern's Z7 project are ported to the card module, each
+behind its own build flag: a15 Wide-area AF detection, d13 Focal length
+display, f8 Auto ISO double-press, f9 Custom AF-ON function, f10 Sub-selector
+navigation, the Type A horizon and compact histogram, a 2x2 grid name and
+low-battery red. The display settings move to Nikon's places: d14 Virtual
+horizon type, d15 Histogram size, d16 Battery percentage, d17 Custom monitor
+shooting display with Display 1-5, and a Setup menu Shutter sound row; the h
+group is gone. `--wonderlantern` builds everything into one module
+(57264e90), which passes its emulator walks and audits. Nothing has run on the
+camera yet. Next: the camera test, then the AF-area roles in Nikon's f2. See
+[RELEASE_NOTES_2026-12-09_WONDERLANTERN_PORTS.md](notes/RELEASE_NOTES_2026-12-09_WONDERLANTERN_PORTS.md)
+and [NATIVE_MENU_PLACEMENT.md](notes/NATIVE_MENU_PLACEMENT.md).

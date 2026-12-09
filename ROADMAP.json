@@ -23,7 +23,7 @@
       "id": "histogram-horizon",
       "name": "Histogram and virtual horizon",
       "status": "partial",
-      "remaining": "LCD candidate integrated; EVF and real statistics/pixels pending",
+      "remaining": "LCD candidate integrated; EVF and real statistics/pixels pending. Dec 9: d14 Virtual horizon type (Type B, Type A from WonderLantern) and d15 Histogram size (Full, Small) in the --wonderlantern build; emulator only (notes/TYPE_A_HORIZON.md)",
       "local_review": "notes/LCD_HISTOGRAM_PRESETS_REVIEW.md",
       "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/histogram-horizon.md"
     },
@@ -47,7 +47,7 @@
       "id": "custom-disp",
       "name": "Custom DISP pages",
       "status": "partial",
-      "remaining": "Four presets and optional fifth native page; camera and native-list parity pending",
+      "remaining": "Four presets and optional fifth native page; camera and native-list parity pending. Dec 9: moved to d17 Custom monitor shooting display with Display 1-5 as on the Z8 (Display 1-4 default to the Z7's own screens, Display 5 is the information display), Reset custom settings resets them; --wonderlantern build, emulator only (notes/NATIVE_MENU_PLACEMENT.md)",
       "local_review": "notes/LCD_INFORMATION_PAGE_REVIEW.md",
       "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/custom-disp.md"
     },
@@ -55,7 +55,7 @@
       "id": "focal-length",
       "name": "Focal length display",
       "status": "partial",
-      "remaining": "LCD implementation exists; lens coverage and lifecycle pending",
+      "remaining": "LCD implementation exists; lens coverage and lifecycle pending. Dec 9: Custom Setting d13 Focal length display (OFF / Always display / Detailed view only), ported from WonderLantern, in the --wonderlantern build; emulator only, not camera-tested (notes/FOCAL_LENGTH_DISPLAY.md)",
       "local_review": "notes/FOCAL_LENGTH_RESEARCH.md",
       "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/focal-length.md"
     },
@@ -63,7 +63,7 @@
       "id": "battery-percent",
       "name": "Battery percentage display",
       "status": "partial",
-      "remaining": "Photo LCD owner reports; movie LCD candidate awaits hardware",
+      "remaining": "Photo LCD owner reports; movie LCD candidate awaits hardware. Dec 9: d16 Battery percentage with WonderLantern's red at 20% or below, in the --wonderlantern build; emulator only",
       "local_review": "notes/LCD_MOVIE_BATTERY_REVIEW.md",
       "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/battery-percent.md"
     },
@@ -118,7 +118,7 @@
       "id": "af-area-shortcut",
       "name": "AF-area shortcuts",
       "status": "in_progress",
-      "remaining": "Merged into the current module line (Dec 2): lcd_precap_af_checkpoint.c (--precap-af, 7fe303d3, module 60DA5C20) is pre-capture v1 c24db7d1 plus AF-area buttons on Extras row 6; presses are dropped while a pixel-shift series or pre-capture burst runs. 48 offline checks and 63 emulator checks pass; c24db7d1, e33474d1 and the frozen builds rebuild byte for byte. Remaining: owner-PC pixel-line gates (run_z7_scoped_gates.py --flag precap-af), then the camera test (LCD_PRECAP_AF_BUTTONS_TEST.md), including whether the AF-area icon refreshes without a half-press. Natives: AF-area 0x568, focus mode 0x567, f2 assignments 0x1048-0x1057 (see AF_SHORTCUT_RESEARCH.md).",
+      "remaining": "Merged into the current module line (Dec 2): lcd_precap_af_checkpoint.c (--precap-af, 7fe303d3, module 60DA5C20) is pre-capture v1 c24db7d1 plus AF-area buttons on Extras row 6; presses are dropped while a pixel-shift series or pre-capture burst runs. 48 offline checks and 63 emulator checks pass; c24db7d1, e33474d1 and the frozen builds rebuild byte for byte. Remaining: owner-PC pixel-line gates (run_z7_scoped_gates.py --flag precap-af), then the camera test (LCD_PRECAP_AF_BUTTONS_TEST.md), including whether the AF-area icon refreshes without a half-press. Natives: AF-area 0x568, focus mode 0x567, f2 assignments 0x1048-0x1057 (see AF_SHORTCUT_RESEARCH.md). Dec 9: the owner chose Nikon's f2 Custom control assignment as the place (roles 'AF-area mode' and 'AF-area mode + AF-ON'); researched in QEMU, module code unbuilt on claude/f2-af-area-roles-wip.",
       "local_review": "notes/LCD_PRECAP_AF_BUTTONS_TEST.md",
       "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/af-area-shortcut.md"
     },
@@ -263,6 +263,14 @@
       "status": "partial",
       "remaining": "tools/extract_z7_menu_images.py extracts all 5,381 C 3.80 menu images from the owner's own update, with an index and the Custom Setting codes and their starred forms named (released Dec 5 as v0.4.0-menu-images-preview.1; no Nikon image distributed). Used for a14. Remaining: names for the other images, the meaning of flag 0x100, other bodies and firmware.",
       "local_review": "notes/Z7_MENU_IMAGES.md"
+    },
+    {
+      "id": "wonderlantern-ports",
+      "name": "WonderLantern Z7 features (a15, f8, f9, f10)",
+      "status": "in_progress",
+      "remaining": "Ported from WonderLantern/wonder-lantern-z7 (MIT, 2f61604) as card-module features, each behind its own build flag and all together in --wonderlantern (module 57264e90, released Dec 9 as v0.7.0-wonderlantern-preview.1): a15 Wide-area AF detection, f8 Auto ISO double-press, f9 Custom AF-ON function, f10 Sub-selector navigation, plus d13, d14/d15 styles, 2x2 grid name and low-battery red. Offline audits and QEMU only; camera test pending.",
+      "local_review": "notes/RELEASE_NOTES_2026-12-09_WONDERLANTERN_PORTS.md",
+      "reference_doc": "https://github.com/WonderLantern/wonder-lantern-z7/tree/2f61604fccf77598248c55c9d4c5424b7e6befc3"
     }
   ],
   "deferred": [

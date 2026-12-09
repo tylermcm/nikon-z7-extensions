@@ -32,6 +32,8 @@ CANDIDATES={
                           note='Everything in precap-af plus Wide-L size. Run after precap-af passes.'),
     'subject-track':dict(title='Subject tracking (Custom Setting a16)',doc='notes/SUBJECT_TRACKING.md',files='Z7STK.DAT (and the native-placement build\'s own files)',
                          note='The native-placement build plus a16. Independent of the two AF-area builds.'),
+    'comp-ref-d18':dict(title='Composition reference (Custom Setting d18)',doc='notes/COMPOSITION_REFERENCE_D18.md',files='Z7CRM.DAT; put your Z7REF1.RFG at the card root',
+                        note='The subject-track build plus d18; can replace subject-track on the card (a16 is in it too).'),
 }
 
 

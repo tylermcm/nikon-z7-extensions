@@ -84,4 +84,10 @@ Cloud session, December 9, 2026, stock C 3.80:
     level;
   - `Z7CRM.DAT` loads every level, six kinds of damaged file mean OFF, a
     change is saved once after two quiet ticks.
-- QEMU (`tools/probe_z7_comp_ref_d18.py`, native keys; results below).
+- QEMU (`tools/probe_z7_comp_ref_d18.py`, native keys, fresh host build):
+  **20 checks**. The list has 64 rows with d18 at row 40 between d17 and e1;
+  MENU > Custom Settings > d shows **Composition reference** with code
+  `d18` and Nikon's OFF image; OK steps to 25%, 50%, 75% (text, code `*d18`)
+  and back to the OFF image; d17 and e1 are untouched and nothing is read
+  from the card. The probe line starts with Nikon's menu pages open, so the
+  host's grid-menu commit check of the shared walk is recorded, not required.

@@ -201,9 +201,10 @@
     {
       "id": "composition-reference",
       "name": "Composition reference",
-      "status": "idea",
-      "remaining": "Original-Z7 image decoding/overlay/picker integration needed",
-      "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/composition-reference.md"
+      "status": "in_progress",
+      "remaining": "Dec 4: first build (comp-ref, fixed 50%, file-driven, NEFX line; notes/COMPOSITION_REFERENCE_TEST.md). Dec 9: --comp-ref-d18 (f2e77b84) on the current line (subject-track build plus d18): Custom Setting d18 Composition reference OFF/25%/50%/75% after d17, Nikon's OFF image, file read only once d18 is set, level changes re-run the stipple from the kept alpha; 32 offline checks, 20 QEMU menu checks; every other build byte-identical. Remaining: the camera test (notes/COMPOSITION_REFERENCE_D18.md), an in-camera picture picker later.",
+      "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/composition-reference.md",
+      "local_review": "notes/COMPOSITION_REFERENCE_D18.md"
     },
     {
       "id": "menu-localization",

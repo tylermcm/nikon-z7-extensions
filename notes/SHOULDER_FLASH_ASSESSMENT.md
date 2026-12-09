@@ -91,9 +91,36 @@ Not a brick: **redraw timing.** The MCU only recomposes when one of its 65
 validated fields changes. A trigger change alone waits for the next real
 change.
 
+## Sector-0 trace (December 9, later)
+
+- **[C]** The MCU flasher will erase and rewrite sectors 0-4 if MAIN sends
+  block indices 0-0x3FF. It retries each block and the footer 3 times. On a
+  fatal error it hangs inside the RAM flasher, which can be recovered by a
+  reflash.
+- **[C]** Entry: MAIN sends an SPI command to the running app. The app
+  dispatches it through `0x080012A8` to `0x08000DA8` → `0x0800021A`, which
+  jumps to the RAM flasher at `0x2003D119`. The boot-gate mismatch is the
+  fallback. The footer and marker are written last.
+- **[C]** MAIN aborts on a timeout and does not retry the whole image. The EX
+  stage poller `0x101F3C16` makes up to 40 waits of 1000 units each.
+- **Still open: whether MAIN sends indices 0-0x3FF.** The block loop runs in
+  the EXMCUFUP task, reached only through runtime vtables, so static analysis
+  can't settle it.
+  - **Leaning yes (full image, moderate confidence) [I]:**
+    - the whole `0x80000` is staged from offset 0;
+    - a DMA count of `0xFFF` appears at `0x1005B2C2`;
+    - the driver has a "boot region `0x20000`" request (`0x10058874`) next to
+      `0x40000` and `0x80000` variants.
+  - An app-only design (indices `0x400`+) is also plausible and cannot be
+    ruled out.
+- **Next step to settle it without hardware:** a QEMU dry run. Stage the
+  image in guest RAM, call MAIN's EX install stage directly, and log the
+  first commands and DMA descriptors on SPI0/SPI1 and `0x2C0B0000`. The
+  first block index sent answers the question.
+
 ## Open items before any real flash
 
-1. **Extract MAIN's EX driver block sequence** (ExMcuProtocolSer / EXMCUFUP):
+1. **Settle MAIN's EX driver block range** (QEMU dry run, above) (ExMcuProtocolSer / EXMCUFUP):
    which block indices it sends (does it erase sector 0?), in what order, and
    its retries and timeouts. This decides route 4.
 2. Confirm what MAIN does when the MCU starts in recovery mode (route 5).

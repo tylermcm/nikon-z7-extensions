@@ -4,6 +4,7 @@
  * turned on together, all in this card module (no host or body change):
  *   a15 Wide-area AF detection        (wide_af_detect_menu.h)
  *   d13 Focal length display          (focal_display_menu.h)
+ *   f8  Auto ISO double-press         (iso_double_press_menu.h)
  *   f9  Custom AF-ON function         (af_on_function_menu.h)
  *   f10 Sub-selector navigation       (subselector_nav_menu.h)
  *   Type A horizon and compact histogram styles (display_styles.h)
@@ -13,6 +14,7 @@
  */
 #define Z7_WIDE_AF_DETECT 1
 #define Z7_FOCAL_DISPLAY 1
+#define Z7_ISO_DOUBLE_PRESS 1
 #define Z7_AF_ON_FUNCTION 1
 #define Z7_SUBSELECTOR_NAV 1
 #define Z7_TYPE_A_HORIZON 1

@@ -176,10 +176,6 @@ static void focal_combined_after_gui(void)
 #endif
 #ifdef Z7_SETTINGS_PERSISTENCE
 #include "../examples/display_persistence_policy.h"
-#ifdef Z7_ISO_DOUBLE_PRESS
-#include "iso_double_press.h"
-#include "iso_double_press_menu.h"
-#endif
 #endif
 #ifdef Z7_HIGHLIGHT_CONTEXT_PROBE
 #include "../examples/display_highlight_context_policy.h"
@@ -381,9 +377,6 @@ uint32_t z7_main(const struct z7_module_api *api)
 #endif
 #ifdef Z7_SETTINGS_MENU_PROBE
     sm_publish();
-#ifdef Z7_ISO_DOUBLE_PRESS
-    z7_iso_menu_publish();
-#endif
 #endif
 #ifdef Z7_PIXEL_NIKON_MENU
     z7_pn_input_publish();

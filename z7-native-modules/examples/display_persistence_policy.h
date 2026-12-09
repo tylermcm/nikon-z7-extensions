@@ -136,6 +136,9 @@ static void persistence_worker(void)
 {
     persistence_menu_notify();
     persistence_save_worker();
+#ifdef Z7_ISO_DOUBLE_PRESS
+    z7_iso_worker(); /* f8: independent Z7ISO.DAT, default OFF */
+#endif
 #if defined(Z7_TYPE_A_HORIZON) || defined(Z7_COMPACT_HISTOGRAM)
     z7_ds_worker();   /* display styles: own file A:\Z7DSTY.DAT */
 #endif

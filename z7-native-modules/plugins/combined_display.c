@@ -82,6 +82,9 @@ static uint32_t information_components_blocked(void)
 #include "gui.h"
 static uint32_t histogram_before(void);
 #endif
+#if defined(Z7_FOCAL_DISPLAY) && (!defined(Z7_FOCAL_OVERLAY_PROBE) || !defined(Z7_STARLIGHT) || !defined(Z7_PIXEL_NIKON_MENU))
+#error "Focal length display d13 needs the focal readout, Starlight's Custom list copy and the module worker"
+#endif
 #ifdef Z7_FOCAL_OVERLAY_PROBE
 static uint32_t focal_before_update(void);
 static void focal_note_update(uint32_t changed);

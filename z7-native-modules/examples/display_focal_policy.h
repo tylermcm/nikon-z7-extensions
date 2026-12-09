@@ -33,6 +33,60 @@ static uint32_t focal_label_owned(void)
     }
     return 0;
 }
+#ifdef Z7_FOCAL_DISPLAY
+/* Custom Setting d13 (plugins/focal_display_menu.h), ported from
+ * WonderLantern/wonder-lantern-z7 (MIT) d12: OFF hides the readout everywhere.
+ * With the h Display settings presets ON, each preset's Focal switch picks
+ * where it shows, as before. With them OFF (the default) Nikon's own photo
+ * LCD DISP page decides: Always display = pages 0-3, Detailed view only =
+ * page 0; never the information display (page 4). RAM reads only: the
+ * native painter calls this. */
+static uint32_t focal_custom(void)
+{
+    return z7_settings_valid(&z7_menu_settings) && (z7_menu_settings.flags & Z7_SETTINGS_CUSTOM);
+}
+/* Nikon's GUI key callback is in place: either its own entry, or the
+ * pixel-shift pass-through (pixel_nikon_input.h) that every pixel-Nikon
+ * line build installs there and that calls the same entry. Anything else
+ * (the clean display's key hook) hides the readout, as before. */
+static uint32_t z7_pn_gui_key(uint32_t key, uint32_t a, uint32_t b, uint32_t c);
+static uint32_t focal_native_key(void)
+{
+    uint32_t key = W(0xa1829b0cu);
+    return (key == 0x1030da57u || key == (uint32_t)(uintptr_t)z7_pn_gui_key) && W(0xa1829b10u) == 0x1030dd1fu;
+}
+static uint32_t focal_memory_context(void)
+{
+    if (!base_gui_memory_context() || z7_fdm_menu || z7_fdm_mode == FDM_OFF || z7_fdm_mode >= FDM_MODES) return 0;
+    if (focal_custom()) {
+        if (!z7_base_active || base_blocked || base_releasing || (Z7_INFORMATION_CONFIG_BLOCKED) ||
+            z7_readout_preset >= 4 || !(z7_menu_settings.information[z7_readout_preset] & Z7_INFO_FOCAL) ||
+            B(0xa201d4d0u + 0x18a) != z7_base_applied) return 0;
+    } else if (z7_base_active || base_releasing || !fdm_page_wanted(B(0xa201d4d0u + 0x18a))) return 0;
+    if (B(0xa201d4d0u) || B(0xa201d4d0u + 0x192) || B(0xa201d4d0u + 0x193) ||
+        *(volatile uint16_t *)(uintptr_t)(0xa201d4d0u + 0x338) ||
+        (W(0xa1821370u + 0x24) & 7u) != 1 || !focal_native_key()) return 0;
+    uint32_t font = B(0xa18237e8u + 19 * 2);
+    return font <= 110 && B(0xa182158cu + font * 16 + 1) &&
+        B(0xa182158cu + font * 16 + 1) <= 24;
+}
+/* The page byte and the photo LCD DISP property agree: no page change is
+ * in flight. Property service calls: GUI task only, never from the painter. */
+static uint32_t focal_page_settled(void)
+{
+    if (focal_custom()) return base_property() == z7_base_applied;
+    return base_gui_context() && base_property() == B(0xa201d4d0u + 0x18a);
+}
+/* Lens values outside 1-4000 mm count as invalid data (hidden), as in
+ * WonderLantern's 100..400000 hundredths window. */
+static uint32_t focal_display_sample(volatile uint32_t *tenths)
+{
+    uint32_t value = 0;
+    if (!focal_direct_sample(&value) || value < 10u || value > 40000u) return 0;
+    *tenths = value;
+    return 1;
+}
+#else
 static uint32_t focal_memory_context(void)
 {
     if (!base_gui_memory_context() || !z7_base_active || base_blocked || base_releasing ||
@@ -48,6 +102,7 @@ static uint32_t focal_memory_context(void)
     return font <= 110 && B(0xa182158cu + font * 16 + 1) &&
         B(0xa182158cu + font * 16 + 1) <= 24;
 }
+#endif
 static uint32_t focal_before_update(void)
 {
     if (z7_focal_object && !focal_owned()) {
@@ -123,8 +178,14 @@ static uint32_t focal_painter(uint32_t object, uint32_t next, uint32_t c, uint32
     shape[13] = 2; shape[14] = 0; shape[17] = 1;
     F(0x10433913u, uint32_t, uint32_t *, uint32_t, uint32_t, uint32_t)(shape, next, c, d);
     uint32_t kind = W(0xa24e2600u);
+#ifdef Z7_FOCAL_DISPLAY
+    uint32_t tenths = W(0xa24e25a8u);
+    if (focal_retire || !focal_visible || !focal_memory_context() || !focal_label_owned() ||
+        (kind != 1 && kind != 3) || tenths != z7_focal_tenths || tenths < 10u || tenths > 40000u) {
+#else
     if (focal_retire || !focal_visible || !focal_memory_context() || !focal_label_owned() ||
         (kind != 1 && kind != 3) || W(0xa24e25a8u) != z7_focal_tenths) {
+#endif
         W(object + 0x28) = W(object + 0x44) = 0; focal_visible = focal_retire = 0; return 1;
     }
     return F(0x10384969u, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t)(object, next, c, d);
@@ -132,7 +193,11 @@ static uint32_t focal_painter(uint32_t object, uint32_t next, uint32_t c, uint32
 static void focal_after_gui(void)
 {
     uint32_t changed = focal_before_update();
+#ifdef Z7_FOCAL_DISPLAY
+    if (!focal_memory_context() || !focal_page_settled() ||
+#else
     if (!focal_memory_context() || base_property() != z7_base_applied ||
+#endif
         F(0x103fef81u, uint32_t, void)() != 1 || histogram_pending() ||
         !F(0x102f2b85u, uint32_t, void)() || F(0x10301e13u, uint32_t, void)()) return;
     if (!focal_label_owned() || (!focal_owned() && !focal_create_ready(pool()))) { z7_focal_status = 1; return; }
@@ -141,7 +206,11 @@ static void focal_after_gui(void)
     focal_last_tick = now;
     uint32_t value = 0xffffffffu;
     ++z7_focal_samples;
+#ifdef Z7_FOCAL_DISPLAY
+    uint32_t valid = focal_display_sample(&value);
+#else
     uint32_t valid = focal_direct_sample(&value);
+#endif
     if (!valid) {
         z7_focal_tenths = 0xffffffffu;
         if (focal_owned() && focal_visible) {

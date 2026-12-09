@@ -19,6 +19,9 @@ static uint32_t z7_pn_photo_controls[34][7],z7_pn_photo_maps[34],z7_pn_photo_eve
 static uint32_t z7_pn_photo_origin;
 static uint32_t z7_pn_photo_open(void)
 {
+#ifdef Z7_AF_AREA_ROLES
+    z7_afr_release();   /* page zero back from the f2 AF-area sub-page */
+#endif
     if (!sm_owned(0xa1833548u)) return 0;
     z7_settings_view=7;z7_pn_photo_origin=1;
     return F(0x10404c43u,uint32_t,uint32_t,uint32_t)(2,0);
@@ -167,6 +170,9 @@ static uint32_t z7_pn_photo_prepare(void)
 #ifdef Z7_NATIVE_PLACEMENT
 #include "setup_sound_menu.h"
 #endif
+#ifdef Z7_AF_AREA_ROLES
+#include "af_area_roles_menu.h"
+#endif
 static void z7_pn_photo_publish(void)
 {
     W(PN_PHOTO_OBJECT+40)=(uint32_t)(uintptr_t)z7_pn_photo_meta;
@@ -180,5 +186,8 @@ static void z7_pn_photo_publish(void)
 #endif
 #ifdef Z7_NATIVE_PLACEMENT
     z7_ssm_publish();       /* Setup menu Shutter sound row; cannot fail the module */
+#endif
+#ifdef Z7_AF_AREA_ROLES
+    z7_afr_menu_publish();  /* f2 AF-area roles; cannot fail the module */
 #endif
 }

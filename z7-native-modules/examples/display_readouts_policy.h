@@ -120,6 +120,9 @@ static void readouts_before(void)
 #ifdef Z7_AF_ON_FUNCTION
     z7_afo_gui();   /* f9 center lock and owed restores */
 #endif
+#ifdef Z7_AF_AREA_ROLES
+    z7_afr_tick();  /* f2 AF-area roles: hold and release */
+#endif
 #ifdef Z7_SETTINGS_DISP_PROBE
     readout_sync_preset();
 #endif

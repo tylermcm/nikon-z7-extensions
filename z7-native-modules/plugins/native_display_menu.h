@@ -256,6 +256,9 @@ static uint32_t ncr_yes(void)
 {
     ++z7_ncr_resets;
     ndm_reset();
+#ifdef Z7_AF_AREA_ROLES
+    z7_afr_reset();   /* f2 AF-area roles OFF; Nikon's reset sets the f2 properties */
+#endif
     return F(NCR_YES, uint32_t, void)();
 }
 static uint32_t ncr_prepare(void)

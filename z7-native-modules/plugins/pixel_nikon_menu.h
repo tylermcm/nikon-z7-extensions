@@ -250,6 +250,9 @@ static void z7_pn_cleanup_log(void)
     if (!z7_pn_cleanup_log_pending) return;
     z7_pn_cleanup_log_pending=0;z7_pn_log_exposure();z7_vm_save();
 }
+#ifdef Z7_AF_AREA_ROLES
+#include "af_area_roles.h"    /* f2 AF-area roles: state, A:\Z7AFR.DAT, hold runtime (f9 asks it) */
+#endif
 #ifdef Z7_AF_ON_FUNCTION
 #include "af_on_function.h"   /* Custom Setting f9: the dispatcher calls it on AF-ON down/up */
 #endif

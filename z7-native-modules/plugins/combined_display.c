@@ -342,6 +342,12 @@ uint32_t z7_main(const struct z7_module_api *api)
     /* Optional, cannot fail the module: wraps two native handlers when stock. */
     z7_ip_prepare();
 #endif
+#ifdef Z7_SUBSELECTOR_NAV
+    /* f10 sub-selector navigation (subselector_nav.h): wraps Nikon's input
+     * callback word when every binding is stock; cannot fail the module.
+     * The worker retries while Nikon has not registered its callback yet. */
+    z7_ssn_install();
+#endif
     /* No failing operation follows these native scalar stores. Host readiness
      * and native menu pointer publication still follow successful return.
      */

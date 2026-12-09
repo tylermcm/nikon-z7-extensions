@@ -1313,3 +1313,24 @@ The module-only `--grid-2x2` flag exposes it as **2x2 grid**, with the same
 persisted value 4 and existing worker/journal. It adds no duplicate geometry
 or body/host patch. See [WonderLantern display parity](../notes/WL_GRID_BATTERY.md) for the two flags,
 source attribution, exact checks, limitations and future camera test steps.
+
+## Horizon and histogram style rows (WonderLantern port)
+
+The opt-in `--type-a-horizon` and `--compact-histogram` builds (RAW-menu line)
+add two rows to every preset page, after Virtual horizon: "Horizon (all
+pages)" and "Histogram (all pages)", each Z7 (Nikon's, default) or Z8
+(WonderLantern's Type A level on the photo LCD and EVF, and the compact LCD
+histogram). The value is shared by all pages and saved in its own file,
+`A:\Z7DSTY.DAT`; the preset journals and their format are unchanged. See
+[TYPE_A_HORIZON.md](../notes/TYPE_A_HORIZON.md) for the design, the lag
+measurement and the camera test.
+
+## Settings pages in Nikon's row font
+
+The module's settings pages register their labels and values in label font 0,
+which is fixed-width, so they look spaced out next to Nikon's proportional
+rows. The opt-in `--settings-row-style` build (RAW-menu line, alone or with
+both display styles) sends every page label, value and title, and the h entry
+in Custom Settings, through `plugins/nikon_row_style.h`. That is the face 16 at
+75% width method of the Pixel shift pages and Starlight view's d9. See
+[SETTINGS_ROW_STYLE.md](../notes/SETTINGS_ROW_STYLE.md).

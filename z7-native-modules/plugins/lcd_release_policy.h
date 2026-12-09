@@ -70,6 +70,11 @@ static inline uint32_t z7_lcd_release_rows(uint32_t view)
 #ifdef Z7_SOUND_FOLDER
     if (view==5) return 3;
 #endif
+#if defined(Z7_TYPE_A_HORIZON) && defined(Z7_COMPACT_HISTOGRAM)
+    if (view==1) return 7;   /* display styles: both rows (display_styles.h) */
+#elif defined(Z7_TYPE_A_HORIZON) || defined(Z7_COMPACT_HISTOGRAM)
+    if (view==1) return 6;
+#endif
     static const uint8_t count[]={
 #if defined(Z7_LCD_INFORMATION_PAGE) || defined(Z7_SHUTTER_SOUND_MENU)
         7,
@@ -137,6 +142,20 @@ static inline uint32_t z7_lcd_release_row(uint32_t view,uint32_t row)
 #endif
 #ifdef Z7_SOUND_FOLDER
     if (view==5) return row==0 ? 0u : row==1 ? 1u : row==2 ? 6u : UINT32_MAX;
+#endif
+#if defined(Z7_TYPE_A_HORIZON) || defined(Z7_COMPACT_HISTOGRAM)
+    /* Display styles after Virtual horizon: 7 Horizon style, 8 Histogram style. */
+    if (view==1) {
+        static const uint8_t styles[7]={0,1,2,4,
+#if defined(Z7_TYPE_A_HORIZON) && defined(Z7_COMPACT_HISTOGRAM)
+                                        7,8,6};
+#elif defined(Z7_TYPE_A_HORIZON)
+                                        7,6,255};
+#else
+                                        8,6,255};
+#endif
+        return row<z7_lcd_release_rows(view) ? styles[row] : UINT32_MAX;
+    }
 #endif
     static const uint8_t map[][7]={
 #ifdef Z7_LCD_INFORMATION_PAGE

@@ -16,11 +16,19 @@ static uint32_t sm_root_seed_labels(void)
         uint32_t buffer = W(record + 4), length = 0;
         if (!ram(buffer & ~3u, 56)) return 0;
         while (text[i][length]) ++length;
+#ifdef Z7_SETTINGS_ROW_STYLE
+        uint32_t same = W(record) == length && W(record + 8) == nrs_font();
+#else
         uint32_t same = W(record) == length && !W(record + 8);
+#endif
         if (same) for (uint32_t j = 0; j <= length; ++j)
             if (B(buffer + j) != (uint8_t)text[i][j]) { same = 0; break; }
         if (!same) {
+#ifdef Z7_SETTINGS_ROW_STYLE
+            nrs_register(text[i], 45 + i);
+#else
             F(0x103fbb5du, void, const char *, uint32_t, uint32_t)(text[i], 45 + i, 0);
+#endif
             sm_root_label_dirty |= 1u << i;
         }
     }
@@ -71,6 +79,9 @@ static uint32_t sm_root_decorate(uint32_t object)
         sm_bind_text(row, 45);
         sm_root_label_widget = row; sm_root_label_dirty &= ~1u;
     }
+#ifdef Z7_SETTINGS_ROW_STYLE
+    if (labels_ready && row) nrs_style(row, 45);   /* no-op once styled */
+#endif
 #endif
     /* Decorate only an existing native prefix widget; never allocate a hidden
      * row or index past the native viewport geometry from this callback. */
@@ -84,6 +95,9 @@ static uint32_t sm_root_decorate(uint32_t object)
     if (refresh_prefix) sm_bind_text(prefix, 46);
 #ifdef Z7_SETTINGS_ROOT_LABEL_REFRESH
     if (labels_ready) sm_root_label_dirty &= ~2u;
+#endif
+#ifdef Z7_SETTINGS_ROW_STYLE
+    if (labels_ready) nrs_style(prefix, 46);
 #endif
     W(prefix + 0x4c) = (uint32_t)(uintptr_t)sm_root_prefix_paint;
     W(prefix + 0x44) = 1;

@@ -34,6 +34,8 @@ CANDIDATES={
                          note='The native-placement build plus a16. Independent of the two AF-area builds.'),
     'comp-ref-d18':dict(title='Composition reference (Custom Setting d18)',doc='notes/COMPOSITION_REFERENCE_D18.md',files='Z7CRM.DAT; put your Z7REF1.RFG at the card root',
                         note='The subject-track build plus d18; can replace subject-track on the card (a16 is in it too).'),
+    'screenshot':dict(title='On-camera screenshots (developer tool)',doc='notes/SCREENSHOTS.md',files='Z7SH*.BMP; put an empty Z7SHOT.ON at the card root to arm it',
+                      note='The comp-ref-d18 build plus screenshots: use it to take the README and release screenshots.'),
 }
 
 

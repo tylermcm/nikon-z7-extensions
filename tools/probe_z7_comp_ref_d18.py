@@ -79,7 +79,7 @@ D18_WALK = r'''
                                           'z7_ndm_menu','z7_stk_on','z7_wad_on') if has(n)}
             def text(slot):
                 length,buf,font=struct.unpack('<3I',camera.remote.memory(0xa2019e78+slot*12,12))
-                return camera.remote.memory(buf,32).split(b'\\0',1)[0].decode('ascii','replace') if buf else None
+                return camera.remote.memory(buf,32).split(bytes(1),1)[0].decode('ascii','replace') if buf else None
             def page_row():
                 p=pages();return (p[-1]['page'],p[-1]['row'])
             soft=[]

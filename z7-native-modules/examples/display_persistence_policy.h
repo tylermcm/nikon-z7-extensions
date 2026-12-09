@@ -157,6 +157,9 @@ static void persistence_worker(void)
 #ifdef Z7_WIDE_AF_DETECT
     z7_wad_worker();   /* a15: load Z7WAD.DAT once, keep the slots in step, save changes */
 #endif
+#ifdef Z7_SUBJECT_TRACK
+    z7_stk_worker();   /* a16: load Z7STK.DAT once, save changes */
+#endif
 #ifdef Z7_WIDE_AREA
     z7_wa_worker();
 #endif

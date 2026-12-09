@@ -36,28 +36,33 @@
 #else
 #define SLV_WAD_ROWS 0u
 #endif
+#ifdef Z7_SUBJECT_TRACK
+#define SLV_STK_ROWS 1u   /* a16 Subject tracking (subject_track_menu.h), above d9 */
+#else
+#define SLV_STK_ROWS 0u
+#endif
 #ifdef Z7_NATIVE_PLACEMENT
 #define SLV_NDM_ROWS 4u   /* d14-d17 display settings after d13 (native_display_menu.h) */
 #else
 #define SLV_NDM_ROWS 0u
 #endif
 #ifdef Z7_TRAP_A14
-#define SLV_ROWS (53u + SLV_SSN_ROWS + SLV_FOCAL_ROWS + SLV_AFO_ROWS + SLV_WAD_ROWS + SLV_ISO_ROWS + SLV_NDM_ROWS)
-#define SLV_INDEX (29u + SLV_WAD_ROWS)   /* Trap focus a14 (trap_focus_menu.h) and a15 sit above d9 */
+#define SLV_ROWS (53u + SLV_SSN_ROWS + SLV_FOCAL_ROWS + SLV_AFO_ROWS + SLV_WAD_ROWS + SLV_STK_ROWS + SLV_ISO_ROWS + SLV_NDM_ROWS)
+#define SLV_INDEX (29u + SLV_WAD_ROWS + SLV_STK_ROWS)   /* Trap focus a14 (trap_focus_menu.h), a15 and a16 sit above d9 */
 #else
-#define SLV_ROWS (52u + SLV_SSN_ROWS + SLV_FOCAL_ROWS + SLV_AFO_ROWS + SLV_WAD_ROWS + SLV_ISO_ROWS + SLV_NDM_ROWS)
+#define SLV_ROWS (52u + SLV_SSN_ROWS + SLV_FOCAL_ROWS + SLV_AFO_ROWS + SLV_WAD_ROWS + SLV_STK_ROWS + SLV_ISO_ROWS + SLV_NDM_ROWS)
 #define SLV_INDEX 28u
 #endif
 /* Group f module rows follow Nikon's f7 (native row 44) in this order:
  * f8 Auto ISO double-press, f9 Custom AF-ON function, f10 Sub-selector
  * navigation. Each sits one row lower for every module row above it: d9
- * always, then a14, a15, d13 and d14-d17 when they are built in. */
+ * always, then a14, a15, a16, d13 and d14-d17 when they are built in. */
 #ifdef Z7_TRAP_A14
 #define SLV_A14_ROWS 1u
 #else
 #define SLV_A14_ROWS 0u
 #endif
-#define SLV_F_ROWS_ABOVE (1u + SLV_A14_ROWS + SLV_WAD_ROWS + SLV_FOCAL_ROWS + SLV_NDM_ROWS)
+#define SLV_F_ROWS_ABOVE (1u + SLV_A14_ROWS + SLV_WAD_ROWS + SLV_STK_ROWS + SLV_FOCAL_ROWS + SLV_NDM_ROWS)
 #define SLV_F8_INDEX (45u + SLV_F_ROWS_ABOVE)
 #ifdef Z7_AF_ON_FUNCTION
 #define AFO_INDEX (SLV_F8_INDEX + SLV_ISO_ROWS)
@@ -174,6 +179,10 @@ static void afo_enter(void);
 static void wad_paint(uint32_t object, uint32_t pool);
 static void wad_enter(void);
 #endif
+#ifdef Z7_SUBJECT_TRACK
+static void stk_paint(uint32_t object, uint32_t pool);
+static void stk_enter(void);
+#endif
 #ifdef Z7_NATIVE_PLACEMENT
 static void ndm_paint(uint32_t object, uint32_t pool);
 static void ndm_enter(void);
@@ -236,6 +245,9 @@ static uint32_t slv_paint(uint32_t object)
 #ifdef Z7_WIDE_AF_DETECT
     wad_paint(object, pool);
 #endif
+#ifdef Z7_SUBJECT_TRACK
+    stk_paint(object, pool);
+#endif
 #ifdef Z7_NATIVE_PLACEMENT
     ndm_paint(object, pool);
 #endif
@@ -265,6 +277,9 @@ static uint32_t slv_enter(uint32_t object)
 #endif
 #ifdef Z7_WIDE_AF_DETECT
     if (object == SLV_OBJECT) wad_enter();
+#endif
+#ifdef Z7_SUBJECT_TRACK
+    if (object == SLV_OBJECT) stk_enter();
 #endif
 #ifdef Z7_NATIVE_PLACEMENT
     if (object == SLV_OBJECT) ndm_enter();
@@ -366,6 +381,9 @@ static uint32_t slv_toggle(void)
 #ifdef Z7_WIDE_AF_DETECT
 #include "wide_af_detect_menu.h"
 #endif
+#ifdef Z7_SUBJECT_TRACK
+#include "subject_track_menu.h"
+#endif
 #ifdef Z7_NATIVE_PLACEMENT
 #include "native_display_menu.h"
 #endif
@@ -425,6 +443,9 @@ static uint32_t slv_prepare(void)
 #ifdef Z7_WIDE_AF_DETECT
         if (i == WAD_INDEX) continue;
 #endif
+#ifdef Z7_SUBJECT_TRACK
+        if (i == STK_INDEX) continue;
+#endif
 #ifdef Z7_NATIVE_PLACEMENT
         if (i >= NDM_INDEX && i < NDM_INDEX + NDM_ROWS) continue;
 #endif
@@ -459,6 +480,10 @@ static uint32_t slv_prepare(void)
 #ifdef Z7_WIDE_AF_DETECT
     uint32_t a15 = wad_prepare(c);
     if (a15) return a15;
+#endif
+#ifdef Z7_SUBJECT_TRACK
+    uint32_t a16 = stk_prepare(c);
+    if (a16) return a16;
 #endif
 #ifdef Z7_NATIVE_PLACEMENT
     uint32_t d14 = ndm_prepare(c);
@@ -505,6 +530,9 @@ static void z7_slv_menu_publish(void)
 #endif
 #ifdef Z7_WIDE_AF_DETECT
     z7_wad_menu = status;   /* a15 stays OFF unless its row is published */
+#endif
+#ifdef Z7_SUBJECT_TRACK
+    z7_stk_menu = status;   /* a16 stays OFF unless its row is published */
 #endif
 #ifdef Z7_NATIVE_PLACEMENT
     z7_ndm_menu = status;   /* without d14-d17 the display settings stay Nikon's */

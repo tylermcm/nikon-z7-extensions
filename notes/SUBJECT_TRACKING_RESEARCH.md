@@ -155,22 +155,76 @@ helpers and clock answered by stubs. The checks cover:
   step). The row then shows Off again.
 - Whether assisted matches actually hold a subject through an occlusion.
 
+## Tracking helpers on the Z7 (found December 9, 2026)
+
+Found on the Z7 alone, from Nikon's own callers, without the Z 7II image.
+Instructions and literals were read from stock C 3.80.
+
+| Role | Z7 C 3.80 | How it was found |
+| --- | --- | --- |
+| Tracking state (GUI) | `0x103E9FC7` | Called first by Nikon's tracking key handler `0x10366F63`; nine callers |
+| Enter tracking (GUI) | `0x10296FC1` | Known; event 0x38 |
+| Latch (GUI) | `0x10296FF9` | Known; event 0x39 |
+| Cancel (GUI) | `0x10297045` | Next wrapper, event 0x3A, core `0x10203429` |
+| Exit if the reticle is up | `0x103EA02B` | Calls cancel when the state is 2 |
+| Re-arm pending flag | get `0x10297081`, clear `0x10297079` | Nikon's own re-arm at `0x10299110` |
+| Front-end tracking state | byte `0xA255A0D4` (`0xA255A0C4` + 0x10) | Written by the three front-end requests below |
+| Front-end start / latch / cancel | `0x1007643D` / `0x1007648F` / `0x100764E1` | Reached through `0x10148EAC` / `EB0` / `EB4` from the three cores |
+
+**State values** (`0x103E9FC7`). It copies a 0x420-byte status block
+(`0x10437191`) and returns:
+
+- 5: the AF-area is not Auto-area (block `+0x44` != 6);
+- 0 or 1: Auto-area, no reticle;
+- 2: the reticle is up, waiting;
+- 3: tracking a subject;
+- 4: none of the above (not yet seen).
+
+**Nikon's own use** (`0x10366F63`, the GUI key handler for tracking):
+
+- state 0/1: enter, with a zero byte as the argument;
+- state 2: latch;
+- state 3: cancel, then enter again;
+- events 0x2C/0x2D in state 2/3: cancel.
+
+Its GUI-level copy of the state is the byte at `0xA1828E70 + 6`: 2 after
+enter, 3 after latch, 1 after cancel.
+
+**Re-arm.** `0x10299110` cancels and re-enters (argument byte 1) when the
+pending flag (`0x10297081`) is set, then clears it. This is Nikon's own
+recovery, for example after a page closes. So the module may not need
+upstream's 100 ms re-arm at all; the camera shows whether it does.
+
+**Front end.** The three cores end in the live-view front end
+(FrontEndService). The state byte at `0xA255A0D4` takes:
+
+- start: only from below 4, sets 1;
+- latch: only from 0 or 1, sets 4;
+- cancel: from below 7, sets 0.
+
+Each request holds Nikon's lock at `0xA2558FBC + 0xE8`.
+
+**Guard words** (first two instruction words, for a module check):
+
+| Function | Words |
+| --- | --- |
+| state `0x103E9FC6` | `f5adb510 f2406d84` |
+| enter `0x10296FC0` | `4606b57c 2501481a` |
+| latch `0x10296FF8` | `4605b57c 2401480c` |
+| cancel `0x10297044` | `b57c48f7 25017800` |
+| exit `0x103EA02A` | `f7ffb510 2805ffcb` |
+
 ## Still to find before a full port
 
-- **Tracking helpers.** The Z7 twins of Nikon's tracking-state getter
-  (`0x1061DCBF`) and of the exit (`0x10553EED`) and cancel (`0x106332FF`)
-  routines. The Z7 GUI code differs more here, so these need caller-based
-  search.
-- **Work-block fields.** `+0x10` is confirmed. `+0x2A4` is inferred from its
-  neighbors (see above); a camera run with the diagnostic counter would
-  settle it.
-- **Live-view and menu gates.** Upstream's `tracking_live` test reads the
-  output, scene, menu and playback state bytes. The pre-capture and AF-area
-  shortcut work already has some Z7 counterparts.
+- **Work-block fields** for Reacquire. `+0x10` is confirmed. `+0x2A4` is
+  inferred from its neighbors (see above); a camera run with the diagnostic
+  counter would settle it.
+- **Live-view and menu gates.** The module's existing photo/shooting-screen
+  checks (AF-area buttons, f9) cover the main cases. Standby and the
+  subject-type check have no Z7 twins yet.
 - **Emulator coverage.** The emulator runs no AF, so it cannot exercise
-  tracking. Offline checks can call the step and matcher in the Unicorn
-  harness with a prepared work block, as for pre-capture. Behavior needs
-  camera runs.
+  tracking. Offline checks can call the module's code in the Unicorn harness
+  with Nikon's functions answered by stubs. Behavior needs camera runs.
 
 ## Suggested order
 

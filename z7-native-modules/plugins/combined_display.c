@@ -392,6 +392,11 @@ uint32_t z7_main(const struct z7_module_api *api)
      * stock word it relies on in place; cannot fail the module. */
     z7_afo_publish(__atomic_load_n(&z7_pn_input_ready, __ATOMIC_ACQUIRE));
 #endif
+#ifdef Z7_SUBJECT_TRACK
+    /* Custom Setting a16: on only with its row published and every stock
+     * word it relies on in place; cannot fail the module. */
+    z7_stk_publish();
+#endif
 #ifdef Z7_DISP_KEY_PROBE
     __asm__ volatile("dmb sy" ::: "memory");
     W(0xa1829b0cu) = (uint32_t)(uintptr_t)clean_key;

@@ -135,6 +135,16 @@ static uint32_t sm_open(void)
     return F(0x10404c43u, uint32_t, uint32_t, uint32_t)(2, 0);
 }
 #endif
+#ifdef Z7_SETTINGS_ROW_STYLE
+/* Every settings-page label and value, and the h entry in Custom Settings, in
+ * Nikon's row look (face 16 at 75% width) instead of the module's fixed-width
+ * label font 0: the method of the Pixel shift pages and Starlight view's d9. */
+#if !defined(Z7_PN_ROW_STYLE) || !defined(Z7_SETTINGS_ROOT_LABEL_REFRESH) || !defined(Z7_SETTINGS_CATEGORY_ENTRY)
+#error "Z7_SETTINGS_ROW_STYLE builds on the a14 line (Z7_PN_ROW_STYLE, root label refresh, category entry)"
+#endif
+#include "../plugins/nikon_row_style.h"
+static void sm_text_put_row(uint32_t slot, const char *text);
+#endif
 #ifdef Z7_SETTINGS_ROOT_ENTRY
 #include "settings_root_entry.h"
 #endif
@@ -174,6 +184,10 @@ static uint32_t sm_label_storage(void)
 #endif
 static void sm_text_put(uint32_t slot, const char *text)
 {
+#ifdef Z7_SETTINGS_ROW_STYLE
+    sm_text_put_row(slot, text);
+    return;
+#endif
     F(0x103fbb5du, void, const char *, uint32_t, uint32_t)(text, slot, 0);
     sm_text[slot - 230] = text;
 #ifdef Z7_PN_ROW_STYLE

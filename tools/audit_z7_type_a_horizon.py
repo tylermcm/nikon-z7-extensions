@@ -395,7 +395,13 @@ def main():
         # any file other than Z7DSTY.DAT that the worker writes is listed in the result.
         restore();f.extra_prefixes=('A:'+chr(92),);before_files=dict(f.sound_files)
         def labels():
+            # The row-style path (sm_text_put_row) skips registering unchanged text, so also read
+            # every page slot's label record (0xa2019e78 + slot*12: length, buffer) after the render.
             f.menu_labels.clear();f.call(S('sm_render'),OBJECT);out=dict(f.menu_labels)
+            if cfg.get('settings_row_style'):
+                for slot in range(230,245):
+                    length,buffer=struct.unpack('<2I',bytes(f.u.mem_read(0xa2019e78+slot*12,8)))
+                    if buffer and length<=50:out[slot]=bytes(f.u.mem_read(buffer,length)).decode('utf-8','replace')
             return out
         def press(row):
             f.u.mem_write(OBJECT+22,struct.pack('<2H',row,0));f.call(S('sm_activate'))
@@ -406,6 +412,16 @@ def main():
         def on_unmapped(u,access,address,size,value,data):
             unmapped.append(dict(pc=hex(u.reg_read(UC_ARM_REG_PC)),address=hex(address)));return False
         unmapped_hook=f.u.hook_add(UC_HOOK_MEM_UNMAPPED,on_unmapped)
+        if cfg.get('settings_row_style'):
+            # The GUI's active font-descriptor copies exist only after GUI start-up, which the
+            # fixture does not run (its page is not even mapped). Supply the pointer and entry 94
+            # as stock (face 20, 36 px, 100%), as Nikon's GUI start-up leaves them.
+            mapped=[]
+            for page in (0xa1f13000,(0xa201ac88+94*16)&~0xfff):
+                try:f.u.mem_read(page,4)
+                except Exception:f.u.mem_map(page,0x1000);mapped.append(hex(page))
+            costs['menu_supplied_font_table']=dict(pointer_was=hex(r32(0xa1f13400)),pages_mapped=mapped)
+            w32(0xa1f13400,0xa201ac88);f.u.mem_write(0xa201ac88+94*16,bytes([0x14,0x24,0x64])+bytes(13))
         try:lab=labels()
         finally:costs['menu_unmapped_reads']=unmapped[:8];f.u.hook_del(unmapped_hook)
         rows=[('Horizon (all pages)',1)] if horizon else []
@@ -413,6 +429,12 @@ def main():
         want=['Page enabled','Shooting information','Framing grid','Virtual horizon']+[r[0] for r in rows]+['Reset preset']
         check('menu-preset-page-rows',[lab.get(231+i) for i in range(len(want))]==want,dict(got=[lab.get(231+i) for i in range(7)]))
         check('menu-values-z7-at-load',all(lab.get(238+4+i)=='Z7' for i in range(len(rows))))
+        # --settings-row-style: every page slot in the module's row-look font; otherwise font 0 as before.
+        fonts=[struct.unpack('<I',bytes(f.u.mem_read(0xa2019e78+slot*12+8,4)))[0] for slot in range(230,245)]
+        if cfg.get('settings_row_style'):
+            check('menu-page-in-nikon-row-font',len(set(fonts))==1 and fonts[0]!=0,dict(fonts=fonts))
+        else:
+            check('menu-page-in-module-label-font',set(fonts)=={0},dict(fonts=fonts))
         for i,(name,bit) in enumerate(rows):
             press(4+i);lab=labels()
             check('menu-ok-%d-toggles-z8'%bit,word('z7_ds_style')&bit and lab.get(238+4+i)=='Z8' and word('z7_settings_view')==1)

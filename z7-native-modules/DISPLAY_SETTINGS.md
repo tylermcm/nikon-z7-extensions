@@ -1316,3 +1316,13 @@ histogram). The value is shared by all pages and saved in its own file,
 `A:\Z7DSTY.DAT`; the preset journals and their format are unchanged. See
 [TYPE_A_HORIZON.md](../notes/TYPE_A_HORIZON.md) for the design, the lag
 measurement and the camera test.
+
+## Settings pages in Nikon's row font
+
+The module's settings pages register their labels and values in label font 0,
+which is fixed-width, so they look spaced out next to Nikon's proportional
+rows. The opt-in `--settings-row-style` build (RAW-menu line, alone or with
+both display styles) sends every page label, value and title, and the h entry
+in Custom Settings, through `plugins/nikon_row_style.h`. That is the face 16 at
+75% width method of the Pixel shift pages and Starlight view's d9. See
+[SETTINGS_ROW_STYLE.md](../notes/SETTINGS_ROW_STYLE.md).

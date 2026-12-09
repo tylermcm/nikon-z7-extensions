@@ -368,6 +368,11 @@ uint32_t z7_main(const struct z7_module_api *api)
      * The worker retries while Nikon has not registered its callback yet. */
     z7_ssn_install();
 #endif
+#ifdef Z7_WIDE_AF_DETECT
+    /* a15 Wide-area AF detection (wide_af_detect.h): checks the stock code and
+     * makes the RAM copies; cannot fail the module. Slots move in the worker. */
+    z7_wad_prepare();
+#endif
     /* No failing operation follows these native scalar stores. Host readiness
      * and native menu pointer publication still follow successful return.
      */

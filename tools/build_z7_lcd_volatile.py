@@ -50,6 +50,7 @@ def main():
     p.add_argument('--subselector-nav',action='store_true',help='--raw-menu plus Custom Setting f10 Sub-selector navigation (OFF/ON, saved as Z7SSN.DAT): while ON the sub-selector acts as the multi-selector and its center as OK in MENU and photo playback; shooting unchanged (WonderLantern f10 port)')
     p.add_argument('--focal-display',action='store_true',help='--raw-menu plus Custom Setting d13 Focal length display (OFF / Always display / Detailed view only, saved as Z7FLD.DAT): live focal length of a CPU lens on the rear-LCD photo shooting display (WonderLantern d12 port)')
     p.add_argument('--wonderlantern',action='store_true',help="--raw-menu plus every WonderLantern port of issue #13 together (a15 wide-area AF detection, d13 focal length display, f8 Auto ISO double-press, f9 Custom AF-ON function, f10 sub-selector navigation, Type A horizon and compact histogram styles, 2x2 grid name and low-battery red), with the module's settings where Nikon's newer bodies put them (--native-placement)")
+    p.add_argument('--screenshot',action='store_true',help="--comp-ref-d18 plus on-camera screenshots: with A:\\Z7SHOT.ON on the card, Fn1 + AF-ON saves the screen layer as A:\\Z7SHnnnn.BMP (notes/SCREENSHOTS.md)")
     p.add_argument('--comp-ref-d18',action='store_true',help="--subject-track plus the composition reference (A:\\Z7REF1.RFG from tools/z7_composition_reference.py) with Custom Setting d18 Composition reference OFF/25%%/50%%/75%% after d17 (notes/COMPOSITION_REFERENCE_D18.md)")
     p.add_argument('--subject-track',action='store_true',help="--native-placement plus Custom Setting a16 Subject tracking after a15: with a16 ON, in photo AF-C Auto-area on the shooting screen, the module raises Nikon's own tracking reticle as if OK had been pressed (notes/SUBJECT_TRACKING.md)")
     p.add_argument('--native-placement',action='store_true',help="Same as --wonderlantern: the module's settings where Nikon's newer bodies put them (notes/NATIVE_MENU_PLACEMENT.md): Custom Settings d14 Virtual horizon type, d15 Histogram size, d16 Battery percentage, d17 Custom monitor shooting display (Display 1-5, each at the Z7's own screen until changed); Setup menu Shutter sound after Beep options (Volume, Type); Reset custom settings resets them; the h Display settings group and its Extras page are gone")
@@ -188,16 +189,19 @@ def main():
     if a.vr_motion:
         assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('vr_motion','pixel_merge_nefx','output')),'vr-motion builds on the trap-fire line only'
         a.trap_fire=True
+    if a.screenshot:
+        assert not any(v for k,v in vars(a).items() if k not in ('screenshot','output')),'screenshot is a standalone profile (the comp-ref-d18 build plus screenshots)'
+        a.comp_ref_d18=True
     if a.comp_ref_d18:
-        assert not any(v for k,v in vars(a).items() if k not in ('comp_ref_d18','output')),'comp-ref-d18 is a standalone profile (the subject-track build plus d18)'
+        assert not any(v for k,v in vars(a).items() if k not in ('comp_ref_d18','screenshot','output')),'comp-ref-d18 is a standalone profile (the subject-track build plus d18)'
         a.subject_track=True
     if a.subject_track:
-        assert not any(v for k,v in vars(a).items() if k not in ('subject_track','comp_ref_d18','output')),'subject-track is a standalone profile (the native-placement build plus a16)'
+        assert not any(v for k,v in vars(a).items() if k not in ('subject_track','comp_ref_d18','screenshot','output')),'subject-track is a standalone profile (the native-placement build plus a16)'
         a.native_placement=True
     if a.native_placement or a.wonderlantern:
         a.wonderlantern=a.native_placement=True   # the combined build has every setting in Nikon's places
     if a.wonderlantern:
-        assert not any(v for k,v in vars(a).items() if k not in ('wonderlantern','native_placement','subject_track','comp_ref_d18','output')),'wonderlantern is a standalone profile (every port on the raw-menu line)'
+        assert not any(v for k,v in vars(a).items() if k not in ('wonderlantern','native_placement','subject_track','comp_ref_d18','screenshot','output')),'wonderlantern is a standalone profile (every port on the raw-menu line)'
         a.raw_menu=True;a.grid_2x2=True;a.battery_red=True
     if a.iso_double_press:
         assert not any(v for k,v in vars(a).items() if k not in ('iso_double_press','pixel_merge_nefx','output')),'iso-double-press builds on the raw-menu line only'
@@ -221,19 +225,19 @@ def main():
         assert not any(v for k,v in vars(a).items() if k not in ('wide_af_detect','pixel_merge_nefx','output')),'wide-af-detect builds on the raw-menu line only'
         a.raw_menu=True
     if a.raw_menu:
-        assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('wonderlantern','native_placement','subject_track','comp_ref_d18','raw_menu','iso_double_press','subselector_nav','focal_display','af_on_function','type_a_horizon','compact_histogram','settings_row_style','wide_af_detect','pixel_merge_nefx','output')),'raw-menu builds on the raw-rec line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('wonderlantern','native_placement','subject_track','comp_ref_d18','screenshot','raw_menu','iso_double_press','subselector_nav','focal_display','af_on_function','type_a_horizon','compact_histogram','settings_row_style','wide_af_detect','pixel_merge_nefx','output')),'raw-menu builds on the raw-rec line only'
         a.raw_rec=True
     if a.raw_rec:
-        assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('wonderlantern','native_placement','subject_track','comp_ref_d18','raw_rec','raw_menu','iso_double_press','subselector_nav','focal_display','af_on_function','type_a_horizon','compact_histogram','settings_row_style','wide_af_detect','pixel_merge_nefx','output')),'raw-rec builds on the raw-probe line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('wonderlantern','native_placement','subject_track','comp_ref_d18','screenshot','raw_rec','raw_menu','iso_double_press','subselector_nav','focal_display','af_on_function','type_a_horizon','compact_histogram','settings_row_style','wide_af_detect','pixel_merge_nefx','output')),'raw-rec builds on the raw-probe line only'
         a.raw_probe=True
     if a.raw_probe:
-        assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('wonderlantern','native_placement','subject_track','comp_ref_d18','raw_probe','raw_rec','raw_menu','iso_double_press','subselector_nav','focal_display','af_on_function','type_a_horizon','compact_histogram','settings_row_style','wide_af_detect','pixel_merge_nefx','output')),'raw-probe builds on the trap-fire line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('wonderlantern','native_placement','subject_track','comp_ref_d18','screenshot','raw_probe','raw_rec','raw_menu','iso_double_press','subselector_nav','focal_display','af_on_function','type_a_horizon','compact_histogram','settings_row_style','wide_af_detect','pixel_merge_nefx','output')),'raw-probe builds on the trap-fire line only'
         a.trap_fire=True
     if a.vr_survey:
         assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('vr_survey','vr_write','pixel_merge_nefx','output')),'vr-survey builds on the trap-fire line only'
         a.trap_fire=True
     if a.trap_fire:
-        assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('wonderlantern','native_placement','subject_track','comp_ref_d18','trap_fire','vr_survey','vr_write','vr_motion','raw_probe','raw_rec','raw_menu','iso_double_press','subselector_nav','focal_display','af_on_function','type_a_horizon','compact_histogram','settings_row_style','wide_af_detect','pixel_merge_nefx','output')),'trap-fire builds on the a14 line only'
+        assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('wonderlantern','native_placement','subject_track','comp_ref_d18','screenshot','trap_fire','vr_survey','vr_write','vr_motion','raw_probe','raw_rec','raw_menu','iso_double_press','subselector_nav','focal_display','af_on_function','type_a_horizon','compact_histogram','settings_row_style','wide_af_detect','pixel_merge_nefx','output')),'trap-fire builds on the a14 line only'
         a.pixel_merge_nefx=True
     if a.merge_awake:
         assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('merge_awake','pixel_merge_nefx','output')),'merge-awake builds on the Starlight line only'
@@ -387,6 +391,8 @@ def main():
         source=ROOT/'z7-native-modules/plugins/lcd_subject_track_checkpoint.c'
     if a.comp_ref_d18:
         source=ROOT/'z7-native-modules/plugins/lcd_comp_ref_row_checkpoint.c'
+    if a.screenshot:
+        source=ROOT/'z7-native-modules/plugins/lcd_screenshot_checkpoint.c'
     if a.starlight_menu_repair:
         source=ROOT/'z7-native-modules/plugins/lcd_starlight_menu_repair_checkpoint.c'
     if a.starlight_trigger_repair:
@@ -530,6 +536,9 @@ def main():
         meta['configuration'].update(compact_histogram=True,compact_histogram_slot='histogram widget +0x4C (W 0xA18273F8), stock 0x102F1545',
                                      compact_histogram_bounds=[466,254,628,336],compact_histogram_stock_bounds=[475,269,675,370],
                                      compact_histogram_rect='RAM 0xA18273DE',compact_histogram_outputs=['LCD'])
+    if a.screenshot:
+        meta['configuration'].update(screenshot=True,screenshot_arm_file='Z7SHOT.ON',screenshot_files='Z7SHnnnn.BMP',
+                                     screenshot_trigger='Fn1 + AF-ON',screenshot_spec='notes/SCREENSHOTS.md')
     if a.comp_ref_d18:
         meta['configuration'].update(comp_ref=True,comp_ref_row='d18 Composition reference',comp_ref_levels=['OFF','25%','50%','75%'],
                                      comp_ref_file='Z7REF1.RFG',comp_ref_setting_file='Z7CRM.DAT',comp_ref_label_slots=[212,213,214],

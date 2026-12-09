@@ -164,6 +164,9 @@ static void persistence_worker(void)
     z7_crm_worker();   /* d18: load Z7CRM.DAT once, save changes */
     z7_cr_worker();    /* d18: load Z7REF1.RFG once d18 is set, re-stipple on a new level */
 #endif
+#ifdef Z7_SCREENSHOT
+    z7_shot_worker();  /* with A:\\Z7SHOT.ON: Fn1 + AF-ON saves the screen layer as a BMP */
+#endif
 #ifdef Z7_WIDE_AREA
     z7_wa_worker();
 #endif

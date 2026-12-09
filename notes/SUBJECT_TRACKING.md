@@ -10,7 +10,7 @@ for every address.
 
 | | |
 | --- | --- |
-| Module | `Z7APP.BIN`, 142,340 bytes, SHA-256 `ba7d33a5c98fb232f264ea488caa3213a67a747e60c0567e06226a277b507df9` |
+| Module | `Z7APP.BIN`, 142,340 bytes, SHA-256 `87990101b3f3faf15fa66f4890c4fa7ff20ebbf4bd9971bd2a6d38cdefce1b92` |
 | Build | `tools/build_z7_lcd_volatile.py --subject-track --output .private/builds/NEW` |
 | Base | the native-placement WonderLantern build (`--native-placement`, `57264e90`), plus a16 |
 | Source | `lcd_subject_track_checkpoint.c`, `subject_track.h`, `subject_track_menu.h` |

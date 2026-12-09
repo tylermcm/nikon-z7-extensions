@@ -134,7 +134,7 @@
       "id": "subject-tracking",
       "name": "Subject tracking",
       "status": "in_progress",
-      "remaining": "Dec 9: built as Custom Setting a16 Subject tracking (--subject-track, ba7d33a5, the native-placement build plus a16): with a16 ON, photo AF-C Auto-area raises Nikon's own tracking reticle (enter 0x10296FC1 when the state 0x103E9FC7 is 0/1, Nikon's GUI byte via 0x10366F5B after a success), gated on page, movie, focus mode, half-press/AF-ON, pixel shift and Nikon's own transition. 53 offline checks, 22 QEMU menu checks; every other build byte-identical. Remaining: the camera test (notes/SUBJECT_TRACKING.md).",
+      "remaining": "Dec 9: built as Custom Setting a16 Subject tracking (--subject-track, 87990101, the native-placement build plus a16): with a16 ON, photo AF-C Auto-area raises Nikon's own tracking reticle (enter 0x10296FC1 when the state 0x103E9FC7 is 0/1, Nikon's GUI byte via 0x10366F5B after a success), gated on page, movie, focus mode, half-press/AF-ON, pixel shift and Nikon's own transition. 53 offline checks, 22 QEMU menu checks; every other build byte-identical. Remaining: the camera test (notes/SUBJECT_TRACKING.md).",
       "reference_doc": "https://github.com/JKWTCN/z7ii-extensions/blob/f298964fdf6b0d20df0d3c6cad48a74aa5f5c339/docs/subject-tracking.md",
       "local_review": "notes/SUBJECT_TRACKING.md"
     },

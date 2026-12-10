@@ -34,6 +34,11 @@ CANDIDATES={
                          note='The native-placement build plus a16. Independent of the two AF-area builds.'),
     'comp-ref-d18':dict(title='Composition reference (Custom Setting d18)',doc='notes/COMPOSITION_REFERENCE_D18.md',files='Z7CRM.DAT; put your Z7REF1.RFG at the card root',
                         note='The subject-track build plus d18; can replace subject-track on the card (a16 is in it too).'),
+    'screenshot':dict(title='On-camera screenshots (developer tool)',doc='notes/SCREENSHOTS.md',files='Z7SH*.BMP; put an empty Z7SHOT.ON at the card root to arm it',
+                      note='The comp-ref-d18 build plus screenshots: use it to take the README and release screenshots.'),
+    'splash':dict(title='Start-up splash: picture, or clip with sound',doc='notes/SPLASH.md',
+                  files='Z7SPLASH.RFG (tools/z7_splash_image.py) or Z7SPLASH.CLP + Z7SPLASH.WAV (tools/z7_splash_clip.py)',
+                  note='The screenshot build plus the rear-monitor splash. First try a clip with --sound-seconds 1.'),
 }
 
 

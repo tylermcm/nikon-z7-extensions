@@ -134,6 +134,7 @@ def main():
     p.add_argument('--output', type=Path, required=True, help='new directory under .private/builds')
     p.add_argument('--module', type=Path, help='use this built module as is (directory with Z7APP.BIN)')
     p.add_argument('--control', action='store_true', help='no splash file on the modeled card')
+    p.add_argument('--present-test', action='store_true', help='draw a red frame between Nikon walks and sample whether the monitor shows it')
     p.add_argument('--expect-time', action='store_true', help='the module ends the splash itself (real 2 s build): check the time-out instead of a button')
     p.add_argument('--swap-trace', action='store_true', help='record layer and saved-buffer contents at each paint hook while the splash is up')
     p.add_argument('--finish-trace', action='store_true', help='record whether Nikon finishes a frame inside its paint walk (no splash checks)')
@@ -281,6 +282,37 @@ def main():
                         return 0, attempt
                     run(0.1)
                 return bad, attempt
+            if a.present_test and s['status'] == 2:
+                # Does a frame drawn between Nikon's walks reach the monitor?
+                # Draw solid red through Nikon's path; the splash hook redraws
+                # the splash after the next walk, so red is only ever seen if
+                # the monitor takes the layer independently of the walks.
+                from probe import call_fixture
+                packet = camera.run_to(0x100531bc)
+                res = call_fixture(camera.remote, packet, 0x1016FE38, bytes(8), [368 * 240 * 4 + 128, 0])
+                buf = (int(res['return_r0'], 16) + 127) & ~127
+                packet = 'T05thread:' + res['return_cpu'] + ';'
+                camera.remote.write_memory(buf, bytes([255, 0, 0, 255]) * (368 * 240))
+                n = [0] * 22; n[1] = 1; n[2] = buf; n[5] = 360 | (240 << 16); n[7] = 720 | (480 << 16); n[18] = 368; n[19] = 240
+                hooks_before = word('z7_sp_hook_calls')
+                for fn, payload, args in ((0x10413ff5, bytes(8), []), (0x10430257, struct.pack('<22I', *n), [('scratch', 0)]),
+                                          (0x1042eb0f, bytes(8), []), (0x10413ffb, bytes(8), [])):
+                    packet = camera.call(packet, 'present test', fn, payload, args)
+                hooks_drawn = word('z7_sp_hook_calls')
+                samples = []
+                for i in range(40):
+                    run(0.03)
+                    camera.refresh()
+                    im = Image.open(io.BytesIO(camera.png)).convert('RGB')
+                    px = im.resize((128, 85)).tobytes()
+                    red = sum(1 for j in range(0, len(px), 3) if px[j] > 200 and px[j + 1] < 60 and px[j + 2] < 60) / (len(px) // 3)
+                    samples.append(dict(hooks=word('z7_sp_hook_calls'), red=round(red, 3)))
+                    if red > 0.5 and not (out / 'present-red.png').exists():
+                        (out / 'present-red.png').write_bytes(camera.png)
+                result['present_test'] = dict(hooks_before=hooks_before, hooks_after_draw=hooks_drawn, samples=samples)
+                check('present-test-recorded', True, red_frames=sum(1 for x in samples if x['red'] > 0.5),
+                      red_frames_without_new_walk=sum(1 for x in samples if x['red'] > 0.5 and x['hooks'] == hooks_drawn))
+                return_status = status()
             if a.expect_time and s['status'] in (2, 3):
                 if s['status'] == 2:
                     frame('1-splash.png')

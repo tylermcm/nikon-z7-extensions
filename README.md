@@ -19,6 +19,12 @@ Starlight view · Pixel shift · Trap focus · Subject tracking · Composition r
 
 ---
 
+> [!NOTE]
+> **This work is growing into [Aspeculum](https://github.com/Mitsugoshi/Aspeculum)**,
+> a shared, MIT-licensed platform for Nikon's EXPEED 6 cameras (Z 7, Z 7II, then
+> Z 6, Z 6II, Z 5 and Z 50): one core, a port per camera, and feature modules that
+> build for every body. Z7 development continues here until the code moves over.
+
 > [!WARNING]
 > **Experimental camera firmware research. Use it entirely at your own risk.**
 > Installing the module host means flashing modified firmware. A failed or
@@ -209,6 +215,7 @@ The full setup, the emulator and the older firmware presets are in the
 
 ## Related projects
 
+- [Mitsugoshi/Aspeculum](https://github.com/Mitsugoshi/Aspeculum): the EXPEED 6 platform this project is growing into.
 - [JKWTCN/z7ii-extensions](https://github.com/JKWTCN/z7ii-extensions): the Z7 II extensions this project's module framework and many feature designs come from.
 - [WonderLantern/wonder-lantern-z7](https://github.com/WonderLantern/wonder-lantern-z7): original-Z7 features (wide-area detection, Auto ISO double-press, AF-ON, sub-selector navigation and more) ported here.
 - [WonderLantern/z7-qemu](https://github.com/WonderLantern/z7-qemu): the Z7 emulator this lab grew from.

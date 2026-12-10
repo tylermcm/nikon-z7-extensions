@@ -61,6 +61,9 @@ volatile uint32_t z7_cr_first_draw_ms, z7_cr_last_draw_ms, z7_cr_seen_target, z7
 static uint32_t z7_cr_table[256];
 static struct z7_display_hooks z7_cr_hooks_copy;
 static void (*z7_cr_chained_after)(void);
+#ifdef Z7_SPLASH
+static void (*z7_cr_chained_before)(void);
+#endif
 
 static uint32_t z7_cr_now(void)
 {
@@ -274,10 +277,20 @@ __attribute__((noinline,used)) static void z7_cr_after_paint(void)
     if (!z7_cr_first_draw_ms) z7_cr_first_draw_ms=end|1u;
     z7_cr_last_draw_ms=end;
 }
+#ifdef Z7_SPLASH
+static void z7_cr_before_paint_chained(void)
+{
+    if (z7_cr_chained_before) z7_cr_chained_before();
+    z7_sp_before_paint();  /* splash.h: last, right before Nikon paints */
+}
+#endif
 __attribute__((unused)) static void z7_cr_after_paint_chained(void)
 {
     if (z7_cr_chained_after) z7_cr_chained_after();
     z7_cr_after_paint();
+#ifdef Z7_SPLASH
+    z7_sp_after_paint();   /* splash.h: last, so it covers everything */
+#endif
 }
 /* Only the final combined registration has both grid and after-paint hooks;
  * component staging registrations pass through unchanged. */
@@ -287,6 +300,10 @@ __attribute__((unused)) static const struct z7_display_hooks *z7_cr_wrap_display
     z7_cr_hooks_copy=*h;
     z7_cr_chained_after=h->after_paint;
     z7_cr_hooks_copy.after_paint=z7_cr_after_paint_chained;
+#ifdef Z7_SPLASH
+    z7_cr_chained_before=h->before_paint;
+    z7_cr_hooks_copy.before_paint=z7_cr_before_paint_chained;
+#endif
     return &z7_cr_hooks_copy;
 }
 #endif

@@ -160,3 +160,42 @@ and read-watchpoints on the staged image. Result:
 
 Until item 1 is answered, an EX flash, stock or modified, carries the
 unquantified sector-0 risk in route 4.
+
+## Responder attempt (December 10)
+
+Goal: drive MAIN's real update applet in QEMU far enough to log the block
+indices it sends, which answers the sector-0 question.
+
+Result: the applet now runs end to end in the emulator, but **MAIN transmits
+no firmware blocks**, so the question is still unanswered.
+
+- With three orthogonal gates forced (propriety/battery `0x101B5BE8` → ok;
+  the 50 MiB work-buffer alloc `0x101F3B72` → a harness buffer; the card read
+  `0x101B6CCE` → copies the staged EX file), the applet `0x101F3EF6` reaches
+  its completion poller `0x101F3C16`. **[C]** Forcing those three is
+  methodologically clean: none chooses block indices.
+- After the EX stage `0x101B7294` ran and started the driver service group,
+  the guest ran freely. The **only** EX traffic was the ordinary idle
+  state/lens frames. **No flasher-entry command and no opcode-5 block write
+  ever appeared.**
+- **Why:** QEMU has no real MCU. The `exmcu_test_device` peer is a minimal
+  frame-faker, not ex1610, and has no firmware-update agent. The MCU never
+  enters its flasher or prompts for blocks, so MAIN's EXMCUFUP worker has
+  nothing to talk to and emits nothing. "Observe what MAIN sends before it
+  blocks" therefore fails — MAIN sends nothing until the MCU acknowledges
+  flasher entry.
+- **What a working responder needs:** a faithful MCU-side update agent
+  (flasher loop `0x08001B00`, send `0x0800166C`, receive `0x08001574`,
+  program `0x08001310`, footer `0x080015F8`). Obstruction: the flasher's wire
+  format is set by a SPI/DMA driver it builds in RAM at init (`0x080020E4`),
+  and MAIN's side lives in the EXMCUFUP worker, reached only through a runtime
+  service vtable (`0x11EAB160`, op5 at `0x11EAB1B0`) and a descriptor-table
+  task (ID `0x10109`) with no statically localizable entry. Neither end's
+  opening handshake is in the image to copy.
+
+**Conclusion (offline):** the sector-0 question is blocked by a two-sided
+runtime-indirection wall, not just effort. Remaining routes: (a) a
+logic-analyser capture of a real stock EX update, or (b) a much larger
+emulation reconstructing the runtime SPI dispatch on both sides. Forcing the
+applet past gates that *do* affect block selection would give an untrustworthy
+answer and must not be used for a brick-risk decision.

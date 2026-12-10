@@ -36,6 +36,9 @@ CANDIDATES={
                         note='The subject-track build plus d18; can replace subject-track on the card (a16 is in it too).'),
     'screenshot':dict(title='On-camera screenshots (developer tool)',doc='notes/SCREENSHOTS.md',files='Z7SH*.BMP; put an empty Z7SHOT.ON at the card root to arm it',
                       note='The comp-ref-d18 build plus screenshots: use it to take the README and release screenshots.'),
+    'splash':dict(title='Start-up splash: picture, or clip with sound',doc='notes/SPLASH.md',
+                  files='Z7SPLASH.RFG (tools/z7_splash_image.py) or Z7SPLASH.CLP + Z7SPLASH.WAV (tools/z7_splash_clip.py)',
+                  note='The screenshot build plus the rear-monitor splash. First try a clip with --sound-seconds 1.'),
 }
 
 

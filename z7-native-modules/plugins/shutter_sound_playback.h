@@ -46,6 +46,9 @@ struct z7_sound_job {
     uint32_t preview, clip, volume;
 };
 _Static_assert(sizeof(struct z7_sound_record)==0x24,"native record size");
+#ifdef Z7_SPLASH_SOUND
+_Static_assert(SND_RATE==48000u && SND_IDLE==0,"splash.h copies these");
+#endif
 
 static _Alignas(64) uint8_t z7_sound_wav[SND_MAX_WAV+64];
 static _Alignas(64) int16_t z7_sound_clips[Z7_SOUND_CLIPS][SND_MAX_FRAMES*2];
@@ -53,6 +56,13 @@ static _Alignas(64) int16_t z7_sound_pcm[SND_MAX_FRAMES*2];
 volatile uint32_t z7_sound_clip_bytes[Z7_SOUND_CLIPS];
 volatile uint32_t z7_sound_playback, z7_sound_installed, z7_sound_starts, z7_sound_rejects;
 volatile uint32_t z7_sound_finished, z7_sound_passthrough, z7_sound_prepared_key;
+#ifdef Z7_SPLASH_SOUND
+/* The start-up splash's sound (splash.h): one interleaved 48 kHz stereo buffer
+ * in Nikon's heap, played at full level as job clip SND_SPLASH_CLIP. */
+enum { SND_SPLASH_CLIP=0xfeu };
+static const int16_t *volatile z7_sound_splash_pcm;
+volatile uint32_t z7_sound_splash_bytes;
+#endif
 
 static uint32_t snd_le16(const uint8_t *p) { return p[0]|((uint32_t)p[1]<<8); }
 static uint32_t snd_le32(const uint8_t *p) { return snd_le16(p)|(snd_le16(p+2)<<16); }
@@ -196,8 +206,21 @@ static uint32_t z7_sound_start(uint32_t message)
     SND_F(SND_SPEAKER,uint32_t,uint8_t *)(&speaker);
     if (speaker!=1 || SND_F(SND_SECOND,uint32_t,void)() || SND_B(SND_STATE)) return 0;
     uint32_t clip=job->clip, volume=job->volume;
+#ifdef Z7_SPLASH_SOUND
+    const int16_t *pcm=z7_sound_pcm;
+    uint32_t bytes;
+    if (clip==SND_SPLASH_CLIP) {
+        pcm=z7_sound_splash_pcm; bytes=z7_sound_splash_bytes;
+        if (!pcm || !bytes) return 0;
+        SND_F(SND_CLEAN,void,const void *,uint32_t)(pcm,bytes);
+    } else {
+        if (clip>=Z7_SOUND_CLIPS || !volume || volume>SND_VOLUME_MAX || !z7_sound_clip_bytes[clip]) return 0;
+        bytes=z7_sound_prepare(clip,volume);
+    }
+#else
     if (clip>=Z7_SOUND_CLIPS || !volume || volume>SND_VOLUME_MAX || !z7_sound_clip_bytes[clip]) return 0;
     uint32_t bytes=z7_sound_prepare(clip,volume);
+#endif
     const volatile uint32_t *from=(const volatile uint32_t *)job->record;
     for (uint32_t i=0;i<9;++i) SND_W(SND_CONTEXT+4*i)=from[i];
 #ifdef Z7_SOUND_TONE_OVERRIDE
@@ -212,7 +235,11 @@ static uint32_t z7_sound_start(uint32_t message)
 #else
     const uint32_t tones[8]={2,1,31,0,0,0,0,0};
 #endif
+#ifdef Z7_SPLASH_SOUND
+    const uint32_t data[6]={(uint32_t)(uintptr_t)pcm,bytes,1,0,0,0};
+#else
     const uint32_t data[6]={(uint32_t)(uintptr_t)z7_sound_pcm,bytes,1,0,0,0};
+#endif
     const uint32_t start[3]={2,SND_DMA_DONE,0};
     if (SND_F(SND_FORMAT,uint32_t,const uint32_t *,uint32_t)(format,message)!=1 ||
         SND_F(SND_TONES,uint32_t,const uint32_t *,uint32_t)(tones,message)!=1 ||
@@ -229,6 +256,12 @@ static uint32_t z7_sound_start(uint32_t message)
 /* Any task. Returns 1 when the request was queued. Never blocks. */
 static uint32_t z7_sound_enqueue(uint32_t clip, uint32_t volume, uint32_t preview)
 {
+#ifdef Z7_SPLASH_SOUND
+    if (clip==SND_SPLASH_CLIP) {
+        if (!__atomic_load_n(&z7_sound_installed,__ATOMIC_ACQUIRE) || !z7_sound_splash_bytes ||
+            SND_B(SND_STATE) || !SND_W(SND_MAILBOX)) return 0;
+    } else
+#endif
     if (!__atomic_load_n(&z7_sound_installed,__ATOMIC_ACQUIRE) || clip>=Z7_SOUND_CLIPS ||
         !volume || volume>SND_VOLUME_MAX || !z7_sound_clip_bytes[clip] ||
         SND_B(SND_STATE) || !SND_W(SND_MAILBOX)) return 0;
@@ -251,6 +284,9 @@ static uint32_t z7_sound_install(void)
 {
     uint32_t any=0;
     for (uint32_t i=0;i<Z7_SOUND_CLIPS;++i) any|=z7_sound_clip_bytes[i];
+#ifdef Z7_SPLASH_SOUND
+    any|=z7_sound_splash_bytes;
+#endif
     if (!any || z7_sound_installed || !z7_sound_native_matches() || SND_W(SND_START_SLOT)!=SND_START_NATIVE)
         return 0;
     __asm__ volatile("dmb sy" ::: "memory");

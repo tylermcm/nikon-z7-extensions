@@ -111,7 +111,7 @@ def main():
     SplashUnit.sound_files={WAV:wav([((i*37)%20000)-10000 for i in range(4800)])}
     f=SplashUnit(raw,h,packet,{NEW[0]:v3record((3,15,1,0,5,0,127,7,0,127,4),0)},no_press=True,post_capture_loss=True)
     f.ops=[];f.allocs=0
-    f.extra_prefixes=tuple(f.extra_prefixes)+OWN_FILES+(SPLASH,)
+    f.extra_prefixes=tuple(f.extra_prefixes)+OWN_FILES+('A:'+chr(92)+'Z7SPLASH.',)
     f.u.mem_write(0xa238c1b4,struct.pack('<I',0x1005f757));f.u.mem_write(0xa238c140,struct.pack('<4I',*f.shutter_callbacks()))
     f.file_paths=PATHS+NEW;f.u.mem_write(SLOT,bytes(4));f.u.mem_write(BUSY,bytes(4))
     assert f.call(h['symbols']['z7_module_load_once'],HOST_STATE)==8

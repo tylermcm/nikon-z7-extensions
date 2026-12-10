@@ -52,9 +52,13 @@ PROBE_C = '''/* Private probe build; never stage. --splash with the splash held 
 
 class SplashFileFixture(SettingsFileFixture):
     """The module's journal files as SettingsFileFixture, plus one read-only splash file."""
-    def __init__(self, packet, splash=None, **options):
+    def __init__(self, packet, splash=None, extra=None, **options):
         super().__init__(packet, **options)
         self.splash = splash
+        self.files = dict(extra or {})   # path -> bytes, read-only (clip, sound)
+        if splash is not None:
+            self.files[SPLASH_PATH] = splash
+        self.current = None
         self.splash_open = False
         self.splash_position = 0
         self.splash_events = []
@@ -66,15 +70,16 @@ class SplashFileFixture(SettingsFileFixture):
         if operation in (5, 13, 16):
             p = words[4]
             if 0x10020000 <= p < 0x12000000 or self.ram(p, 32):
-                if remote.memory(p, 32).split(b'\0', 1)[0] == SPLASH_PATH:
+                path = remote.memory(p, 32).split(b'\0', 1)[0]
+                if path.startswith(b'A:\\Z7SPLASH.'):
                     if operation != 5 or words[5:7] != (0, 0):
                         raise AssertionError('Splash file must only be opened read-only')
-                    self.splash_events.append(dict(operation='open', present=self.splash is not None))
-                    if self.splash is None:
+                    self.splash_events.append(dict(operation='open', path=path.decode(), present=path in self.files))
+                    if path not in self.files:
                         return NOT_FOUND
                     if self.splash_open:
                         raise AssertionError('Splash file opened twice')
-                    self.splash_open, self.splash_position = True, 0
+                    self.splash_open, self.splash_position, self.current = True, 0, self.files[path]
                     return SPLASH_FD
         elif operation in (6, 8) and words[7] == SPLASH_FD:
             if not self.splash_open:
@@ -84,9 +89,9 @@ class SplashFileFixture(SettingsFileFixture):
                 self.splash_events.append(dict(operation='close'))
                 return 0
             buffer, capacity, actual = words[10:13]
-            count = min(capacity, len(self.splash) - self.splash_position)
+            count = min(capacity, len(self.current) - self.splash_position)
             if count:
-                remote.write_memory(buffer, self.splash[self.splash_position:self.splash_position + count])
+                remote.write_memory(buffer, self.current[self.splash_position:self.splash_position + count])
             remote.write_memory(actual, struct.pack('<I', count))
             self.splash_position += count
             self.splash_events.append(dict(operation='read', capacity=capacity, actual=count))
@@ -134,6 +139,8 @@ def main():
     p.add_argument('--output', type=Path, required=True, help='new directory under .private/builds')
     p.add_argument('--module', type=Path, help='use this built module as is (directory with Z7APP.BIN)')
     p.add_argument('--control', action='store_true', help='no splash file on the modeled card')
+    p.add_argument('--clip-file', type=Path, help='also serve Z7SPLASH.CLP (tools/z7_splash_clip.py)')
+    p.add_argument('--wav-file', type=Path, help='also serve Z7SPLASH.WAV')
     p.add_argument('--present-test', action='store_true', help='draw a red frame between Nikon walks and sample whether the monitor shows it')
     p.add_argument('--expect-time', action='store_true', help='the module ends the splash itself (real 2 s build): check the time-out instead of a button')
     p.add_argument('--swap-trace', action='store_true', help='record layer and saved-buffer contents at each paint hook while the splash is up')
@@ -161,7 +168,12 @@ def main():
              ((b'A:\\Z7PXL.DAT',) if module['configuration'].get('pixel_nikon_menu') else ()) +
              ((b'A:\\Z7PSM.DAT',) if 'z7_pmg_record_path' in symbols else ()) +
              ((b'A:\\Z7CLR.DAT',) if 'z7_clr_hook_a' in symbols else ()))
-    fixture = SplashFileFixture(packet, None if a.control else splash, paths=paths)
+    extra = {}
+    if a.clip_file and not a.control:
+        extra[b'A:\\Z7SPLASH.CLP'] = a.clip_file.read_bytes()
+    if a.wav_file and not a.control:
+        extra[b'A:\\Z7SPLASH.WAV'] = a.wav_file.read_bytes()
+    fixture = SplashFileFixture(packet, None if a.control else splash, extra=extra, paths=paths)
 
     class BoundRemote(ModuleFileRemote):
         def __init__(self, port):
@@ -316,15 +328,27 @@ def main():
             if a.expect_time and s['status'] in (2, 3):
                 if s['status'] == 2:
                     frame('1-splash.png')
-                for _ in range(60):
+                screens = set()
+                for _ in range(120):
                     if s['status'] == 3:
                         break
-                    run(0.25)
+                    run(0.1)
+                    camera.refresh()
+                    screens.add(hashlib.sha256(camera.png).hexdigest())
                     s = status()
                 result['samples'].append(dict(at='timed-out', **s))
                 held = (s['ended_ms'] - s['shown_ms']) & 0xffffffff
+                if a.clip_file:
+                    clip = {n: word('z7_sp_' + n) for n in ('clip', 'frames', 'fps', 'frame', 'frames_drawn', 'sound')}
+                    result['clip'] = dict(clip, distinct_screens=len(screens))
+                    check('clip-loaded', clip['clip'] == 1, **clip)
+                    check('clip-frames-advance', clip['frames_drawn'] >= 3 and len(screens) >= 3, **result['clip'])
+                    if a.wav_file:
+                        check('sound-handed-to-engine', clip['sound'] in (2, 3), sound=clip['sound'],
+                              note='2 started, 3 the engine declined (emulated speaker)')
                 check('splash-ends-by-itself', s['status'] == 3 and s['end_reason'] in (1, 3), end_reason=s['end_reason'], shown_for_ms=held)
-                check('shown-for-about-two-seconds', 2000 <= held <= 3000, shown_for_ms=held)
+                low, high = (2900, 3800) if a.clip_file else (2000, 3000)
+                check('shown-for-its-length', low <= held <= high, shown_for_ms=held)
             elif s['status'] == 2:
                 frame('1-splash.png')
                 bad, attempts = settled_layer()

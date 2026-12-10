@@ -1,6 +1,6 @@
 # Rear-monitor start-up splash (`--splash`)
 
-Status: **built; offline audit and emulator runs only. Not run on a camera.**
+Status: **built; offline audit and emulator runs only. Not run on a camera.** Picture, or a clip of up to 3 s with sound.
 
 With `Z7SPLASH.RFG` at the root of the card, the module shows that picture full
 screen on the rear monitor when the camera starts. It stays for 2 seconds, or
@@ -22,6 +22,48 @@ python3 tools/z7_splash_image.py photo.jpg
 Copy the resulting `Z7SPLASH.RFG` next to `Z7APP.BIN`; delete it to turn the
 splash off. The format is the composition reference's (`Z7R1`, 360x240 RGBA,
 CRC-32), shown 2x. The splash is always opaque.
+
+## A clip with sound
+
+```bash
+python3 tools/z7_splash_clip.py clip.mp4 --preview
+```
+
+This writes two files, `Z7SPLASH.CLP` (the picture) and `Z7SPLASH.WAV` (the
+sound), taken from the start of the video. Put both next to `Z7APP.BIN`.
+While a clip is on the card, a `Z7SPLASH.RFG` picture is ignored.
+
+Options:
+- `--start` and `--length` pick which part of the video to use, at most 3 s;
+- `--detail` gives a sharper 360x240 picture at 12 frames a second;
+- `--fill` fills the screen and crops instead of fitting it with bars;
+- `--audio voice.wav` takes the sound from another file;
+- `--no-audio` makes a clip without sound;
+- `--sound-seconds 1` shortens the sound to one second;
+- `--preview` also writes `preview.gif`, showing the monitor as it will look.
+
+On the camera:
+- **Sound and picture start together.** The sound starts at the moment the
+  first frame is drawn, and each later frame is chosen by the camera's clock
+  from that same moment, so they stay in step.
+- **When it ends.** The clip ends at its own length, or the picture ends at the
+  first button change. The sound has no stop, so it plays to its end (at most
+  3 s).
+
+The clip format is `Z7C1`:
+- a 64-byte header with a CRC-32;
+- one 256-colour palette shared by every frame;
+- the frames, run-length coded, each checked when the file loads.
+
+The limits are 3 s, 90 frames and 2 MiB; the frame size must scale evenly to
+720x480. The sound must be 48 kHz 16-bit PCM, at most 3 s. It plays at full
+level through the shutter-sound engine, which the splash installs if no
+shutter sound did. A synthetic 3 s test video came to 649 KB of clip and
+576 KB of sound.
+
+**Before the first camera try, shorten the sound: `--sound-seconds 1`.** The
+camera has played one-second sounds; three seconds in one buffer is new to
+Nikon's audio driver. Once one second plays cleanly, try the full length.
 
 ## How it works
 
@@ -80,20 +122,42 @@ while it is up, it simply stops.
   After the splash, the GUI layer matches a run with no splash file except
   Nikon's blinking "ISO AUTO" label: 1,084 pixels in its blink phase.
 
+Clip (`tools/probe_z7_splash.py --clip-file`, emulated live view): a 3 s,
+20 fps clip ran for 3,074 ms and ended by itself. It drew 23 of its 60 frames
+(10 different screens sampled), because a frame can only reach the monitor
+when Nikon updates it, about 7-8 times a second in the emulator. Nikon's
+screen came back and the buffers were freed.
+
+The sound cannot run in the emulator: it stops at the first write to the
+audio hardware it does not model. The sound has to be tried on the camera.
+
 ## Limits
+
+- **Frame rate depends on the camera.** Frames reach the monitor only when
+  Nikon updates the screen. The emulator managed about 7-8 a second; the
+  camera's rate is not measured yet. Frames in between are skipped, so the
+  sound is never delayed.
+- **The sound is untested on the camera.** See above: start with
+  `--sound-seconds 1`. It is not stopped by a button.
 
 - **Rear monitor only.** The EVF uses its own 1024x688 layers; when the EVF is
   the target the splash is not shown.
 - **It comes after Nikon's first screen.** The module starts once Nikon's UI
   is up, so Nikon's first frame can appear briefly before the splash. A
   first-frame splash needs a firmware hook (`SPLASH_SCREEN_FEASIBILITY.md`).
-- **Memory.** About 1.7 MB is allocated while the splash is up (a 1.38 MB
-  copy of the screen and the 353 KB picture), freed when it ends. If the
+- **Memory.** While the splash is up it allocates:
+  - a 1.38 MB copy of the screen;
+  - the picture (353 KB), or the clip file (up to 2 MiB) and one decoded
+    frame;
+  - the sound (up to 576 KB).
+
+  All of it is freed when the splash ends; the sound is freed once it has
+  finished. If the
   camera refuses, the status is `NO_MEMORY` and nothing is shown.
 - **Button.** Any change of SW0 counts; on the camera another bit there could
   end it early (harmless).
 - The overlay timing is the emulator's model of Nikon's display path, not a
   measurement on the camera.
 
-Module (`--splash`): 149,716 bytes, SHA-256
-`3bbacf7595bdf085254b710d063414e87ee45a7aa187579827b379ec5279b08f`.
+Module (`--splash`), 151,700 bytes:
+SHA-256 `74b374bf14f207577e66d53e6a91a7517d68bbabd04d5a6bc3e0e31d4ef583d0`.

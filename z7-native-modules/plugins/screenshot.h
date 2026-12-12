@@ -37,7 +37,8 @@
  *    240, object 1197); a press while it shows is refused, so it is never in
  *    a picture.
  *  - One log line per attempt in A:\Z7SLnnnn.LOG (one file per power-on).
- * No property, setting or Nikon file is touched.
+ * JPEG: native DCF reservation, 4:2:2 main/thumbnail/MPF previews, using the
+ * unused buffer tail. A JPEG failure keeps the exact BMP and is logged.
  */
 #ifndef Z7_SCREENSHOT_H
 #define Z7_SCREENSHOT_H
@@ -84,7 +85,7 @@ enum { LV_NONE, LV_OK, LV_NOT_SHOOT, LV_OUTPUT, LV_MOVIE, LV_LAYER, LV_MMIO, LV_
 struct z7_shot_attempt {
     uint32_t id, source, result, start, confirm_ms, copy_ms, save_ms, kind, selected, w, h,
              order, output, movie, lv, lv_format, lv_w, lv_h, lv_pitch, lv_bank, lv_y, lv_uv,
-             lv_retry, number, detail, pages;
+             lv_retry, number, detail, pages, jpeg, jpeg_id, jpeg_detail, jpeg_bytes, jpeg_notice;
 };
 volatile uint32_t z7_shot_status, z7_shot_count, z7_shot_detail, z7_shot_last_w, z7_shot_last_h;
 volatile uint32_t z7_shot_job, z7_shot_hook_events, z7_shot_attempts, z7_shot_log_written, z7_shot_log_errors;
@@ -217,6 +218,9 @@ static void z7_shot_format(const struct z7_shot_attempt *a)
     z7_shot_number(" lv_bank=",a->lv_bank,0); z7_shot_number(" lv_y=",a->lv_y,1);
     z7_shot_number(" lv_uv=",a->lv_uv,1); z7_shot_number(" lv_retry=",a->lv_retry,0);
     z7_shot_number(" number=",a->number,0); z7_shot_number(" detail=",a->detail,1);
+    z7_shot_number(" jpeg=",a->jpeg,0); z7_shot_number(" jpeg_id=",a->jpeg_id,1);
+    z7_shot_number(" jpeg_detail=",a->jpeg_detail,1); z7_shot_number(" jpeg_bytes=",a->jpeg_bytes,0);
+    z7_shot_number(" jpeg_notice=",a->jpeg_notice,0);
     z7_shot_number(" dropped=",z7_shot_log_dropped,0);
     z7_shot_text("\r\n");
 }
@@ -583,6 +587,7 @@ __attribute__((noinline,used)) static void z7_shot_after_paint(void)
 }
 
 /* ---- Worker ---- */
+#include "screenshot_jpeg.h"
 static uint32_t z7_shot_save(void)
 {
     if (!z7_shot_free_name()) return SR_NO_NAME;
@@ -592,7 +597,10 @@ static uint32_t z7_shot_save(void)
     if ((int32_t)fd<0) { z7_shot_current.detail=fd; return SR_IO; }
     uint32_t wr=SHOT_F(SHOT_WRITE,uint32_t,uint32_t,const void *,uint32_t,uint32_t *)(fd,z7_shot_file,z7_shot_file_bytes,&actual);
     uint32_t closed=SHOT_F(SHOT_CLOSE,uint32_t,uint32_t)(fd);
-    if (!wr && !closed && actual==z7_shot_file_bytes) return SR_SAVED;
+    if (!wr && !closed && actual==z7_shot_file_bytes) {
+        z7_shot_current.jpeg=z7_shot_save_jpeg();
+        return SR_SAVED; /* BMP success is retained even if JPEG fails. */
+    }
     z7_shot_current.detail=wr ? wr : closed ? closed : actual;
     return SR_IO;
 }

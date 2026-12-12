@@ -41,6 +41,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--host',type=Path,required=True);p.add_argument('--module',type=Path,required=True)
     p.add_argument('--output',type=Path,required=True)
+    p.add_argument('--fast',action='store_true',help='Skip two unchanged full-screen live-view copy cases; exercise JPEG storage separately')
     a=p.parse_args();t0=time.time()
     from prepare_flash_review import require_private_output
     out=require_private_output(a.output);out.parent.mkdir(parents=True,exist_ok=True)
@@ -61,7 +62,9 @@ def main():
         results.append(dict(name=name,passed=bool(ok),**({'detail':detail} if detail is not None and not ok else {})))
         print(('PASS ' if ok else 'FAIL ')+'[%4ds] '%(time.time()-t0)+name+('' if ok or detail is None else '  '+json.dumps(detail,default=str)),flush=True)
     RefUnit.sound_files={WAV:wav([((i*37)%20000)-10000 for i in range(4800)])}
-    f=RefUnit(raw,h,packet,{NEW[0]:v3record((3,15,1,0,5,0,127,7,0,127,4),0)},no_press=True,post_capture_loss=True)
+    from audit_z7_screenshot_jpeg import shot_fixture,jpeg_checks
+    ShotUnit=shot_fixture(RefUnit,symbols)
+    f=ShotUnit(raw,h,packet,{NEW[0]:v3record((3,15,1,0,5,0,127,7,0,127,4),0)},no_press=True,post_capture_loss=True)
     f.extra_prefixes=tuple(f.extra_prefixes)+OWN_FILES+(ARM,'A:'+chr(92)+'Z7SH','A:'+chr(92)+'Z7SL')
     f.u.mem_write(0xa238c1b4,struct.pack('<I',0x1005f757));f.u.mem_write(0xa238c140,struct.pack('<4I',*f.shutter_callbacks()))
     f.file_paths=PATHS+NEW;f.u.mem_write(SLOT,bytes(4));f.u.mem_write(BUSY,bytes(4))
@@ -98,6 +101,7 @@ def main():
     table=bytearray(33*20);struct.pack_into('<IBBHHII',table,40,LAYER,2,0,LW,LH,0,0)
     f.u.mem_write(TABLE,bytes(table));f.u.mem_write(REGISTRY,struct.pack('<BBBBI',2,0,0,0,TABLE))
     B=f.base;S=lambda n:B+symbols[n]
+    f.jpeg_base=B;f.jpeg_bypass=True
     from unicorn import UC_HOOK_CODE
     frees=[]
     f.u.hook_add(UC_HOOK_CODE,lambda u,ad,sz,c:frees.append(ad),begin=0x1016fe4a,end=0x1016fe4a)
@@ -135,6 +139,7 @@ def main():
             check('bmp-pixels-equal-the-screen-on-opaque-black-top-row-on-top',got==expected and got[0:4]==bytes((255,0,0,255)),
                   dict(first=[i for i in range(0,len(got),4) if got[i:i+4]!=expected[i:i+4]][:3]))
             check('bmp-size-122-plus-pixels',len(data)==122+LW*LH*4)
+        check('jpeg-failure-keeps-bmp-and-logs-result','jpeg=4' in log() and shot(1) in f.sound_files)
         tick(FN1|AF_ON);tick(FN1|AF_ON)
         check('holding-the-pair-writes-nothing-more',files()==[shot(1)])
         check('buffer-never-freed',len(frees)==0,dict(frees=len(frees)))
@@ -166,46 +171,49 @@ def main():
         setw('z7_shot_popup_visible',0);hook(0,0);tick(0)
         text=log()
         check('log-records-hook-results',all(k in text for k in ('src=hook result=saved','result=fn_released','result=popup_busy')) and text.count('\r\n')==4,dict(log=text))
-        # Live view under transparent GUI on the shooting screen.
-        restore();f.sound_files[ARM]=b'1';tick(0);setw('z7_shot_hooked',1);shooting()
-        f.u.mem_write(TABLE+40,struct.pack('<IBBHH2xII',LAYER,2,0,720,480,0,0))
-        clear=Image.new('RGBA',(720,480),(0,0,0,0))
-        for y in range(20):
-            for x in range(40):clear.putpixel((x,y),(255,0,0,255))
-        f.u.mem_write(LAYER,clear.transpose(Image.FLIP_TOP_BOTTOM).tobytes())
-        W,H=1024,682
-        ybuf=bytes(16+(x*219)//(W-1) for x in range(W))*H
-        uv=bytes([128,128])*(W//2)*(H//2)
-        f.u.mem_write(YBUF,ybuf);f.u.mem_write(UVBUF,uv)
-        regs={0x200:0x300004,0x204:W|(H<<16),0x240:W,0x250:W,0x260:1<<8,0x214:YBUF,0x224:UVBUF}
-        for k,v in regs.items():put(LCDC+k,v)
-        for sec in range(YBUF>>20,(UVBUF+W*H//2-1>>20)+1):put(L1+4*sec,(sec<<20)|0x14422)
-        before_l1=f.read(L1+4*0x201)
-        put(L1+4*0x201,(0x201<<20)|2)
-        cols=[];acc=0;lx=0
-        for x in range(720):
-            cols.append(lx);acc+=W
-            while acc>=720:acc-=720;lx+=1
-        def gray(x,y):
-            v=max(0,min(255,(298*(ybuf[cols[x]]-16)+128)>>8));return (v,v,v)
-        want=onto(clear,gray)
-        hook(0,0);hook(FN1|AF_ON,FN1);tick(FN1|AF_ON)
-        data=f.sound_files.get(shot(1))
-        check('live-view-under-transparent-gui',data is not None and pixels(data)==want,
-              dict(files=files(),log=log()[-600:]))
-        check('live-view-logged-ok','lv=ok' in log() and 'lv_fmt=0x300004' in log(),dict(log=log()[-600:]))
-        put(L1+4*0x201,before_l1);hook(0,0);hook(FN1|AF_ON,FN1);tick(FN1|AF_ON)
-        data=f.sound_files.get(shot(2))
-        check('no-page-table-entry-gives-black',data is not None and pixels(data)==onto(clear) and 'lv=mmio' in log(),dict(log=log()[-300:]))
+        if not a.fast:
+            # Live view under transparent GUI on the shooting screen.
+            restore();f.sound_files[ARM]=b'1';tick(0);setw('z7_shot_hooked',1);shooting()
+            f.u.mem_write(TABLE+40,struct.pack('<IBBHH2xII',LAYER,2,0,720,480,0,0))
+            clear=Image.new('RGBA',(720,480),(0,0,0,0))
+            for y in range(20):
+                for x in range(40):clear.putpixel((x,y),(255,0,0,255))
+            f.u.mem_write(LAYER,clear.transpose(Image.FLIP_TOP_BOTTOM).tobytes())
+            W,H=1024,682
+            ybuf=bytes(16+(x*219)//(W-1) for x in range(W))*H
+            uv=bytes([128,128])*(W//2)*(H//2)
+            f.u.mem_write(YBUF,ybuf);f.u.mem_write(UVBUF,uv)
+            regs={0x200:0x300004,0x204:W|(H<<16),0x240:W,0x250:W,0x260:1<<8,0x214:YBUF,0x224:UVBUF}
+            for k,v in regs.items():put(LCDC+k,v)
+            for sec in range(YBUF>>20,(UVBUF+W*H//2-1>>20)+1):put(L1+4*sec,(sec<<20)|0x14422)
+            before_l1=f.read(L1+4*0x201)
+            put(L1+4*0x201,(0x201<<20)|2)
+            cols=[];acc=0;lx=0
+            for x in range(720):
+                cols.append(lx);acc+=W
+                while acc>=720:acc-=720;lx+=1
+            def gray(x,y):
+                v=max(0,min(255,(298*(ybuf[cols[x]]-16)+128)>>8));return (v,v,v)
+            want=onto(clear,gray)
+            hook(0,0);hook(FN1|AF_ON,FN1);tick(FN1|AF_ON)
+            data=f.sound_files.get(shot(1))
+            check('live-view-under-transparent-gui',data is not None and pixels(data)==want,
+                  dict(files=files(),log=log()[-600:]))
+            check('live-view-logged-ok','lv=ok' in log() and 'lv_fmt=0x300004' in log(),dict(log=log()[-600:]))
+            put(L1+4*0x201,before_l1);hook(0,0);hook(FN1|AF_ON,FN1);tick(FN1|AF_ON)
+            data=f.sound_files.get(shot(2))
+            check('no-page-table-entry-gives-black',data is not None and pixels(data)==onto(clear) and 'lv=mmio' in log(),dict(log=log()[-300:]))
         for name,rec in (('format-1',struct.pack('<IBBHH2xII',LAYER,2,0,720,480,1,0)),('no-pixels',struct.pack('<IBBHH2xII',0,2,0,720,480,0,0)),
                          ('too-wide',struct.pack('<IBBHH2xII',LAYER,2,0,4096,480,0,0))):
             restore();f.sound_files[ARM]=b'1';f.u.mem_write(TABLE+40,rec);tick(0);tick(FN1|AF_ON)
             check('refuses-%s-writes-nothing'%name,word('z7_shot_status')==3 and files()==[])
+        jpeg_checks(f,restore,check)
     except Exception as e:
         traceback.print_exc();check('audit-completed',False,dict(error=repr(e)))
     failed=[r['name'] for r in results if not r['passed']]
     report=dict(passed=not failed,count=len(results),failed=failed,checks=results,module_sha256=m['module_sha256'],
-                seconds=round(time.time()-t0),camera_access=False,scope=__doc__)
+                seconds=round(time.time()-t0),camera_access=False,fast=a.fast,
+                jpeg_scope='Compiled storage and own-ID notice deferral, supplied native services; exact codec tested by tests/test_screenshot_jpeg.py',scope=__doc__)
     out.write_text(json.dumps(report,indent=2)+'\n')
     print('%s: %d/%d checks passed in %d s'%('PASSED' if not failed else 'FAILED',len(results)-len(failed),len(results),report['seconds']),flush=True)
     sys.exit(1 if failed else 0)

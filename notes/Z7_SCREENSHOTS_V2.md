@@ -1,6 +1,6 @@
 # On-camera screenshots, version 2 (Z7 C 3.80)
 
-Status: **built, offline audit only. Not run on the camera.**
+Status: **v2 plus playback JPEG built and checked offline. Not run on the camera.**
 
 This version brings the lessons from the owner's Z 7II screenshot feature
 (z7ii-extensions, branch `screenshots-pr`, MIT, our own code, camera-verified
@@ -85,7 +85,12 @@ camera.
   detail. The worker formats and writes it; the input task only fills a
   small ring.
 
-## (d) Playback JPEG with DCF registration: stage 1 research
+## (d) Playback JPEG with DCF registration
+
+**Stage 2 is implemented below.** The stage-1 and Stage A evidence is retained
+for review; their earlier stop/blocked status is historical.
+
+### Stage 1 research
 
 **December 11, 2026: allocator entry found; JPEG implementation remains
 blocked on the complete native file-object lifecycle.** No screenshot module
@@ -303,7 +308,75 @@ not needed to choose these argument shapes or lifecycle ordering. Physical
 allocation, storage/cache behavior, JPEG acceptance and immediate listing
 still require the camera, and no camera run or staging is authorized here.
 
-## Checks before the camera (December 11, 2026)
+## Stage 2: playback JPEG implementation
+
+The `--screenshot` build now saves the exact BMP first, then attempts a native
+DCF JPEG. There is no second allocation: a workspace in the unused tail of
+that same screenshot buffer holds the JPEG codec, one padded eight-row RGB
+strip, a column map and bounded compressed streams. Source pixels and BMP
+header remain intact. If the small fallback allocation is used, or a large
+EVF layer leaves insufficient tail space, the BMP succeeds and the JPEG
+reports workspace refusal. No allocation occurs in the input task or JPEG
+path. All file I/O stays on the module worker.
+
+For a 720x480 screenshot, the main image is **2160x1440, 3x nearest neighbor**;
+thumbnail **160x120**, MPF previews **640x424** and **1620x1080**. All four use
+baseline **4:2:2** (SOF0 Y sampling 0x21) at quality 92. Previews preserve the
+source aspect ratio with black padding where needed. The main Exif links
+IFD1's embedded thumbnail, sRGB/interoperability tags and the native clock's
+date. MPF offsets are relative to its TIFF header and point to independently
+decodable preview JPEGs. The codec adapts this repository's MIT
+`pixel_merge_jpeg.h`; the original merge encoder and other profiles are not
+changed by a codec refactor.
+
+Native date bindings are additionally twinned: Z 7II `0x103DBFD7` -> Z7
+`0x101E9B25` (year/month/day/hour/minute/second in the same 12-byte result);
+Z 7II `0x10509B5B` -> Z7 `0x10331303` (packed DOS date/time; Z7 has no
+Z 7II subsecond byte). Stock capture's `0x103108D0` / `0x103108E8` uses the
+same date/time primitives `0x1033124F` / `0x1033127B`. Invalid dates refuse
+the JPEG before reserving any number.
+
+After encoding all bounded streams, the writer reserves operation 2 on
+card A with the exact total byte count, validates the returned folder/number,
+gets the native path, and requires the exact native file-not-found result
+for both the JPG and same-number NEF. Existing files and other read-open
+errors refuse the write. It then uses the verified create/write/finalize
+lifecycle. Every write must return native success **and the exact count**.
+There is no guessed filename, overwrite, direct deletion or second rollback.
+
+The existing inverted-playback still hook has one `#ifdef Z7_SCREENSHOT`
+addition before pose/pixel-shift bookkeeping. Only the currently owned JPEG
+ID's original 12-byte completion is held. After close, the writer invalidates
+and reparses metadata, then replays that exact notice once directly to
+Nikon's native consumer. Unrelated notices follow the existing hook chain.
+Absent native completion is an error; no completion is synthesized. On any
+post-finish failure the consumed identity and closed JPEG are retained.
+
+Stock FNV guards cover the allocator/core, object calls, writer, finalizer,
+abort/rollback, parser control and completion consumer, including their
+external PC-relative literal words. The still slot must belong to this
+module's existing hook. Guards or capture/writer-busy checks failing refuse
+the JPEG; they never bypass native capture admission. Capture state is
+rechecked for each encoder strip and write chunk. The BMP is retained for
+every JPEG failure, and the existing saved popup refers to that BMP success.
+
+Attempt logs append `jpeg`, `jpeg_id`, `jpeg_detail`, `jpeg_bytes`,
+`jpeg_notice`. `jpeg=1` means saved/reparsed/notice replayed. Other values:
+0 not attempted, 2 geometry, 3 workspace, 4 guard/busy, 5 encode/limit,
+6 reserve, 7 malformed ID/result, 8 object, 9 path, 10 collision/read-open
+error, 11 open, 12 write/short write, 13 finalize/flush, 14 metadata,
+15 missing native notice, 16 date. `jpeg_detail` carries the native result
+or the failing short count; `jpeg_id` is the complete DCF identity, not just
+its printable file number. The JPEG filename comes from Nikon's path object.
+
+Initial reproducible build: `.private/builds/shotjpeg-03/Z7APP.BIN`,
+161,220 bytes, SHA-256
+`8a5164871813244bc5b607eca807f52aaa15636c7a844d4717da4058a80c4670`.
+Five host codec tests pass; 41 compiled JPEG lifecycle checks pass against
+that exact packet with supplied native service results. Final stage-3
+validation is recorded separately below. No camera staging or access.
+
+## Historical v2 checks before playback JPEG (December 11, 2026)
 
 - **Build:** `tools/build_z7_lcd_volatile.py --screenshot`, see the table
   below. It is reproducible. No other profile includes `screenshot.h`. The

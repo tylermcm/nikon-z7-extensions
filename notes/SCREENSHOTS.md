@@ -1,6 +1,6 @@
 # On-camera screenshots (developer tool)
 
-Status: **version 2 built, offline audit and QEMU only. Not run on the camera.**
+Status: **version 2 plus playback JPEG built and checked offline. Not run on the camera.**
 Version 1 (December 9) was never run on the camera either. What changed and
 why: [Z7_SCREENSHOTS_V2.md](Z7_SCREENSHOTS_V2.md).
 
@@ -15,7 +15,7 @@ README and release notes instead of emulator shots.
 | Build | `tools/build_z7_lcd_volatile.py --screenshot --output .private/builds/NEW` |
 | Base | the composition-reference build (`--comp-ref-d18`: native placement, a16, d18) |
 | Source | `lcd_screenshot_checkpoint.c`, `screenshot.h` (input hook in `subselector_nav.h`, popup in the `comp_ref.h` paint chain) |
-| Card files | `Z7SHOT.ON` (any content) to arm it; screenshots `Z7SH0001.BMP`, ...; log `Z7SL0001.LOG`, ... (one per power-on) |
+| Card files | `Z7SHOT.ON` (any content) to arm it; screenshots `Z7SH0001.BMP`, ...; native-numbered JPEGs in the current DCIM folder; log `Z7SL0001.LOG`, ... (one per power-on) |
 
 ## Use it
 
@@ -28,7 +28,12 @@ README and release notes instead of emulator shots.
 4. On the shooting screen "Screenshot saved" shows for about 1.5 s after the
    file is written (up to about a second later: the module worker writes
    it). It is never in a picture: a press while it shows is ignored.
-5. Copy the `Z7SH*.BMP` files to the PC. They open in any image viewer
+5. Playback should list a native-numbered JPEG immediately after saving
+   (not yet verified on the camera). The rear-screen JPEG is 2160x1440 with
+   an embedded thumbnail and two MPF previews. A failed JPEG keeps the BMP;
+   the attempt log records `jpeg=` and the complete `jpeg_id=`. Large EVF
+   layers or the small fallback buffer may leave space for the BMP only.
+   Copy the `Z7SH*.BMP` and `Z7SL*.LOG` files to the PC. They open in any image viewer
    (720x480 for the rear screen, opaque, top row on top). Convert to PNG for
    the repository, e.g.
    `python -c "from PIL import Image;Image.open('Z7SH0001.BMP').convert('RGB').save('shot.png')"`.

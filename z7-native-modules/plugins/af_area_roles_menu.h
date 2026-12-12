@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: MIT. Independent original-Z7 C 3.80 menu binding.
  * Native placement (Z7_AF_AREA_ROLES, notes/NATIVE_MENU_PLACEMENT.md
- * decision 7): two roles in Nikon's f2 Custom control assignment lists, as on
- * the Z8: "AF-area mode" and "AF-area mode + AF-ON" for Fn1 (page 0x162),
- * Fn2 (0x165), AF-ON (0x168) and sub-selector center (0x16C); "AF-area mode"
- * only for movie record (0x16E), whose list has no AF-ON role. The rows sit
+ * decision 7): AF-area roles in Nikon's f2 Custom control assignment lists, as on
+ * the Z8: "AF-area mode" for Fn1 (page 0x162), Fn2 (0x165), AF-ON (0x168),
+ * sub-selector center (0x16C) and movie record (0x16E). The reserved
+ * "+ AF-ON" kind is not published; activation evidence is incomplete. The rows sit
  * just before None. Right or OK opens a sub-page with Nikon's six AF-area
  * modes (the rows, labels and icons of Photo shooting menu > AF-area mode,
  * page 0x85); a choice writes the role and goes back to the button list, as

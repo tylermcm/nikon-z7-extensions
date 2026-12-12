@@ -11,7 +11,7 @@
  *   kind 2 is reserved for "AF-area mode + AF-ON" and rejected in this build.
  *     The stock assignment value alone does not prove area-before-AF activation.
  *   Every supported button exposes kind 1 only.
- * A kind acts only while Nikon's property still holds its role (0 or 8); a
+ * The supported kind acts only while Nikon's property is None (0); a
  * different role chosen in f2 clears it (af_area_roles_menu.h).
  *
  * Runtime: GUI task, once per shooting-display update (readouts_before),
@@ -21,8 +21,8 @@
  * photo mode (0x138D == 0), and not during a pixel-shift series. The write
  * goes through af_area_native.h (the menu's focus-mode rules, read back).
  * Release puts the earlier mode back if the mode is still ours and allowed.
- * A press shorter than one GUI update can be missed. Nikon's own AF start
- * (kind 2) is not delayed; the mode change follows within one update.
+ * A press shorter than one GUI update can be missed. Kind 2 is disabled:
+ * polling cannot establish area-before-AF ordering (notes/F2_AF_AREA_ROLES.md).
  *
  * Saved in its own file A:\Z7AFR.DAT (16 bytes: magic, version, state,
  * check), read once when the module loads and written by the resident worker

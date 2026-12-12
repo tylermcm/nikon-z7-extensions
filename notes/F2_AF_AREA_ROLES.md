@@ -67,3 +67,35 @@ two compilations were byte-identical.
 
 QEMU pictures and exact final artifact are recorded in stage 3 below.
 No physical camera/card, update acceptance, flash writer or recovery was tested.
+
+## Stage 2: AF-area mode + AF-ON deferred
+
+The requested evidence threshold is not met, so this role is not in any
+published list and kind 2 records are rejected. It cannot activate even if
+an old WIP record contains that kind. Internal kind/label space remains
+reserved; no camera behavior is claimed for it.
+
+What is established on original-Z7 stock C 3.80:
+
+- Fn1, Fn2, AF-ON and sub-selector center each have a native AF-ON row;
+  its handler writes value 8 to 0x1048/0x104C/0x1050/0x1054 respectively.
+  Executing those four stock handlers and all five None handlers in Unicorn
+  confirms the property writes (nine checks, property service supplied).
+  Movie record's native list has no AF-ON row.
+- Stock button handler 0x10060A38 posts AF-ON down/up slots 4/5 through
+  0x1005F83C for its bound AF input. The native down/up callbacks are
+  0x100609C7/0x100609B7. This does not establish the whole per-button
+  assignment-to-input binding or the physical AF lifecycle.
+- The December 9 QEMU probe set Fn1 to native AF-ON and read it back, but
+  its synthetic presses did not reach 0x10060A38. Its property success is
+  not evidence of autofocus activation. The Z 7II reference also leaves
+  this variant unimplemented; its None-only activation path is insufficient.
+
+Still missing: a traced native activation path for each supported button
+that establishes area selection before AF starts, balanced AF start/stop
+ownership through release/cancellation, and proof that AF honors the area
+change while already running. The WIP changed area on the next GUI tick,
+after Nikon could already start AF, so assigning value 8 is not enough.
+The existing AF-ON-only dispatcher hook does not prove Fn1/Fn2/sub-selector
+timing. New native path research and a separately authorized camera trial
+are needed before enabling this variant. No AF-ON input hooks were added.

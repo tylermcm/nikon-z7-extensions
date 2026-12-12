@@ -15,9 +15,9 @@
  * module's DISP cycle reaches it through Nikon's own information application
  * (display_information_policy.h, host information-cycle API). */
 #define Z7_INFORMATION_APP_PROBE 1
-/* f2 Custom control assignment: "AF-area mode" and "AF-area mode + AF-ON"
- * roles for Fn1, Fn2, AF-ON, sub-selector center and movie record (AF-area
- * mode only), before None as on the Z8 (af_area_roles_menu.h); the hold
+/* f2 Custom control assignment: "AF-area mode" for Fn1, Fn2, AF-ON,
+ * sub-selector center and movie record, before None (af_area_roles_menu.h).
+ * "+ AF-ON" is deferred (notes/F2_AF_AREA_ROLES.md). The hold
  * runtime and A:\Z7AFR.DAT are af_area_roles.h. Default: no button has one. */
 #define Z7_AF_AREA_ROLES 1
 #include "lcd_wonderlantern_checkpoint.c"

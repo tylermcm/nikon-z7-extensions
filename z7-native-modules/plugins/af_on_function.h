@@ -25,8 +25,8 @@
  *    (f2 0x1050 == 8 in photo, g2 0x107D == 8 in movie). AF-area buttons
  *    (af_buttons_lcd.h) act on AF-ON only when f2 is None, so the two never
  *    both act on one press. In photo mode f9 also stands aside while the
- *    AF-ON button has an f2 AF-area role (af_area_roles.h): "AF-area mode +
- *    AF-ON" keeps Nikon's AF-ON role, and the role's own mode wins.
+ *    AF-ON button has an f2 AF-area role (af_area_roles.h). The reserved
+ *    "+ AF-ON" kind is disabled pending native activation evidence.
  *
  * Every stock word relied on is checked in z7_afo_publish(); any mismatch,
  * or an unpublished f9 row, keeps f9 off. Saved in A:\Z7AFO.DAT; default OFF.

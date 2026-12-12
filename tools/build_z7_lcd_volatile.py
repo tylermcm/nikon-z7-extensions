@@ -124,6 +124,7 @@ def main():
     p.add_argument('--battery-red',action='store_true',help='Use the guarded Nikon low-battery red palette at 20 percent or below')
     profiles.add_argument('--iso-double-press',action='store_true',help='--raw-menu plus Custom Setting f8 Auto ISO double-press (OFF/ON, saved as Z7ISO.DAT): while ON two quick ISO presses toggle photo Auto ISO; row after f7 in the Starlight Custom list copy (WonderLantern f8 port)')
     a=p.parse_args();out=require_private_output(a.output)
+    combined_requested=a.wonderlantern or a.native_placement
     if a.starlight_menu_repair:
         assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('starlight_menu_repair','output')),'starlight-menu-repair is a standalone profile'
         a.starlight=True
@@ -206,6 +207,11 @@ def main():
         a.wonderlantern=a.native_placement=True   # the combined build has every setting in Nikon's places
     if a.wonderlantern:
         assert not any(v for k,v in vars(a).items() if k not in ('wonderlantern','native_placement','subject_track','comp_ref_d18','screenshot','splash','output')),'wonderlantern is a standalone profile (every port on the raw-menu line)'
+        # Set after the standalone-profile expansion above: the combined
+        # profile uses the complete screenshot -> d18 -> a16 include chain.
+        # Screenshot capture still requires A:\Z7SHOT.ON at runtime.
+        if combined_requested:
+            a.screenshot=a.comp_ref_d18=a.subject_track=True
         a.raw_menu=True;a.grid_2x2=True;a.battery_red=True
     if a.iso_double_press:
         assert not any(v for k,v in vars(a).items() if k not in ('iso_double_press','pixel_merge_nefx','output')),'iso-double-press builds on the raw-menu line only'
@@ -564,11 +570,11 @@ def main():
                                                             'Setup: Shutter sound after Beep options (Volume, Type)',
                                                             'f2 Custom control assignment: AF-area mode (before None; + AF-ON deferred)'],
                                      native_placement_reset='Reset custom settings (page 0x126 Yes) also resets d14-d17 and the f2 AF-area roles',
-                                     native_placement_label_slots=list(range(201,214)),
+                                      native_placement_label_slots=list(range(201,212))+([215,216] if a.comp_ref_d18 else [212,213]),
                                      native_placement_removed=['h Display settings (Custom Settings overview)','Extras page'],
                                      af_area_roles=True,af_area_roles_plus_af_on=False,af_area_roles_file='Z7AFR.DAT',af_area_roles_default='no button has a role',
                                      af_area_roles_buttons=['Fn1','Fn2','AF-ON','sub-selector center','movie record (AF-area mode only)'],
-                                     af_area_roles_label_slots=[212,213],af_area_roles_ids=[0x7c21,0x7c29],
+                                      af_area_roles_label_slots=[215,216] if a.comp_ref_d18 else [212,213],af_area_roles_ids=[0x7c21,0x7c29],
                                      af_area_roles_input='switch words polled each shooting-display update (read only); photo shooting screen only')
     if a.wide_af_detect:
         meta['configuration'].update(wide_af_detect=True,wide_af_detect_row='Custom Setting a15, after a14 Trap focus',

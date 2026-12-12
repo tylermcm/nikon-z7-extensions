@@ -2,6 +2,28 @@
 
 Status: **v2 plus playback JPEG built and checked offline. Not run on the camera.**
 
+## Combined test profile (December 11, 2026)
+
+`--wonderlantern` (and its `--native-placement` alias) now includes the
+complete screenshot v2 / playback JPEG feature, a16 subject tracking and
+d18 composition reference through `lcd_screenshot_checkpoint.c`. The
+separate `--screenshot` entry point remains available. Capture stays inert
+without `A:\Z7SHOT.ON`; the combined profile does not create that file.
+The startup splash remains a separate profile.
+
+f2 AF-area mode and d18 previously reserved the same text slots. When d18
+is compiled, f2 now uses slots 215-216, leaving d18 at 212-214. The shared
+f10 input wrapper calls the screenshot handler before remapping and always
+forwards Nikon's callback. Screenshot capture reads the switch words without
+consuming Fn1 or AF-ON; f2 continues polling those words on GUI updates.
+The frozen screenshot is a memory copy, not a pause of f2 dispatch. A slow
+copy can still affect physical press timing; the combined camera checklist
+explicitly checks this interaction. The shared still hook keeps both the
+JPEG completion handling and existing pose/pixel-shift handling.
+
+See `Z7_TEST_COMBINED_01.md` for the exact combined artifact, checks and
+owner test sequence. Historical results below describe their named builds.
+
 This version brings the lessons from the owner's Z 7II screenshot feature
 (z7ii-extensions, branch `screenshots-pr`, MIT, our own code, camera-verified
 2026-12-11 over 10 runs) to the original Z7 module (`plugins/screenshot.h`,

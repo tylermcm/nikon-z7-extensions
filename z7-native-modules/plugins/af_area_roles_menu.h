@@ -33,7 +33,11 @@
 #define AFR_OBJECT(page) (0xa1833548u + (uint32_t)(page) * 44u)
 #define AFR_BUTTON_LIST AFR_OBJECT(0x161u)
 #define AFR_AREA_PAGE AFR_OBJECT(0x85u)
-#define AFR_SLOT 212u          /* 212 "AF-area mode", 213 "AF-area mode + AF-ON"; 211 is setup_sound_menu.h's */
+#ifdef Z7_COMP_REF_ROW
+#define AFR_SLOT 215u          /* d18 owns 212-214 in the combined profile. */
+#else
+#define AFR_SLOT 212u          /* 211 is setup_sound_menu.h's; reserve two role labels. */
+#endif
 #define AFR_ID 0x7c21u         /* own control ids 0x7C21-0x7C29: AFR_ID + 2 * button + kind - 1 */
 #define AFR_EVENTS 20u         /* the stock event lists copied here have 15 or 16 entries */
 #define AFR_ROWS 44u           /* Fn1 and Fn2: 42 + 2 */

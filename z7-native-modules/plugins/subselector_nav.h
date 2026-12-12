@@ -172,6 +172,9 @@ __attribute__((noinline,used)) uint32_t z7_ssn_input(uint32_t object, uint32_t b
 {
     ++z7_ssn_events;
     if (object==SSN_SWITCH) {
+#ifdef Z7_SCREENSHOT
+        z7_shot_input();   /* screenshot.h: Fn1 freezes the screen before Nikon's GUI sees it */
+#endif
         uint32_t mode=0;
         if (__atomic_load_n(&z7_ssn_on,__ATOMIC_ACQUIRE)==1u && !__atomic_load_n(&z7_ssn_menu,__ATOMIC_ACQUIRE))
             mode=z7_ssn_mode();
@@ -195,6 +198,9 @@ static void z7_ssn_install(void)
     __asm__ volatile("dmb sy" ::: "memory");
     service[0]=(uint32_t)(uintptr_t)z7_ssn_input;
     z7_ssn_installed=1u;
+#ifdef Z7_SCREENSHOT
+    __atomic_store_n(&z7_shot_hooked,1u,__ATOMIC_RELEASE);
+#endif
 }
 
 /* f10 is saved in its own 16-byte file, A:\Z7SSN.DAT, by the module worker

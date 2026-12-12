@@ -99,3 +99,48 @@ after Nikon could already start AF, so assigning value 8 is not enough.
 The existing AF-ON-only dispatcher hook does not prove Fn1/Fn2/sub-selector
 timing. New native path research and a separately authorized camera trial
 are needed before enabling this variant. No AF-ON input hooks were added.
+
+## Stage 3: final artifact and QEMU pages
+
+Private deliverable directory in the main checkout:
+`.private/builds/20261211-z7-f2roles/`.
+
+- `Z7APP.BIN`: 150,488 bytes, SHA-256
+  `24a72f11eb20f4fc17739eebe67a09c60841b5f6342686e45d2515a1add15fb3`.
+  `SHA256.txt` and `module.json` accompany it. The final `--wonderlantern`
+  build reproduces the stage-1 tested packet exactly, including after the
+  stage-2 comments and build-metadata clarification.
+- `qemu/`: 25 screenshots, the harness source, and `result.json` with all
+  **32 checks passed**, bound to the final module's hash. All five role lists,
+  value pages, overview assignments, selected-role markers and None clearing
+  were exercised through native menu keys. Fn1 exercises all six choices and
+  its added seventh page; the other buttons exercise Wide-area (L).
+- Final `af-area-roles-audit.json`: **16 compiled ARM tests passed** (adds
+  f9 precedence, overlapping-button behavior, pixel-shift blocking, native
+  reassignment during a hold and failed apply). The stage-1 root suite and
+  149-check f9 audit remain applicable: the module bytes are identical.
+- The emulator-only display host was rebuilt from this worktree and verified
+  by the repo tooling before boot. Its MAIN SHA-256 is
+  `24b2074559ca6089432011d98a72193f81e112c2621aee2aa0ed1359febfa7ce`.
+  Assisted QEMU supplies module-file services and synthetic hardware state.
+  The first attempted run rejected an older host report; it is not counted.
+
+The 32 checks establish menu behavior. The ARM tests supply property/file
+services and switch words; they do not establish physical autofocus or key
+timing. No 25-minute gate suites were run.
+
+### Still needs the camera
+
+Verify each of the five physical controls while shooting: fresh press,
+short/long hold, release restoration, AF-S/AF-C restrictions, interaction
+with shutter AF and f9, and menu/playback/movie transitions. Measure whether
+GUI polling misses ordinary short presses or delays release restoration.
+Confirm saved assignment reload and Nikon Reset custom settings on hardware,
+including sleep/wake. The extra lens controls and multi-selector center have
+no verified original-Z7 runtime binding in this feature.
+
+The AF-ON variant additionally needs the stage-2 activation evidence before
+any trial. This artifact is an offline candidate, not installation or recovery
+clearance. No camera/card access, firmware download, flash, push, or GPL code
+incorporation was performed. Existing separately licensed QEMU tooling was used
+without changing it.

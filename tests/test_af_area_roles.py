@@ -104,6 +104,60 @@ class AfAreaRoles(unittest.TestCase):
         self.release()
         self.assertEqual(self.f.props[AREA], 6)
 
+    def test_pixel_shift_activity_blocks_activation(self):
+        for name, value in (('z7_pm_running', 1), ('z7_pm_requested', 1),
+                            ('z7_pn_full_pending', 1), ('z7_pn_job_active', 1), ('z7_vm_stage', 2)):
+            with self.subTest(busy=name):
+                self.f.s(name, value)
+                self.press()
+                self.assertEqual(self.f.props[AREA], 3)
+                self.release()
+                self.f.s(name, 0)
+
+    def test_f9_stands_aside_for_af_on_area_role(self):
+        self.f.s('z7_afr_state', state(button=2))
+        self.f.s('z7_afo_mode', 1)
+        self.f.s('z7_afo_ready', 1)
+        self.f.s('z7_afo_menu', 0)
+        self.f.run('z7_afo_down')
+        self.assertEqual(self.f.g('z7_afo_why'), 12)
+        self.assertEqual(self.f.props[FOCUS], 1)
+        self.assertEqual(self.f.sets(), [])
+
+    def test_native_role_change_while_held_restores(self):
+        self.press()
+        self.f.props[PROPS[0]] = 9
+        self.tick()
+        self.assertEqual(self.f.props[AREA], 3)
+        self.assertEqual(self.f.g('z7_afr_held'), 0)
+
+    def test_second_button_needs_fresh_press(self):
+        both = state(button=0)
+        both = (both & ~(31 << 5)) | ((1 | 5 << 2) << 5)
+        self.f.s('z7_afr_state', both)
+        self.press(0)
+        self.press(1)
+        self.assertEqual(self.f.props[AREA], 4)
+        self.f.setw(SW0, 0)
+        self.tick()
+        self.tick()
+        self.assertEqual(self.f.props[AREA], 3)
+        self.release()
+        self.press(1)
+        self.assertEqual(self.f.props[AREA], 6)
+
+    def test_failed_apply_is_not_owned(self):
+        self.f.refuse.add(AREA)
+        self.press()
+        self.assertEqual(self.f.props[AREA], 3)
+        self.assertEqual(self.f.g('z7_afr_held'), 0)
+        self.f.refuse.clear()
+        self.tick()
+        self.assertEqual(self.f.props[AREA], 3)
+        self.release()
+        self.press()
+        self.assertEqual(self.f.props[AREA], 4)
+
     def test_lost_context_restores_and_requires_new_press(self):
         self.press()
         self.f.pages = 1

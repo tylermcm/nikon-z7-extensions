@@ -7,7 +7,8 @@ Settings group **h Display settings** and its **Extras** page.
 
 Status: **built and QEMU-checked, not staged, not camera-tested** (`--wonderlantern`, module
 57264e90, branch `claude/native-menu-placement` from `4ead213`). Decisions 1-6 are in; decision 7 (f2
-roles) is researched and half-written on `claude/f2-af-area-roles-wip`, not in this build. See "What
+roles) now has **AF-area mode** in `--wonderlantern` on `claude/f2-af-area-roles-wip`;
+**+ AF-ON** is deferred. See [the f2 validation](F2_AF_AREA_ROLES.md) and "What
 the build does" for what is in it, "Choices made for the owner" for calls taken without asking, and
 "Still open" for the rest.
 
@@ -137,13 +138,10 @@ does not know; they do the same on the pre-placement combined build 452dcffd (si
   and QEMU does not draw Nikon's information display, so its look there is unchecked.
 - Photo highlights are not in the combined build, so there is no d item for them.
 - Decision 6: Nikon's Z6III applies the shutter sound to the electronic shutter only; not checked here.
-- **Decision 7, f2 roles: not in this build.** Research done
-  (`.private/research/20261209-native-placement/f2-roles/FINDINGS.md`: both roles fit Nikon's own
-  lists for Fn1, Fn2, AF-ON and sub-selector center, movie record gets "AF-area mode" only, rows go
-  before None, 35/35 QEMU checks on copies). The module code (`af_area_roles.h`,
-  `af_area_roles_menu.h`, hooks) is on `claude/f2-af-area-roles-wip` (f869ce3), unbuilt: its writer
-  stopped at a file-write prompt nobody could answer. Until it lands, the old AF-area buttons stay
-  where they were (precap line only, not in `--wonderlantern`).
+- **Decision 7:** `--wonderlantern` now includes **AF-area mode** in the five verified
+  native f2 button lists. **AF-area mode + AF-ON** is deferred: property value 8
+  is established, but per-button activation and area-before-AF timing are not.
+  See [implementation, evidence and camera limits](F2_AF_AREA_ROLES.md).
 
 ### Choices made for the owner
 

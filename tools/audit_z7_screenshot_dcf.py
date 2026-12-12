@@ -1,9 +1,9 @@
 """Offline Z7 C 3.80 screenshot DCF entry-shape probes (MIT).
 
-Executes stock allocator entry 0x1031E546 and finalizer 0x1026FADC.
-Card context lookup, DCF core, mutexes, file completion/release and notification
-consumer are supplied boundaries. This does NOT execute actual allocation,
-file I/O, rollback, metadata parsing or the playback index consumer.
+Executes stock allocator entry, ordinary JPEG saver, open/write/finish methods,
+finalizer, abort/rollback wrappers, invalidate/refresh and completion consumer.
+Card/map data, filesystem, state storage, metadata parser and index storage
+are supplied boundaries. No actual allocation, physical I/O or JPEG parsing.
 No camera/card access; no firmware bytes appear in the report.
 """
 import argparse
@@ -70,6 +70,86 @@ class DCFFixture(NativePNG):
         return self.call(0x1026fadc, OBJECT, identity, low, high)
 
 
+class SaveFixture(NativePNG):
+    """Stock normal JPEG saver, object methods and dispatcher; FS/state boundaries."""
+    def __init__(self, raw, fail=None, short=False):
+        super().__init__(raw); self.events=[]; self.fail=fail; self.short=short; self.valid=0
+        self.u.mem_map(0xa2800000,0x100000)
+        self.u.mem_write(SPEC,struct.pack('<6I',ID,0,0,0,100,0))
+        self.u.mem_write(OBJECT,struct.pack('<IHHI',MEM+4096,0,0,17))
+        self.u.mem_write(OBJECT+0x68,b'\x03')
+        self.u.mem_write(MEM+4096,b'A:\\DCIM\\114NCZ_7\\DSC_0203.JPG\0')
+        self.u.mem_write(MEM+8192,bytes(range(100)))
+        self.u.mem_write(0xa18d2750,struct.pack('<I',0x104db211))
+    def hook(self,u,address,size,context):
+        a=[u.reg_read(r) for r in (UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3)]
+        sp=u.reg_read(UC_ARM_REG_SP)
+        if address==0x104db210 and a[0]!=0x041e0002: self.ret(0)
+        elif address in (0x10270ece,0x10270ed4): self.ret(0)
+        elif address==0x1031f05e: self.ret(OK)
+        elif address==0x1016fef2: self.ret(1)
+        elif address==0x103f7dee: self.ret(0)
+        elif address==0x1026b6f6: self.ret(0)
+        elif address==0x103f7d6c: self.events.append(('lookup',a[0])); self.ret(OBJECT)
+        elif address==0x103f706c: self.ret(MEM+4096)
+        elif address==0x10260cc0: self.ret(0x20)
+        elif address in (0x1027bfa2,0x1027c364):
+            self.events.append(('open',a[0],a[1])); self.ret(0x80000002 if self.fail=='open' else 17)
+        elif address==0x1031eaa4: self.ret(OK+9)  # no cluster padding
+        elif address==0x1026f700: self.ret(0)
+        elif address==0x1026f6ae:
+            u.mem_write(a[3],struct.pack('<3I',MEM+8192,100,0)); self.ret(0)
+        elif address==0x101e9f38: self.ret(0)
+        elif address==0x1027c3a2:
+            self.events.append(('write',a[0],a[1],a[2],bytes(u.mem_read(a[1],a[2])).hex()))
+            u.mem_write(a[3],struct.pack('<I',a[2]-1 if self.short else a[2]))
+            self.ret(0x80000002 if self.fail=='write' else 0)
+        elif address==0x1027c3dc: self.events.append(('close',a[0])); self.ret(0)
+        elif address==0x103f7724: self.events.append(('finish-state',a[1],a[2],a[3])); self.ret(OK)
+        elif address==0x103f7a4c: self.events.append(('release',a[0])); self.ret(0)
+        elif address==0x103f7b98: self.events.append(('abort',a[0])); self.ret(0)
+        elif address==0x1031f0ee: self.ret(0)
+        elif address==0x103f7efc: self.events.append(('flush',a[0])); self.ret(OK+9 if self.fail=='flush' else OK)
+        elif address==0x10309938: self.ret(3)
+        elif address==0x104db182: self.ret(1)
+        elif address==0x104db594: self.ret(MEM+12288)
+        elif address==0x102748e8:
+            self.events.append(('index',a[1],a[2],a[3],struct.unpack('<I',u.mem_read(sp,4))[0])); self.ret(0x042a0080)
+        elif address==0x1031fa20: self.ret(0)
+        elif address==0x10260d80: self.ret(self.valid)
+        elif address==0x10260d92: self.valid=0; self.events.append(('invalidate',)); self.ret(0)
+        elif address==0x10260dd4: self.ret(0)
+        elif address==0x1035fcd4: self.ret(0)
+        elif address==0x1033972c: self.ret(MEM+16384)
+        elif address==0x10170a80: u.mem_write(a[0],bytes(a[1])); self.ret(a[0])
+        elif address==0x1032475c: self.events.append(('parse',a[1])); self.valid=1; self.ret(1)
+        elif address==0x10339730: self.ret(0)
+        else: super().hook(u,address,size,context)
+
+
+class CleanupFixture(NativePNG):
+    def __init__(self,raw,state=3,remove_ok=True):
+        super().__init__(raw);self.events=[];self.remove_ok=remove_ok
+        self.u.mem_write(OBJECT+0x68,bytes([state]))
+    def hook(self,u,address,size,context):
+        a=[u.reg_read(r) for r in (UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3)]
+        if address in (0x10270ece,0x10270ed4): self.ret(0)
+        elif address==0x103f7150:
+            state=u.mem_read(OBJECT+0x68,1)[0]
+            u.mem_write(a[1],struct.pack('<I',OK+8 if state==5 else OK));self.ret(OBJECT)
+        elif address==0x10260ab6: self.ret(0)
+        elif address==0x103f7a76:
+            self.events.append(('remove-file',))
+            if self.remove_ok:u.mem_write(OBJECT+0x68,b'\x05')
+            self.ret(OK if self.remove_ok else OK+9)
+        elif address==0x103f7a4c:self.events.append(('release',));self.ret(0)
+        elif address==0x1031fcb0:self.ret(MEM+1024)
+        elif address==0x1025247c:self.events.append(('rollback-map',a[1]));self.ret(OK)
+        elif address in (0x10262fb2,0x10262ffa,0x1031cf32,0x10254960,0x102627d6):self.ret(0)
+        elif address==0x10252f80:self.ret(1)
+        else:super().hook(u,address,size,context)
+
+
 def audit(raw):
     assert hashlib.sha256(raw).hexdigest() == STOCK_SHA
     checks = []
@@ -102,6 +182,29 @@ def audit(raw):
     check('finalizer-close-error-suppresses-notice', f.finalize() == 3 and not any(e[0] == 'notice' for e in f.events))
     f = DCFFixture(raw, flush_result=OK + 9)
     check('finalizer-flush-error-suppresses-notice', f.finalize() == 3 and not any(e[0] == 'notice' for e in f.events))
+    f=SaveFixture(raw)
+    check('normal-native-jpeg-saver-completes',f.call(0x1026f79e,0,0,SPEC)==0)
+    check('native-save-order-open-raw-write-close-release-flush-index', [e[0] for e in f.events]==['lookup','open','write','close','finish-state','release','flush','index'])
+    write=next(e for e in f.events if e[0]=='write')
+    check('z7-write-takes-raw-pointer-not-z72-request',write[1:4]==(17,MEM+8192,100) and write[4]==bytes(range(100)).hex())
+    check('native-index-gets-id-and-flags',f.events[-1]==('index',0,ID,1,0))
+    for failure in ('open','write','flush'):
+        f=SaveFixture(raw,fail=failure);r=f.call(0x1026f79e,0,0,SPEC)
+        check('normal-saver-'+failure+'-error-no-index',r==3 and not any(e[0]=='index' for e in f.events))
+        check('normal-saver-'+failure+'-releases-object-once',sum(e[0]=='release' for e in f.events)==1)
+        if failure!='flush': check('normal-saver-'+failure+'-aborts-id',('abort',ID) in f.events)
+    f=SaveFixture(raw,short=True)
+    check('native-writer-short-success-is-not-detected',f.call(0x1026f79e,0,0,SPEC)==0)
+    check('native-position-uses-actual-short-count',struct.unpack('<I',f.u.mem_read(OBJECT+0x10,4))[0]==99)
+    # The custom writer must reject actual != requested, unlike the stock part loop.
+    f=SaveFixture(raw);f.valid=1
+    check('invalidate-native-object-entry',f.call(0x103f815a,OBJECT)==0 and f.valid==0)
+    check('refresh-executes-parser-before-return',f.call(0x1035fe92,ID)==1 and ('parse',ID) in f.events)
+    f.events=[]
+    check('refresh-cached-metadata-does-not-parse-again',f.call(0x1035fe92,ID)==1 and not any(e[0]=='parse' for e in f.events))
+    for state,ok,expected in [(5,True,['rollback-map','release']),(3,True,['remove-file','rollback-map','release']),(3,False,['remove-file','release'])]:
+        f=CleanupFixture(raw,state,ok);f.call(0x103f7b98,ID)
+        check('native-abort-state%d-remove%d-ownership'%(state,ok),[e[0] for e in f.events]==expected)
     return checks
 
 

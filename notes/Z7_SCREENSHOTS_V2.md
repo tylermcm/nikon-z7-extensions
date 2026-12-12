@@ -242,6 +242,67 @@ No JPEG candidate, module build or changed-module screenshot audit was
 produced in stage 1. The historical build/audit table below belongs to
 unchanged version 2 and is not validation of a playback JPEG implementation.
 
+## Stage A continuation: native save lifecycle (December 11, 2026)
+
+The three entry-map gaps above are now settled for an offline implementation.
+`tools/audit_z7_screenshot_dcf.py` now executes the ordinary stock JPEG saver
+`0x1026F79F`, including its real open/write wrappers, finalizer and completion
+consumer. **37 checks pass** (`.private/research/dcf-full-audit-02.json`).
+Filesystem calls, card/map storage, object-state storage, JPEG metadata parser
+and index storage remain supplied boundaries. This is not physical I/O or
+camera playback validation. The stage-1 stop decision above is historical.
+
+| Step | Native call-site evidence | Z 7II screenshot reference comparison |
+| --- | --- | --- |
+| Reserve | Ordinary capture `0x10310902` calls current-card operation-2 entry `0x1031E429`; card-specific `0x1031E547` forwards to the same core `0x1031D4A7`. `0x1031D4BE` chooses unused identity via `0x10253DC3` / `0x10261255`; `0x1031D546` reserves the card entry via `0x10251E27`. Number publication is `0x1031D5D0` / `0x1031D5E4`. Core errors remove previously reserved entries at `0x1031D606` and clear result count at `0x1031D622`. | Same operation 2 and specification; Z7 result stride remains 16 bytes. Use card-specific wrapper, never guess the next name. |
+| Get object | Save `0x1026F818` calls `0x103F7D6D(id)`. Lookup `0x103F7151` obtains a referenced object with path, descriptor and state; unavailable objects cause the native abort path. | Same ownership as `0x10567C09`. |
+| Create/open | `0x1026F822` calls `0x103F7E21`. Its third internal argument is callback **`0x102D8517`**, not zero. `0x103F733C` invokes that callback; `0x102D8526` calls FS create `0x1027C365(path,0x301)` and stores handle at object `+8`. | Twin of `0x10567CAF`; corrected and executed, no longer a candidate. |
+| Get JPEG parts | `0x1026F88C` calls part loop `0x1026FBF3`; `0x1026FC24` gets a **three-word part `{address,bytes,padding}`** from `0x1026F6AF`. | Z 7II has a different part/stream descriptor abstraction. |
+| Write | `0x1026FC40` calls `0x1026FCE5`; at `0x1026FD26`, it invokes **`0x103F7F1D(object,raw_address,count,&actual)`**. Wrapper dispatch `0x103F73B8` invokes FS `0x1027C3A3(handle,raw_address,count,&actual)`, operation 0x1E. Object position uses **actual** at `0x103F73DE`. `0x103F7F01` is the sibling plain FS `0x1027C049` wrapper. | `playback.h` passes `{kind,address,capacity}` to `0x10567DAD`; **do not copy that request to Z7**. Both Z7 methods take raw bytes. |
+| Finalize/close | `0x1026F89A` calls `0x1026FADD(object,id,size_low,size_high,status)`. `0x1026FB0C` invokes `0x103F7E33`, which calls FS close/finish `0x1027C3DD` (operation 0x1D), stores size and invokes `0x103F7725` object-state publication. Finalizer releases its owned reference at `0x1026FB1A`, then performs policy-dependent flush. | Same role as Z 7II finalizer, different signature; no fake capture context is needed. |
+| Notify/index | `0x1026FB58` dispatches `0x041E0002` with three words. Callback `0x104DB211` validates kind/status and calls `0x102753D7` at `0x104DB28C`, which invokes `0x102748E9`. It locks index storage, locates the folder, inserts/updates ID and flags (`0x10274A0A`), publishes folder/list updates (`0x10274A1A`, `0x10274A30`) and unlocks. | Same completion role, 12-byte payload versus 20 bytes on Z 7II. |
+| Reparse before replay | `0x103F815B` invalidates cached metadata via `0x10260D93` and sets dirty at `0x103F8172`. `0x1035FE93` checks cached validity at `0x1035FEDC`; when invalid it calls JPEG parse `0x1032475D` at `0x1035FF26`, then releases. Valid metadata skips parse. | Match reference **defer own completion -> invalidate -> reparse -> replay once**. Native finalization notifies before reparse, so intercept only this screenshot ID in the existing still-hook chain. |
+
+The new tests show the native ordinary save reaches raw write, finish,
+release, flush and the actual completion consumer/index wrapper in order.
+They also demonstrate a useful limitation: the stock part loop accepts a
+successful short write. The screenshot writer must check `actual==count`.
+
+Failure ownership is now explicit:
+
+- Open error: native saver invokes abort `0x103F7B99(id)` at
+  `0x1026F830`, then releases its object at `0x1026F836`; it never calls the
+  finalizer with an unopened object.
+- Write error: pass status 3 to the finalizer. It calls abort before
+  finishing/releasing, writes zero completed size, and sends no notice.
+- Abort `0x103F7B99` takes its own lookup reference. For active states 2/3/8,
+  it removes the owned file through `0x103F7A77` at `0x103F7BF8`. Only after
+  state becomes 5 does `0x103F7C0E` invoke `0x103F85E1`, which calls
+  rollback `0x1031DCD5`. If removal fails and state stays active, there is
+  **no rollback**; reusing that identity would risk a collision. Native
+  abort releases its separate reference at `0x103F7C18`.
+- Before any open attempt, a validated screenshot reservation may be
+  released and rolled back without deleting a file. A collision must never
+  invoke the native file-removal path.
+- Finish/flush failure suppresses completion. Metadata failure after a
+  successful finish is already past the native close/registration step:
+  retain that JPEG and consumed identity, report the error and keep the BMP.
+  Do not blindly remove a finalized file or roll back it a second time.
+
+The abort/rollback wrappers were executed with synthetic states: reserved
+state 5 rolls back without removing a file; active state 3 removes then rolls
+back; a failed removal does not roll back. Actual card/map mutation is a
+supplied boundary. Invalidate/refresh checks execute native control flow and
+verify parser-before-return and cached-metadata bypass. The existing
+inverted-playback still hook will forward every unrelated notice unchanged;
+the screenshot ID will bypass pose/pixel-shift bookkeeping and replay directly
+to the original consumer after successful reparse.
+
+**Decision:** proceed to the original stage 2; a camera observation probe is
+not needed to choose these argument shapes or lifecycle ordering. Physical
+allocation, storage/cache behavior, JPEG acceptance and immediate listing
+still require the camera, and no camera run or staging is authorized here.
+
 ## Checks before the camera (December 11, 2026)
 
 - **Build:** `tools/build_z7_lcd_volatile.py --screenshot`, see the table

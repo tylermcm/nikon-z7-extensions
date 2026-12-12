@@ -21,6 +21,9 @@ Nikon stores it:
 - every attempt adds one line to A:\\Z7SL0001.LOG;
 - a layer with format other than 0, no pixels or out-of-range size is
   refused (status 3) and nothing is written.
+With --fast, directly relocates the same packet and supplies the still hook;
+it skips loader/display initialization and three unchanged live-view checks.
+JPEG encoding is covered by the host codec tests, storage by supplied services.
 No camera, no card.
 """
 import argparse,hashlib,io,json,struct,sys,time,traceback
@@ -41,7 +44,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--host',type=Path,required=True);p.add_argument('--module',type=Path,required=True)
     p.add_argument('--output',type=Path,required=True)
-    p.add_argument('--fast',action='store_true',help='Skip two unchanged full-screen live-view copy cases; exercise JPEG storage separately')
+    p.add_argument('--fast',action='store_true',help='Relocate the packet directly; skip unchanged loader/display initialization and two full-screen live-view cases')
     a=p.parse_args();t0=time.time()
     from prepare_flash_review import require_private_output
     out=require_private_output(a.output);out.parent.mkdir(parents=True,exist_ok=True)
@@ -68,7 +71,17 @@ def main():
     f.extra_prefixes=tuple(f.extra_prefixes)+OWN_FILES+(ARM,'A:'+chr(92)+'Z7SH','A:'+chr(92)+'Z7SL')
     f.u.mem_write(0xa238c1b4,struct.pack('<I',0x1005f757));f.u.mem_write(0xa238c140,struct.pack('<4I',*f.shutter_callbacks()))
     f.file_paths=PATHS+NEW;f.u.mem_write(SLOT,bytes(4));f.u.mem_write(BUSY,bytes(4))
-    assert f.call(h['symbols']['z7_module_load_once'],HOST_STATE)==8
+    if a.fast:
+        # Same packet relocation as the loader, with zero-filled BSS from Unicorn.
+        # Avoid clearing unrelated display/audio state under a Python hook per instruction.
+        base=0xa6000000;image=bytearray(packet[64:64+m['image_bytes']])
+        for off in m['relocations']:
+            struct.pack_into('<I',image,off,struct.unpack_from('<I',image,off)[0]+base)
+        f.u.mem_map(base,(m['image_bytes']+m['bss_bytes']+4095)&~4095);f.u.mem_write(base,bytes(image))
+        f.setword(48,base)
+        f.u.mem_write(0xa18d2750,struct.pack('<I',(base+symbols['z7_ip_still'])|1))
+    else:
+        assert f.call(h['symbols']['z7_module_load_once'],HOST_STATE)==8
     f.base=f.words()[12];f.symbols=symbols;f.setword(40,8)
     f.reply_addr=f.base+symbols['z7_vm_reply'];f.called_addr=f.base+symbols['z7_vm_d2_called']
     f.setup(f.base,symbols)

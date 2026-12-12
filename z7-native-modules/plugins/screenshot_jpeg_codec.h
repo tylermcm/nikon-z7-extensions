@@ -34,7 +34,7 @@ struct sj_jpeg {
 static const uint8_t sj_jpeg_zz[64]={
     0,1,8,16,9,2,3,10,17,24,32,25,18,11,4,5,12,19,26,33,40,48,41,34,27,20,13,6,7,14,21,28,
     35,42,49,56,57,50,43,36,29,22,15,23,30,37,44,51,58,59,52,45,38,31,39,46,53,60,61,54,47,55,62,63};
-/* T.81 Annex K.1 quantisation tables (quality 50), natural order. */
+/* T.81 Annex K.1 quantization tables (quality 50), natural order. */
 static const uint8_t sj_jpeg_base[2][64]={
     {16,11,10,16,24,40,51,61, 12,12,14,19,26,58,60,55, 14,13,16,24,40,57,69,56, 14,17,22,29,51,87,80,62,
      18,22,37,56,68,109,103,77, 24,35,55,64,81,104,113,92, 49,64,78,87,103,121,120,101, 72,92,95,98,112,100,103,99},
@@ -97,7 +97,7 @@ static void sj_jpeg_put(struct sj_jpeg *j,const uint32_t *code,uint32_t run,int3
 }
 
 /* One 8-point DCT pass in place. Output is sqrt(8) times the orthonormal
- * DCT; the two passes together give 8x the JPEG coefficient (the quantiser
+ * DCT; the two passes together give 8x the JPEG coefficient (the quantizer
  * divides by 8q). Q11 constants sqrt(2)cos(k pi/16); shift 9 then 13 keeps
  * two fraction bits between the passes. */
 static void sj_jpeg_dct(int16_t *b,uint32_t s,uint32_t shift)

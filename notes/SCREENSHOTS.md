@@ -26,14 +26,14 @@ README and release notes instead of emulator shots.
    Fn1 closes it. Releasing Fn1 first, or waiting more than 5 s, cancels.
    Holding AF-ON first and then pressing Fn1 also saves.
 4. On the shooting screen "Screenshot saved" shows for about 1.5 s after the
-   file is written (up to about a second later: the module worker writes
-   it). It is never in a picture: a press while it shows is ignored.
+   worker finishes saving. JPEG encoding and write time still need to be
+   measured on the camera. It is never in a picture: a press while it shows is ignored.
 5. Playback should list a native-numbered JPEG immediately after saving
    (not yet verified on the camera). The rear-screen JPEG is 2160x1440 with
    an embedded thumbnail and two MPF previews. A failed JPEG keeps the BMP;
    the attempt log records `jpeg=` and the complete `jpeg_id=`. Large EVF
    layers or the small fallback buffer may leave space for the BMP only.
-   Copy the `Z7SH*.BMP` and `Z7SL*.LOG` files to the PC. They open in any image viewer
+   Copy the `Z7SH*.BMP` and `Z7SL*.LOG` files to the PC. The BMPs open in any image viewer
    (720x480 for the rear screen, opaque, top row on top). Convert to PNG for
    the repository, e.g.
    `python -c "from PIL import Image;Image.open('Z7SH0001.BMP').convert('RGB').save('shot.png')"`.

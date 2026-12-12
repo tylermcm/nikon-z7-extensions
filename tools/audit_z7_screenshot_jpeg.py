@@ -10,7 +10,7 @@ def shot_fixture(parent,symbols):
     class ShotUnit(parent):
         jpeg_base=0;jpeg_bypass=False;jpeg_mode=False
         def hook(self,u,address,size,context):
-            if self.jpeg_base and self.jpeg_bypass and address==self.jpeg_base+symbols['z7_shot_save_jpeg']:
+            if self.jpeg_base and self.jpeg_bypass and address==((self.jpeg_base+symbols['z7_shot_save_jpeg'])&~1):
                 self.ret(4);return
             if self.jpeg_mode:
                 a=[u.reg_read(r) for r in (UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3)]

@@ -14,6 +14,7 @@ ZIG=ROOT/'.private/toolchain/zig-x86_64-windows-0.15.2/zig.exe'
 class ScreenshotJPEGTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        (ROOT/'.private/tests').mkdir(parents=True,exist_ok=True)
         cls.tmp=tempfile.TemporaryDirectory(dir=ROOT/'.private/tests')
         cls.directory=Path(cls.tmp.name);cls.exe=cls.directory/'codec.exe'
         subprocess.run([str(ZIG),'cc','-O2',str(ROOT/'tools/z7_screenshot_jpeg_host.c'),'-o',str(cls.exe)],check=True,capture_output=True)

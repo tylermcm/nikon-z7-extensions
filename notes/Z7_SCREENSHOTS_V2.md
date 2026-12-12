@@ -376,6 +376,70 @@ Five host codec tests pass; 41 compiled JPEG lifecycle checks pass against
 that exact packet with supplied native service results. Final stage-3
 validation is recorded separately below. No camera staging or access.
 
+## Stage 3: final fast checks and candidate
+
+| Final screenshot build | Value |
+| --- | --- |
+| Command | `python tools/build_z7_lcd_volatile.py --screenshot --output .private/builds/shotjpeg-final-04` |
+| Module | `.private/builds/shotjpeg-final-04/Z7APP.BIN` in this worktree |
+| Bytes | 161,220 |
+| SHA-256 | `8a5164871813244bc5b607eca807f52aaa15636c7a844d4717da4058a80c4670` |
+| Reproducibility | Builder's repeated compile/pack passes; final packet also equals `shotjpeg-03` byte for byte. |
+
+- **Stock lifecycle:** 37/37, `.private/research/dcf-full-audit-02.json`.
+  The original C 3.80 normal JPEG saver, wrappers, finalizer, abort/rollback,
+  invalidation/refresh control and notification consumer execute; filesystem,
+  state/map storage, JPEG parser and index storage are supplied services.
+- **Exact compiled packet:** `tools/audit_z7_screenshot.py --fast`,
+  **66/66 in 22 s**, `.private/research/shotjpeg-audit-final.json`.
+  It checks BMP and input behavior, refusal/logging, the firmware guards,
+  fallback-buffer refusal and the compiled JPEG storage lifecycle. JPEG
+  streams are supplied to isolate storage/notification cost. It verifies
+  collisions and read-open errors never open/remove existing files, open
+  failures abort/release, short/error writes use the error finalizer once,
+  post-finalizer failures retain the identity, only the owned notice is
+  deferred, unrelated notices forward, and replay follows metadata parsing.
+- **Standalone compiled lifecycle:** 41/41,
+  `.private/research/compiled-jpeg-01.json`, same packet SHA. Directly
+  relocated packet with zero BSS and supplied services; no loader claim.
+- **Unit tests:** `python -m unittest discover tests`, **297 run, OK
+  (22 skipped)** in 103.6 s, `.private/research/shotjpeg-units.log`.
+  Five new host codec tests compile the exact MIT C header, decode the
+  main/thumbnail/previews with Pillow, check Exif/MPF offsets, 4:2:2,
+  orientation/3x mapping, single-buffer workspace bounds and cancellation.
+  The five codec tests also pass independently after the final test-harness
+  setup change (`.private/research/shotjpeg-codec-final.log`).
+- `git diff --check` passes. Graphify was refreshed locally after code
+  changes; output is ignored. Its existing extractor limitations remain;
+  it is a navigation graph, not correctness evidence.
+
+Fast audit command (the control host supplies the unchanged native image):
+
+```text
+python tools/audit_z7_screenshot.py --host C:/Users/Tyler/Documents/WonderLanternZ7/.private/builds/20261204-host-default-check-r2 --module .private/builds/shotjpeg-final-04 --output .private/research/NEW.json --fast
+```
+
+**Scope:** fast mode directly relocates the verified module packet and
+supplies the existing still-hook slot. It skips unchanged host-loader and
+unrelated display initialization, and three live-view checks using two
+full-size captures. The default audit retains its installed-loader path.
+The slow loader attempts in this continuation were stopped; there is no
+new installed-loader acceptance or full live-view regression claim here.
+The initial broader run's only failed fast check was a fixture hook comparing
+an odd Thumb symbol against an even instruction PC; masking the Thumb bit
+fixed the injected-error check, and the final 66-check run passes. No module
+change was needed for that fixture correction.
+
+**Camera checks still needed:** native DCF numbering and folder rollover on
+real storage, actual JPEG/Exif/MPF acceptance and immediate playback listing,
+zoom/thumbnail behavior, native cache/task behavior, write time, orientation
+on each source and EVF/fallback workspace behavior. No camera/card access,
+probe profile, staging, firmware download, flashing or push occurred. The
+conditional observation probe was unnecessary because Stage A settled the
+argument shapes and ownership/order; it was not silently substituted for
+an implementation. The existing BMP remains the exact reference if the JPEG
+fails. This candidate is an offline build, not installation/recovery clearance.
+
 ## Historical v2 checks before playback JPEG (December 11, 2026)
 
 - **Build:** `tools/build_z7_lcd_volatile.py --screenshot`, see the table
@@ -411,7 +475,7 @@ validation is recorded separately below. No camera staging or access.
 | Size | 153,400 bytes |
 | SHA-256 | `6147629741fb2d57779afae87f970880dff84862c57376d56ceb65909b7ec28e` |
 
-## Camera test
+## Historical v2 camera plan (not performed)
 
 1. Card: the clean card with `Z7APP.BIN` from the build above and an empty
    `Z7SHOT.ON` at the root.

@@ -112,6 +112,9 @@ static uint32_t readout_release(readout_ownership words)
     z7_readout_active = 0;
     return changed;
 }
+#ifdef Z7_SUBJECT_TRACK
+#include "../plugins/subject_track.h"   /* a16 runtime; subject_track_menu.h includes it again for the row */
+#endif
 static void readouts_before(void)
 {
 #ifdef Z7_AF_BUTTONS_MENU
@@ -122,6 +125,9 @@ static void readouts_before(void)
 #endif
 #ifdef Z7_AF_AREA_ROLES
     z7_afr_tick();  /* f2 AF-area roles: hold and release */
+#endif
+#ifdef Z7_SUBJECT_TRACK
+    z7_stk_gui();   /* a16: raise Nikon's tracking reticle in AF-C Auto-area */
 #endif
 #ifdef Z7_SETTINGS_DISP_PROBE
     readout_sync_preset();

@@ -5,9 +5,11 @@ puts the same setting on its newer Z bodies (Z8, Z9, Zf, Z6III). Where no Nikon 
 Nikon logically would. Nothing is a child of an unrelated page. This retires the module's own Custom
 Settings group **h Display settings** and its **Extras** page.
 
-Status: **built and QEMU-checked, not staged, not camera-tested** (`--native-placement`, module
-61f78f9a, branch `claude/native-menu-placement` from `4ead213`). See "What the build does" below for
-what is in it and what is still open.
+Status: **built and QEMU-checked, not staged, not camera-tested** (`--wonderlantern`, module
+57264e90, branch `claude/native-menu-placement` from `4ead213`). Decisions 1-6 are in; decision 7 (f2
+roles) is researched and half-written on `claude/f2-af-area-roles-wip`, not in this build. See "What
+the build does" for what is in it, "Choices made for the owner" for calls taken without asking, and
+"Still open" for the rest.
 
 ## Decisions
 
@@ -63,12 +65,19 @@ compiles `z7-native-modules/plugins/lcd_native_placement_checkpoint.c`: every #1
 commit of this line kept the other profiles byte for byte; the later menu fixes (pressed look, code
 asterisks) are in shared code, so older profiles such as `--raw-menu` change with them.
 
-Checked in QEMU (probe in `.private/research/20261209-native-placement/probe`, part `np5`, 13 checks):
-every row publishes, Setup > Shutter sound opens its page and returns, Volume steps, d14-d16 step,
-d17 opens Display 1-4 and its item pages, and Reset custom settings puts d14-d17 back.
-`tools/audit_z7_type_a_horizon.py` covers the Type A and compact histogram painters and the d14/d15
-style file; its worker ticks now map zero pages where other workers read camera RAM the fixture
-lacks (a15 reads its AF slots).
+Checked in QEMU (probe in `.private/research/20261209-native-placement/probe`):
+- part `np5`: every row publishes, Setup > Shutter sound opens its page and returns, Volume steps,
+  d14-d16 step, d17 opens its Display and item pages, Reset custom settings puts d14-d17 back;
+- part `np6`: a15/d14/d17 asterisks on and off, the a13/d8/f7 pressed look gone after OK on a15, d9,
+  f8/f9, Display 5 checks out and back in;
+- part `np7`: DISP with Display 1 custom runs Display 1-4, the information display, Display 1; with
+  Display 5 unchecked, Display 4 wraps to Display 1.
+
+Offline audits on 57264e90: `audit_z7_type_a_horizon.py` 54/54 (its worker ticks map zero pages
+where other workers read camera RAM the fixture lacks: a15 reads its AF slots),
+`audit_z7_iso_double_press.py` 127/127 (its row layout now knows d14-d17), `audit_z7_af_on_function.py`
+149/149. `audit_z7_wide_af_detect.py` and `audit_z7_subselector_nav.py` stop on files their fixture
+does not know; they do the same on the pre-placement combined build 452dcffd (single-feature audits).
 
 - **No h group.** The Custom Settings overview ends at g again, and the Extras page is gone.
 - **d14-d17** follow d13 in Starlight's copy of Nikon's list (`plugins/native_display_menu.h`):
@@ -122,16 +131,31 @@ lacks (a15 reads its AF slots).
   and Nikon's saved Setup cursor below Beep options lands one row off if the module is not loaded
   (Nikon clamps an out-of-range row, QEMU-checked).
 - Reset custom settings resets d14-d17 only. The module's older Custom Settings rows (a14, a15, d9,
-  d13, f8-f10) keep their own values, as before; Setup > Reset all settings leaves every module file.
-- Display 5's routing was audited offline in November (54 routing checks) but never camera-tested;
-  it only runs while some Display is custom and Display 5 is checked.
+  d13, f8-f10) keep their own values, as before. Setup > Reset all settings also resets Nikon's
+  Custom Settings but is not hooked: it leaves every module file (the camera restarts in that handler).
+- Display 5's routing was audited offline in November and walked in QEMU now, but never on the camera,
+  and QEMU does not draw Nikon's information display, so its look there is unchecked.
 - Photo highlights are not in the combined build, so there is no d item for them.
+- Decision 6: Nikon's Z6III applies the shutter sound to the electronic shutter only; not checked here.
+- **Decision 7, f2 roles: not in this build.** Research done
+  (`.private/research/20261209-native-placement/f2-roles/FINDINGS.md`: both roles fit Nikon's own
+  lists for Fn1, Fn2, AF-ON and sub-selector center, movie record gets "AF-area mode" only, rows go
+  before None, 35/35 QEMU checks on copies). The module code (`af_area_roles.h`,
+  `af_area_roles_menu.h`, hooks) is on `claude/f2-af-area-roles-wip` (f869ce3), unbuilt: its writer
+  stopped at a file-write prompt nobody could answer. Until it lands, the old AF-area buttons stay
+  where they were (precap line only, not in `--wonderlantern`).
 
-## Open before building
+### Choices made for the owner
 
-- Decision 7 needs Nikon's f2 role tables copied and extended, as the Custom Settings list copy does
-  for a14 and d9. Research first; the other port's Extras page stays until it works.
-- Decision 6: Nikon's Z6III applies the shutter sound to the electronic shutter only; check what ours does.
+Taken without asking (the owner asked for everything at once); each is easy to change.
+- d14 values "B"/"A" (Type B / Type A in full is 95 px, over the 75 px value column); d15 "Full"/"Small".
+- Display 5 is check-only (Nikon's information display has no items to choose).
+- Reset custom settings resets d14-d17 only; a14, a15, d9, d13, f8-f10 keep theirs.
+- The changed-setting mark on the module's text codes is a "*" in front of the code (Nikon's own codes
+  are images with a raised "*"); a15, d14 at Type A, d15 at Small, d16 ON, d17 while a Display is
+  custom.
+- If Display 5 cannot start, DISP goes on to the next checked Display rather than to Nikon's cycle.
+- Shared menu code changed, so older profiles (`--raw-menu` c0db055c) build differently than before.
 
 ## Sources
 

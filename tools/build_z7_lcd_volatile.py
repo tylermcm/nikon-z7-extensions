@@ -560,11 +560,11 @@ def main():
                                      native_placement_rows=['d14 Virtual horizon type','d15 Histogram size','d16 Battery percentage',
                                                             'd17 Custom monitor shooting display (Display 1-5)',
                                                             'Setup: Shutter sound after Beep options (Volume, Type)',
-                                                            'f2 Custom control assignment: AF-area mode, AF-area mode + AF-ON (before None)'],
+                                                            'f2 Custom control assignment: AF-area mode (before None; + AF-ON deferred)'],
                                      native_placement_reset='Reset custom settings (page 0x126 Yes) also resets d14-d17 and the f2 AF-area roles',
                                      native_placement_label_slots=list(range(201,214)),
                                      native_placement_removed=['h Display settings (Custom Settings overview)','Extras page'],
-                                     af_area_roles=True,af_area_roles_file='Z7AFR.DAT',af_area_roles_default='no button has a role',
+                                     af_area_roles=True,af_area_roles_plus_af_on=False,af_area_roles_file='Z7AFR.DAT',af_area_roles_default='no button has a role',
                                      af_area_roles_buttons=['Fn1','Fn2','AF-ON','sub-selector center','movie record (AF-area mode only)'],
                                      af_area_roles_label_slots=[212,213],af_area_roles_ids=[0x7c21,0x7c29],
                                      af_area_roles_input='switch words polled each shooting-display update (read only); photo shooting screen only')

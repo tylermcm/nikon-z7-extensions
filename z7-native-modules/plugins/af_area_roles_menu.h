@@ -333,8 +333,9 @@ static uint32_t afr_choose(uint32_t area)
 {
     uint32_t b = (afr_pending & 0xffu) - 1u, kind = afr_pending >> 8;
     if (b >= AFR_BUTTONS || !kind || kind > afr_copies[b].kinds || area >= AFR_AREAS) return 0;
+    if (F(0x104065b1u, uint32_t, uint32_t, uint32_t)(z7_afr_property[b], afr_role(kind)) != 1u ||
+        z7_af_get(z7_afr_property[b]) != afr_role(kind)) return 0;
     z7_afr_set(b, kind, area);
-    F(0x104065b1u, uint32_t, uint32_t, uint32_t)(z7_afr_property[b], afr_role(kind));
     afr_images(b);
     ++z7_afr_choices;
     return 0;
@@ -441,7 +442,7 @@ static uint32_t afr_prepare_list(uint32_t b)
         if (AFR_H(d->table + 20u * r) != id || AFR_H(d->table + 20u * r + 0x10u) != r / AFR_PAGE_ROWS ||
             AFR_H(d->table + 20u * r + 0xcu) < 0x13cu || AFR_H(d->table + 20u * r + 0xcu) > 0x140u) return 8;
     }
-    c->kinds = d->af_on_row ? 2u : 1u;
+    c->kinds = 1u; /* + AF-ON is deferred pending native activation evidence. */
     c->first = none; c->count = n + c->kinds;
     const uint32_t own_open[2] = {(uint32_t)(uintptr_t)afr_open_area, (uint32_t)(uintptr_t)afr_open_area_af_on};
     /* Event copies. Our rows: None's list with OK/right/touch opening the
@@ -567,7 +568,7 @@ static uint32_t afr_prepare_areas(void)
     afr_zero_callbacks[0] = (uint32_t)(uintptr_t)afr_zero_enter;
     return 0;
 }
-static uint32_t afr_prepare(void)
+__attribute__((noinline,used)) static uint32_t afr_prepare(void)
 {
     for (uint32_t i = 0; i < sizeof(afr_code) / sizeof(afr_code[0]); ++i)
         if (W(afr_code[i][0]) != afr_code[i][1]) return 0x100u + i;
@@ -597,6 +598,7 @@ static void z7_afr_menu_publish(void)
     W(AFR_BUTTON_LIST + 40) = (uint32_t)(uintptr_t)afr_bl_meta;
     __asm__ volatile("dmb sy" ::: "memory");
     W(AFR_BUTTON_LIST + 16) = (uint32_t)(uintptr_t)afr_bl_callbacks;
+    afr_previous = afr_buttons_now(); /* A button held at load needs a fresh press. */
     __atomic_store_n(&z7_afr_ready, 1u, __ATOMIC_RELEASE);
 }
 #endif

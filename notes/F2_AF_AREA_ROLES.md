@@ -1,0 +1,69 @@
+# Original Nikon Z7 C 3.80: AF-area mode in f2
+
+Independent MIT work, owner decision 7. The branch merges local main at
+`22930b0`, retaining its subject tracking, composition reference, screenshot
+and splash source work. `--wonderlantern` remains the combined profile.
+
+## Stage 1: AF-area mode
+
+The five native assignment lists (Fn1, Fn2, AF-ON, sub-selector center,
+movie record) have an **AF-area mode** role immediately before None. OK or
+right opens Nikon's six area choices. Choosing one assigns Nikon's None
+value and saves our role separately in `A:\Z7AFR.DAT`. The f2 button overview
+shows the chosen area icon and role name; re-entry selects our role. Choosing
+None or a different native role disables the module assignment. Reset custom
+settings also clears it. No role is enabled by default.
+
+Only a fresh press on the photo shooting screen acts. The GUI polls the
+switch words once per display update, applies the selected area through
+Nikon's checked property path, and restores the previous area on release or
+loss of context. AF-S excludes Dynamic-area; AF-C excludes Pinpoint; manual
+focus and unknown focus modes decline. A different area selected elsewhere
+is preserved. Failed or currently unavailable restoration remains pending
+and blocks another hold until it can finish or an external change supersedes
+it. Pixel-shift activity blocks activation. Very short presses can be missed.
+
+This is five native Z7 buttons, not a port of the Z 7II's additional-button
+framework. The read-only Z 7II MIT reference informed the None-assignment
+constraint; its addresses were not reused.
+
+### Z7 evidence
+
+Stock C 3.80 was extracted locally from the existing private container.
+Stock MAIN SHA-256:
+`e6df1764323fb1c287159dd3ce1c84ac93c72b96ba6eb09c070295c093fecbff`.
+
+| Button | f2 property | Role page | None row | Switch word / mask |
+|---|---|---|---|---|
+| Fn1 | 0x1048 | 0x162 | 41 | 0xA1F90AA4 / 0x4000 |
+| Fn2 | 0x104C | 0x165 | 41 | 0xA1F90ACC / 0x4000 |
+| AF-ON | 0x1050 | 0x168 | 9 | 0xA1F90AA4 / 0x200000 |
+| Sub-selector center | 0x1054 | 0x16C | 22 | 0xA1F90ACC / 0x8000 |
+| Movie record | 0x1057 | 0x16E | 24 | 0xA1F90AB8 / 0x2000 |
+
+These are original-Z7 bindings from `AF_SHORTCUT_RESEARCH.md` and private
+`20261209-native-placement/f2-roles/` research (stock disassembly,
+`fingerprints.json`, native QEMU tables and the 35-check insertion probe).
+Every relied-on menu/code fingerprint is checked before publication. A
+mismatch leaves the stock lists and runtime inactive. Page zero is borrowed
+only for the value page and returned to the other module pages afterward.
+
+### Fast checks
+
+Stage-1 build: `.private/builds/f2-stage1c/Z7APP.BIN`, 150,488 bytes,
+SHA-256 `24a72f11eb20f4fc17739eebe67a09c60841b5f6342686e45d2515a1add15fb3`;
+two compilations were byte-identical.
+
+- `tools/audit_z7_af_area_roles.py`: 11 compiled ARM/Unicorn tests pass on
+  this exact module (five buttons, focus restrictions, context/assignment,
+  external changes, reset, restore retry, persistence, reserved-kind refusal).
+  Services and switch states are supplied, not physical inputs.
+- Existing `tools/audit_z7_af_on_function.py`: 149 checks pass, including
+  exact combined-module dispatcher behavior and 54 stock fingerprints.
+- Root `unittest discover -s tests -q`: 303 tests, OK, 22 skipped; 62.5 s.
+  The 11 new compiled tests ran with `Z7_F2_MODULE` set. This is not the
+  complete pixel/capture/display gate suite.
+- Local Graphify code extraction refreshed; generated graph stays ignored.
+
+QEMU pictures and exact final artifact are recorded in stage 3 below.
+No physical camera/card, update acceptance, flash writer or recovery was tested.

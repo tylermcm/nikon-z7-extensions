@@ -8,9 +8,9 @@
  *   kind 1 "AF-area mode": Nikon's role is None (0). While the button is held
  *     on the photo shooting screen the AF-area mode is the chosen one; on
  *     release the earlier mode comes back.
- *   kind 2 "AF-area mode + AF-ON": Nikon's role is AF-ON (8), so Nikon starts
- *     and stops AF itself; the module only switches the mode while held.
- *   The movie-record button's list has no AF-ON role: kind 1 only.
+ *   kind 2 is reserved for "AF-area mode + AF-ON" and rejected in this build.
+ *     The stock assignment value alone does not prove area-before-AF activation.
+ *   Every supported button exposes kind 1 only.
  * A kind acts only while Nikon's property still holds its role (0 or 8); a
  * different role chosen in f2 clears it (af_area_roles_menu.h).
  *
@@ -78,16 +78,16 @@ static uint32_t afr_valid(uint32_t s)
 {
     if (s >> (AFR_BITS * AFR_BUTTONS)) return 0;
     for (uint32_t b = 0; b < AFR_BUTTONS; ++b)
-        if (afr_kind(s, b) > AFR_AREA_AF_ON || afr_area(s, b) >= AFR_AREAS) return 0;
+        if (afr_kind(s, b) > AFR_AREA || afr_area(s, b) >= AFR_AREAS) return 0;
     return afr_kind(s, AFR_MOVIE) != AFR_AREA_AF_ON;
 }
-static uint32_t afr_role(uint32_t kind) { return kind == AFR_AREA ? AFR_ROLE_NONE : AFR_ROLE_AF_ON; }
+static uint32_t afr_role(uint32_t kind) { (void)kind; return AFR_ROLE_NONE; }
 static uint32_t afr_state(void) { return __atomic_load_n(&z7_afr_state, __ATOMIC_ACQUIRE); }
 /* The button's kind while Nikon's property still holds its role, else 0. */
 static uint32_t afr_checked(uint32_t b)
 {
     uint32_t k = afr_kind(afr_state(), b);
-    return k && z7_af_get(z7_afr_property[b]) == afr_role(k) ? k : 0;
+    return k == AFR_AREA && z7_af_get(z7_afr_property[b]) == AFR_ROLE_NONE ? k : 0;
 }
 /* As afr_checked, once the f2 rows are published (z7_afr_ready). */
 static uint32_t z7_afr_active(uint32_t b)
@@ -102,7 +102,7 @@ static void z7_afr_set(uint32_t b, uint32_t kind, uint32_t area)
 /* f9 (af_on_function.h, input task) stands aside while the AF-ON button
  * has a role here. */
 static uint32_t z7_afr_owns_af_on(void) { return z7_afr_active(AFR_AF_ON) != 0; }
-static uint32_t z7_afr_matches(void)
+__attribute__((noinline,used)) static uint32_t z7_afr_matches(void)
 {
     for (uint32_t i = 0; i < sizeof(z7_afr_stock) / sizeof(z7_afr_stock[0]); ++i)
         if (AFR_W(z7_afr_stock[i][0]) != z7_afr_stock[i][1]) return 1u + i;
@@ -176,12 +176,13 @@ static uint32_t afr_shooting(void)
 static void afr_restore(void)
 {
     uint32_t applied = afr_applied_area, saved = afr_saved_area;
-    afr_applied_area = 0;
-    if (!applied || z7_af_get(AF_PROP_AREA) != applied - 1u || saved == applied - 1u) return;
-    if (z7_af_area_apply(saved) == AF_APPLY_SET) ++z7_afr_restored;
+    if (!applied) return;
+    if (z7_af_get(AF_PROP_AREA) != applied - 1u || saved == applied - 1u) { afr_applied_area = 0; return; }
+    if (z7_af_area_apply(saved) == AF_APPLY_SET) { afr_applied_area = 0; ++z7_afr_restored; }
+    /* Keep the debt on a refusal or failed readback; retry before another hold. */
 }
 /* GUI task, once per shooting-display update. */
-static void z7_afr_tick(void)
+__attribute__((noinline,used)) static void z7_afr_tick(void)
 {
     if (!__atomic_load_n(&z7_afr_ready, __ATOMIC_ACQUIRE)) return;
     z7_afr_release();
@@ -189,8 +190,9 @@ static void z7_afr_tick(void)
     afr_previous = now;
     uint32_t held = z7_afr_held;
     if (held) {
-        if (now & (1u << (held - 1u))) return;
+        if ((now & (1u << (held - 1u))) && z7_afr_active(held - 1u) && afr_shooting()) return;
         afr_restore();
+        if (afr_applied_area) return;
         __atomic_store_n(&z7_afr_held, 0u, __ATOMIC_RELEASE);
         return;
     }
@@ -209,7 +211,7 @@ static void z7_afr_tick(void)
 }
 /* Custom Settings > Reset custom settings (native_display_menu.h ncr_yes):
  * every button back to OFF. Nikon's reset sets the f2 roles itself. */
-static void z7_afr_reset(void)
+__attribute__((noinline,used)) static void z7_afr_reset(void)
 {
     __atomic_store_n(&z7_afr_state, AFR_DEFAULTS, __ATOMIC_RELEASE);
     ++z7_afr_resets;
@@ -239,7 +241,7 @@ static void z7_afr_prepare(void)
     afr_saved = afr_observed = afr_state();
 }
 /* Resident worker: save a changed state once it has been stable for two ticks. */
-static void z7_afr_worker(void)
+__attribute__((noinline,used)) static void z7_afr_worker(void)
 {
     uint32_t s = afr_state();
     if (!afr_valid(s) || s == afr_saved) return;

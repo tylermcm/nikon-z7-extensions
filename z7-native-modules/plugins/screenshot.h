@@ -93,6 +93,7 @@ volatile uint32_t z7_shot_buffer_bytes;
 volatile uint32_t z7_shot_hooked;              /* 1 once subselector_nav.h wrapped the input word */
 static uint32_t z7_shot_checked, z7_shot_held=1u, z7_shot_poll_held=1u, z7_shot_next=1u;
 static uint32_t z7_shot_started, z7_shot_confirmed;
+static volatile uint32_t z7_shot_popup_hidden;   /* clock when the text was last hidden, |1 */
 static uint32_t z7_shot_file_bytes, z7_shot_file_w, z7_shot_file_h;
 static uint8_t *z7_shot_file;                  /* header at +0, pixels at +122 (word aligned) */
 static uint32_t z7_shot_capacity;              /* pixel bytes the buffer holds */
@@ -161,7 +162,7 @@ enum { SHOT_RING=8u, SHOT_LOG_LIMIT=16384u };
 static struct { volatile uint32_t ready; struct z7_shot_attempt record; } z7_shot_ring[SHOT_RING];
 static volatile uint32_t z7_shot_ring_head, z7_shot_ring_tail, z7_shot_log_dropped;
 static _Alignas(64) char z7_shot_log[SHOT_LOG_LIMIT];
-static uint32_t z7_shot_log_size, z7_shot_log_next=1u, z7_shot_log_dirty;
+static uint32_t z7_shot_log_size, z7_shot_log_next=1u, z7_shot_log_dirty, z7_shot_log_named;
 static char z7_shot_log_path[]="A:\\Z7SL0000.LOG";
 /* Several producers (input task, worker): reserve a slot, fill, publish. */
 static void z7_shot_push(struct z7_shot_attempt *a, uint32_t result)
@@ -229,7 +230,7 @@ static void z7_shot_log_flush(void)
         if (z7_shot_log_size>SHOT_LOG_LIMIT-512u) {
             /* This file is full: write it once more, then start the next. */
             if (z7_shot_log_dirty) break;
-            z7_shot_log_size=0; z7_shot_log_path[3]=0;
+            z7_shot_log_size=0; z7_shot_log_named=0;
         }
         z7_shot_format(&z7_shot_ring[slot].record);
         __atomic_store_n(&z7_shot_ring[slot].ready,0u,__ATOMIC_RELEASE);
@@ -237,8 +238,8 @@ static void z7_shot_log_flush(void)
         z7_shot_log_dirty=1;
     }
     if (!z7_shot_log_dirty) return;
-    if (z7_shot_log_path[3]!='Z') {          /* pick a new file name */
-        z7_shot_log_path[3]='Z';
+    if (!z7_shot_log_named) {                /* pick a new file name */
+        z7_shot_log_named=1;
         uint32_t found=0;
         for (uint32_t n=z7_shot_log_next;n<=9999u && !found;++n) {
             uint32_t v=n;
@@ -412,7 +413,10 @@ static void z7_shot_trigger(uint32_t source, uint32_t now, uint32_t confirmed)
 {
     struct z7_shot_attempt a;
     z7_shot_begin(&a,source,now);
-    if (__atomic_load_n(&z7_shot_popup_visible,__ATOMIC_ACQUIRE)) { z7_shot_push(&a,SR_POPUP); return; }
+    uint32_t hidden=z7_shot_popup_hidden;
+    if (__atomic_load_n(&z7_shot_popup_visible,__ATOMIC_ACQUIRE) || (hidden && now-hidden<300u)) {
+        z7_shot_push(&a,SR_POPUP); return;   /* the text, or its erase, may still be on screen */
+    }
     uint32_t idle=SHOT_IDLE;
     if (!__atomic_compare_exchange_n(&z7_shot_job,&idle,SHOT_COPYING,0,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE)) {
         z7_shot_push(&a,SR_BUSY); return;
@@ -550,6 +554,7 @@ __attribute__((noinline,used)) static void z7_shot_after_paint(void)
                 SHOT_F(0x103fb32fu,uint32_t,uint32_t,uint32_t)(z7_shot_popup_object,0);
                 SHOT_W(z7_shot_popup_object+0x44u)=SHOT_W(0xa201e3b4u+0x44u)=1;
             }
+            z7_shot_popup_hidden=now|1u;
             __atomic_store_n(&z7_shot_popup_visible,0u,__ATOMIC_RELEASE);
         }
         return;

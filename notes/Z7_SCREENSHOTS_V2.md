@@ -106,6 +106,56 @@ Then adapt `pixel_merge_jpeg.h` (MIT; 4:2:0 only today, 16-bit input) to
 8-bit 4:2:2 with a 3x main image, a thumbnail and MPF previews, streaming
 into the buffer tail.
 
-## Checks before the camera
+## Checks before the camera (December 11, 2026)
 
-See `notes/SCREENSHOTS.md` for the audit results and the camera test steps.
+- **Build:** `tools/build_z7_lcd_volatile.py --screenshot`, see the table
+  below. It is reproducible. No other profile includes `screenshot.h`. The
+  two shared edits (`subselector_nav.h`, `comp_ref.h`) are behind
+  `#ifdef Z7_SCREENSHOT`, so other builds compile the same code as before.
+- **Audit:** `tools/audit_z7_screenshot.py` (installed host loader, Unicorn,
+  synthetic layer): **27/27 checks passed** (883 s; output `.private/audits/shot-v2c.json`). Most checks use a 96x64 layer, because
+  every emulated instruction is hooked and a full layer takes minutes. The
+  live-view check uses the full 720x480.
+- **Unit tests:** `python -m unittest discover tests`: 292 run, OK (22
+  skipped).
+- **QEMU (assisted, stock host built from this tree):** a small probe module
+  (`.private/research/shot-v2-qemu/`, never staged) compiles this
+  `screenshot.h` with f10's input-word wrapper. The full NEFX-line build is
+  too busy for the walk tool. The f10 hook installed (`z7_ssn_installed` = 1,
+  no refused fingerprint). Steps: MENU opened the Playback menu, then the
+  original Fn1 key event was pressed. The input hook took the attempt
+  (`src=hook kind=menu sel=2 w=720 h=480 order=bottom_up output=1
+  lv=not_shoot`). The frozen buffer read back from guest memory **equals the
+  emulator's screen in all 345,600 pixels** (no channel differs by more than
+  24). In QEMU Fn1 did not close the menu. That is emulator behavior, not
+  camera evidence. The walk presses and releases each key, so the attempt
+  ended `fn_released`, as designed. Copy time in QEMU was 4.2 s of emulated
+  clock; QEMU is not real time.
+- **Not checked:** the save on the camera, the popup (QEMU has no HUD pass
+  in the probe, Unicorn has no GUI), the live-view registers on the camera,
+  the EVF, the playback screen's row order and the real copy time.
+
+| Build | |
+| --- | --- |
+| Output | `.private/builds/shot-v2c/Z7APP.BIN` (worktree) |
+| Size | 153,400 bytes |
+| SHA-256 | `6147629741fb2d57779afae87f970880dff84862c57376d56ceb65909b7ec28e` |
+
+## Camera test
+
+1. Card: the clean card with `Z7APP.BIN` from the build above and an empty
+   `Z7SHOT.ON` at the root.
+2. Menu: open MENU (for example Photo shooting), press Fn1, keep holding it,
+   press AF-ON. Note whether Fn1 closed the menu. Expect `Z7SH0001.BMP` to
+   show the menu upright.
+3. Shooting screen, photo mode, rear monitor: frame something colorful, then
+   Fn1, then AF-ON. Expect "Screenshot saved" for about 1.5 s and a BMP with
+   the live image under the overlays. If the image is black under the
+   overlays, the log line says why (`lv=`).
+4. Playback: show a photo, then Fn1 + AF-ON. Expect the overlays on black
+   with no photo, upright.
+5. Optional: the same in the EVF (expect overlays on black), and "hold
+   AF-ON, then press Fn1".
+6. Bring back every `Z7SH*.BMP` and `Z7SL*.LOG`. The log gives `kind`,
+   `order`, `copy_ms` and every live-view register value. If one kind comes
+   out upside down, flip its entry in `z7_shot_bottom_up[]` and rebuild.

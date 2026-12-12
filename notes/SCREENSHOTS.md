@@ -1,37 +1,45 @@
 # On-camera screenshots (developer tool)
 
-Status: **built, offline audit only. Not run on the camera.**
+Status: **version 2 built, offline audit and QEMU only. Not run on the camera.**
+Version 1 (December 9) was never run on the camera either. What changed and
+why: [Z7_SCREENSHOTS_V2.md](Z7_SCREENSHOTS_V2.md).
 
 Takes a picture of the camera's own screen: the menus, the module's rows in
 Nikon's lists and the shooting-screen overlays, exactly as Nikon's code drew
-them. Use it for the README and release notes instead of emulator shots.
+them, with the live image underneath on the shooting screen. Use it for the
+README and release notes instead of emulator shots.
 
 | | |
 | --- | --- |
-| Module | `Z7APP.BIN`, 147,092 bytes, SHA-256 `619d1e6fa958078524659e23eed24be782d35f7193662df16e9ff9f0e43fec17` |
+| Module | `Z7APP.BIN`, see the latest build in the v2 notes |
 | Build | `tools/build_z7_lcd_volatile.py --screenshot --output .private/builds/NEW` |
 | Base | the composition-reference build (`--comp-ref-d18`: native placement, a16, d18) |
-| Source | `lcd_screenshot_checkpoint.c`, `screenshot.h` |
-| Card files | `Z7SHOT.ON` (any content) to arm it; screenshots `Z7SH0001.BMP`, `Z7SH0002.BMP`, ... |
+| Source | `lcd_screenshot_checkpoint.c`, `screenshot.h` (input hook in `subselector_nav.h`, popup in the `comp_ref.h` paint chain) |
+| Card files | `Z7SHOT.ON` (any content) to arm it; screenshots `Z7SH0001.BMP`, ...; log `Z7SL0001.LOG`, ... (one per power-on) |
 
 ## Use it
 
 1. Put an empty file named `Z7SHOT.ON` at the card root, next to `Z7APP.BIN`.
 2. Power on. Go to the screen you want.
-3. Hold **Fn1** and **AF-ON** together. One press of the pair saves one
-   screenshot; keep them held and nothing more is saved. Release and press
-   again for the next one.
-4. Copy the `Z7SH*.BMP` files to the PC. They open in any image viewer
-   (720x480 for the rear screen). Convert to PNG for the repository, e.g.
-   `python -c "from PIL import Image;Image.open('Z7SH0001.BMP').save('shot.png')"`.
-5. Remove `Z7SHOT.ON` when done: without it the module never looks at the
-   buttons and the feature is off.
+3. Press and hold **Fn1**, then press **AF-ON** within 5 seconds. The
+   screen is frozen at the moment Fn1 goes down, so a menu is saved even if
+   Fn1 closes it. Releasing Fn1 first, or waiting more than 5 s, cancels.
+   Holding AF-ON first and then pressing Fn1 also saves.
+4. On the shooting screen "Screenshot saved" shows for about 1.5 s after the
+   file is written (up to about a second later: the module worker writes
+   it). It is never in a picture: a press while it shows is ignored.
+5. Copy the `Z7SH*.BMP` files to the PC. They open in any image viewer
+   (720x480 for the rear screen, opaque, top row on top). Convert to PNG for
+   the repository, e.g.
+   `python -c "from PIL import Image;Image.open('Z7SH0001.BMP').convert('RGB').save('shot.png')"`.
+6. Remove `Z7SHOT.ON` when done. Without it the module never looks at the
+   buttons, allocates nothing and the feature is off.
 
-If Fn1 or AF-ON has a Nikon function that acts on the screen you want, it
-acts as usual; pick a moment where that doesn't matter (in menus neither
-button does anything).
+Fn1 and AF-ON keep their Nikon functions. AF-ON may start focusing on the
+shooting screen; that does not disturb the picture, which was frozen at the
+Fn1 press.
 
-## How it works
+## How it works (version 1; version 2 changes this, see the v2 notes)
 
 Nikon's display registry (`0xA180AD84`) names the selected screen layer:
 its pixel address, size and format. The rear screen's GUI layer is 720x480
@@ -44,7 +52,7 @@ on. The live image is a separate layer and is not in the picture: shooting
 screens show the overlays on black. In the EVF the selected layer is the
 EVF's; any size up to 1280x1024 in format 0 is saved.
 
-## Verified before the camera
+## Version 1 (December 9): verified before the camera
 
 Cloud session, December 9, 2026:
 

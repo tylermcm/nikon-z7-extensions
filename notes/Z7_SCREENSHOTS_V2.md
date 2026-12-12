@@ -85,26 +85,162 @@ camera.
   detail. The worker formats and writes it; the input task only fills a
   small ring.
 
-## (d) Playback JPEG with DCF registration: not ported, blocked
+## (d) Playback JPEG with DCF registration: stage 1 research
 
-The Z 7II reserves a DCF identity with Nikon's card-specific allocator
-(operation 2, the same one ordinary photos use). That allocator holds the DCF
-mutex and advances native numbering. The Z 7II then writes through the file
-object, finalizes and refreshes the metadata. On the Z7 the repository maps
-only the back half of that path, by offline twinning
-(`notes/JPEG_PRECAPTURE_RESEARCH.md:76-85`): file object by id/path/release
-`0x103F7D6D`/`0x103F80CF`/`0x103F7A4D`, metadata invalidate `0x103F815B`,
-refresh `0x1035FE93`, rollback `0x1031DCD5`, finalizer `0x1026FADD`. None of
-these has run on the camera, because pre-capture never held a frame. **There
-is no Z7 equivalent of the allocator that reserves a fresh DCF number without
-a capture.** Writing a JPEG into the current DCIM folder under a guessed
-number risks a clash with Nikon's next photo or with its DCF database, so it
-is not done. Until the allocator is found and checked, version 2 saves only
-the exact BMP. Next steps: find the Z7 twin of the Z 7II's operation-2
-allocator (its callers sit next to the exposure id reserve `0x1031E397`).
-Then adapt `pixel_merge_jpeg.h` (MIT; 4:2:0 only today, 16-bit input) to
-8-bit 4:2:2 with a 3x main image, a thumbnail and MPF previews, streaming
-into the buffer tail.
+**December 11, 2026: allocator entry found; JPEG implementation remains
+blocked on the complete native file-object lifecycle.** No screenshot module
+code was changed in this stage. The old claim that no allocator twin was
+known is superseded below. Two old file-method addresses were incorrect;
+do not use the earlier table as a callable API.
+
+### Inputs and method
+
+Worktree `WonderLanternZ7-shotjpeg`, branch `claude/z7-screenshots-jpeg`,
+base `151f37f`. Read-only reference: the owner's MIT Z 7II code at
+`screenshots-pr` (`458e527de85dc8bf8fa1cb4c3e5f454218ec880c`), particularly
+`extensions/plugins/screenshots/playback.h`, plus the existing original-Z7
+pre-capture and pixel merge code. No GPL implementation was copied.
+
+The stock input is the existing private Z7 C 3.80 container, SHA-256
+`07cf19513ada5b770caec4cfc3531a6734c48aede28dcec037f0f8374ef441a2`.
+The repository's `extract_eg` decoder gives MAIN without its CRC, SHA-256
+`e6df1764323fb1c287159dd3ce1c84ac93c72b96ba6eb09c070295c093fecbff`.
+Private stock and toolchain access uses directory junctions in this worktree.
+Disassembly and decoded input remain in `.private/research/` here.
+The preexisting Graphify graph was consulted for `z7_pcp_path` and
+`z7_pcp_save`; source and the original instructions were checked directly.
+
+Existing writers are not an allocation precedent for screenshots:
+
+- `pixel_merge_job.h` reconstructs paths from the already captured NEFs'
+  DCF keys and uses the camera-tested plain file API. Its merged outputs
+  are not freshly reserved, registered playback JPEGs.
+- `precap.h` retains identities reserved by Nikon's capture pipeline. Its
+  save uses ordinary create/write/close, then optional invalidate/refresh;
+  it explicitly does not use the still-file finalizer. It cannot establish
+  the standalone screenshot writer's complete lifecycle.
+- `raw_probe.h` uses its own recorder file numbering. That numbering does
+  not reserve an ordinary still-photo DCF identity.
+
+Addresses below are Thumb entry pointers (odd), except call sites, which
+are instruction addresses (even). Confidence applies to the stated role
+and argument shape, not hardware behavior.
+
+### Card-specific allocator: high confidence at the entry boundary
+
+Z 7II `0x10507991` twins to **Z7 `0x1031E547`**, immediately after the
+current-card allocator at `0x1031E429`. Both entry variants lead to the
+same Z7 core `0x1031D4A7`. The card-specific entry is:
+
+```c
+uint32_t reserve(uint32_t card, uint32_t operation,
+                 void *flags, const void *date,
+                 const void *spec, void *result);
+/* r0..r3, then spec/result at caller SP+0 / SP+4. */
+```
+
+For a single JPEG, the reference shape is operation 2, `spec[0]=1`,
+format byte `spec+8=0`, and 64-bit byte count at `spec+16`. The Z7 size
+reader `0x10253C8B` confirms a 16-byte specification stride, format at
+`+8`, and size pair at `+16`. `flags` and `date` must both be nonnull even
+though operation-specific use of date still needs full-path validation.
+Success is **`0x04390080`**, not the Z 7II `0x043A0080`.
+
+The entry calls card context lookup `0x1031FCB1`, then takes the native
+DCF mutex with `0x10262FB3` at `0x1031E578`. It initializes result count,
+per-entry count and placeholder identity, snapshots the card context with
+`0x10251DBF`, calls the allocation core at `0x1031E5C8`, unlocks with
+`0x10262FFB` at `0x1031E5D0`, and invokes reservation publication
+`0x1031D639` only on success, at `0x1031E5E6`.
+
+**Result layout differs:** Z7's repeated result entries have a 16-byte
+stride (`0x1031D508`, `0x1031D652`), versus 12 bytes on Z 7II. The single
+result begins `{count, entry_count, id, ..., extra}` with the ID at `+8`;
+the Z7 wrapper also initializes `+16` to zero. A Z 7II result struct must
+not be copied unchanged.
+
+Cross-checking stock callers found direct card-specific calls at
+`0x1013C728` (operation 6), `0x10270734` (operation 5), `0x10310936`
+(operations 3/4), and `0x104118E4` (operation supplied by caller).
+The ordinary-photo path at `0x103108F8..0x10310902` supplies operation 2
+to the current-card entry `0x1031E429`, rather than directly calling the
+card-specific entry. This independently ties operation 2 to ordinary
+capture while preserving the distinction between the two wrappers.
+
+### Finalization and completion: corrected signatures
+
+| Role | Z7 C 3.80 | Evidence and confidence |
+| --- | --- | --- |
+| Object by DCF ID | `0x103F7D6D(id)` | Existing map confirmed; native wrapper takes file-object lock, calls lookup `0x103F7151`, unlocks. High. |
+| Object path | `0x103F80CF(object)` | Existing mapping retained; not executed in this stage. Medium. |
+| Prepare/open object | **candidate `0x103F7E21(object)`** | Structural twin of Z 7II `0x10567CAF`: command `0x301`, tail call `0x103F85B3`. The old `0x103F7E1D` points at `mov r0,r4` in the previous function's epilogue. Entry location high; complete open semantics unverified. |
+| Two write methods | **candidates `0x103F7F01`, `0x103F7F1D`** | Both dispatch through `0x103F7387`. Their literals select `0x1027C049` and `0x1027C3A3`, respectively. The old `0x103F7F07` lies inside a 32-bit instruction. Exact method/descriptor pairing and failure ownership still require validation. |
+| Release object | `0x103F7A4D(object)` | Existing map; called by the actual finalizer on both success and failure. High for the call relationship; release internals are a supplied probe boundary. |
+| Finish object size/state | `0x103F7E33(object, ignored, size_low, size_high)` | Actual finalizer invokes it; stores the 64-bit size at object `+0x18`, invokes the underlying file operation and object-state update. High argument shape; downstream behavior not executed. |
+| Still-file finalizer | **`0x1026FADD(object, id, size_low, size_high, status)`** | Five arguments, not Z 7II's three. Only direct caller found at `0x1026F89A`, loads ID from record `+0`, size pair from `+0x10`, and places write result/status at SP+0. High. |
+| Completion dispatch | `0x1027F8CD(event, payload)` | Finalizer calls at `0x1026FB58`; dispatcher loads callback word **`0xA18D2750`** and tail-calls it. High. |
+| Completion consumer | stock `0x104DB211` | Existing callback mapping; reads ID and flags and calls index path `0x102753D7`. Its full index/metadata ordering was not executed. Medium. |
+| Invalidate / reparse | `0x103F815B(object)` / `0x1035FE93(id)` | Existing pre-capture mappings, not revalidated end to end in this stage. Medium. |
+| Reservation rollback | `0x1031DCD5(id)` | Existing mapping; rollback under partial open/write/finalize has not been established by this stage. Medium. |
+
+For success (`status=0`), the finalizer passes the supplied 64-bit size to
+`0x103F7E33`, releases the object, checks the native card flush policy
+(`0x1031F0EF`), flushes via `0x103F7EFD` when required, then emits
+**`0x041E0002`**. Its stack payload is **three words / 12 bytes**:
+`{id, 1, 0}` for JPEG kind 0, `{id, 0, 0}` for kind 3. There is no
+Z 7II capture-context argument or `+0x2864` timestamp conversion here.
+Copying the Z 7II five-word deferred-notice buffer would over-read this
+Z7 stack payload.
+
+For nonzero status it calls `0x103F7B99(id)`, finishes with a zero size,
+releases, and suppresses the completion notice. A failed finish or required
+flush changes the return to 3 and also suppresses notification. Return 0
+therefore proves only that these native steps accepted their results;
+it does not establish successful metadata reparse or playback listing.
+
+### Executed checks and stage gate
+
+`tools/audit_z7_screenshot_dcf.py` executes the **original stock allocator
+entry and original stock finalizer**, including ID bitfield helpers, with
+supplied service boundaries. Run:
+
+```text
+python tools/audit_z7_screenshot_dcf.py --stock-main .private/research/z7-main.bin --output .private/research/dcf-entry-audit.json
+```
+
+**17/17 checks pass:** six-argument allocator forwarding; lock/core/unlock/
+publication order; initial result fields; ID at `+8`; null flags/date
+refusal before locking; core-error propagation without publication;
+five-argument finalizer; both halves of size; release before completion;
+three-word JPEG/kind-3 payloads; abort and completion suppression on write,
+finish and flush errors. The tool checks stock MAIN's SHA-256 first.
+
+**Evidence is not yet solid for enabling the complete writer. Stop after
+stage 1, as requested.** The tests supply the allocation core, file-object
+operations, flush and notification consumer; they do not demonstrate real
+operation-2 number advancement, collision handling, stream descriptor
+interpretation, partial-write rollback, or index behavior after metadata
+invalidation/reparse. In particular, the invalid old prepare/write entry
+addresses mean the old map cannot stand in for that missing evidence.
+This is an offline evidence gap, not a requirement to test a camera.
+
+Before stage 2: execute the native allocation core with a synthetic card
+context/number map (including rollover, collision and failure); resolve the
+`0x103F7387` write dispatch and the Z7 descriptor layout; verify object open,
+finish and rollback ownership on every partial-failure path; then trace the
+actual 12-byte completion consumer through invalidate/reparse/replay.
+Only after that should the MIT encoder be adapted to 4:2:2, streaming 3x
+main, thumbnail and MPF previews from the existing single buffer.
+
+Repository unit tests: `python -m unittest discover tests`, **292 run, OK
+(22 skipped)**, 74.7 s. `git diff --check` passes. The local Graphify code
+graph was regenerated after adding the audit tool (10,539 nodes / 26,672
+edges); generated output remains ignored. Extraction reported existing C
+parse limitations, so the graph is navigation aid, not validation.
+
+No JPEG candidate, module build or changed-module screenshot audit was
+produced in stage 1. The historical build/audit table below belongs to
+unchanged version 2 and is not validation of a playback JPEG implementation.
 
 ## Checks before the camera (December 11, 2026)
 

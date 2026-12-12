@@ -288,6 +288,9 @@ __attribute__((unused)) static void z7_cr_after_paint_chained(void)
 {
     if (z7_cr_chained_after) z7_cr_chained_after();
     z7_cr_after_paint();
+#ifdef Z7_SCREENSHOT
+    z7_shot_after_paint();   /* screenshot.h: "Screenshot saved" text */
+#endif
 #ifdef Z7_SPLASH
     z7_sp_after_paint();   /* splash.h: last, so it covers everything */
 #endif

@@ -51,7 +51,7 @@ def main():
     p.add_argument('--focal-display',action='store_true',help='--raw-menu plus Custom Setting d13 Focal length display (OFF / Always display / Detailed view only, saved as Z7FLD.DAT): live focal length of a CPU lens on the rear-LCD photo shooting display (WonderLantern d12 port)')
     p.add_argument('--wonderlantern',action='store_true',help="--raw-menu plus every WonderLantern port of issue #13 together (a15 wide-area AF detection, d13 focal length display, f8 Auto ISO double-press, f9 Custom AF-ON function, f10 sub-selector navigation, Type A horizon and compact histogram styles, 2x2 grid name and low-battery red), with the module's settings where Nikon's newer bodies put them (--native-placement)")
     p.add_argument('--splash',action='store_true',help="--screenshot plus the rear-monitor start-up splash: with A:\\Z7SPLASH.RFG on the card the module shows it for 2 s or until a button changes, then puts Nikon's screen back exactly (notes/SPLASH.md)")
-    p.add_argument('--screenshot',action='store_true',help="--comp-ref-d18 plus on-camera screenshots: with A:\\Z7SHOT.ON on the card, Fn1 + AF-ON saves the screen layer as A:\\Z7SHnnnn.BMP (notes/SCREENSHOTS.md)")
+    p.add_argument('--screenshot',action='store_true',help="--comp-ref-d18 plus on-camera screenshots: with A:\\Z7SHOT.ON on the card, Fn1 freezes the screen and AF-ON (Fn1 held) saves A:\\Z7SHnnnn.BMP plus a native DCIM playback JPEG, live view under the GUI, log A:\\Z7SLnnnn.LOG (notes/SCREENSHOTS.md)")
     p.add_argument('--comp-ref-d18',action='store_true',help="--subject-track plus the composition reference (A:\\Z7REF1.RFG from tools/z7_composition_reference.py) with Custom Setting d18 Composition reference OFF/25%%/50%%/75%% after d17 (notes/COMPOSITION_REFERENCE_D18.md)")
     p.add_argument('--subject-track',action='store_true',help="--native-placement plus Custom Setting a16 Subject tracking after a15: with a16 ON, in photo AF-C Auto-area on the shooting screen, the module raises Nikon's own tracking reticle as if OK had been pressed (notes/SUBJECT_TRACKING.md)")
     p.add_argument('--native-placement',action='store_true',help="Same as --wonderlantern: the module's settings where Nikon's newer bodies put them (notes/NATIVE_MENU_PLACEMENT.md): Custom Settings d14 Virtual horizon type, d15 Histogram size, d16 Battery percentage, d17 Custom monitor shooting display (Display 1-5, each at the Z7's own screen until changed); Setup menu Shutter sound after Beep options (Volume, Type); Reset custom settings resets them; the h Display settings group and its Extras page are gone")
@@ -546,8 +546,10 @@ def main():
         meta['configuration'].update(splash=True,splash_file='Z7SPLASH.RFG',splash_ms=2000,
                                      splash_end=['2 s','button change'],splash_spec='notes/SPLASH.md')
     if a.screenshot:
-        meta['configuration'].update(screenshot=True,screenshot_arm_file='Z7SHOT.ON',screenshot_files='Z7SHnnnn.BMP',
-                                     screenshot_trigger='Fn1 + AF-ON',screenshot_spec='notes/SCREENSHOTS.md')
+        meta['configuration'].update(screenshot=True,screenshot_version=3,screenshot_jpeg=True,screenshot_arm_file='Z7SHOT.ON',screenshot_files='Z7SHnnnn.BMP plus native DCIM JPEG',
+                                     screenshot_log='Z7SLnnnn.LOG',screenshot_trigger='Fn1 freezes (input word 0xA1815A74), AF-ON while Fn1 held confirms',
+                                     screenshot_popup_label_slot=240,screenshot_popup_object=1197,
+                                     screenshot_spec='notes/SCREENSHOTS.md',screenshot_v2_notes='notes/Z7_SCREENSHOTS_V2.md')
     if a.comp_ref_d18:
         meta['configuration'].update(comp_ref=True,comp_ref_row='d18 Composition reference',comp_ref_levels=['OFF','25%','50%','75%'],
                                      comp_ref_file='Z7REF1.RFG',comp_ref_setting_file='Z7CRM.DAT',comp_ref_label_slots=[212,213,214],

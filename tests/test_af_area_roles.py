@@ -196,6 +196,46 @@ class AfAreaRoles(unittest.TestCase):
         self.press()
         self.assertEqual(self.f.props[AREA], 3)
 
+    def test_screenshot_confirmation_preserves_f2_switches_and_release(self):
+        if 'z7_shot_input' not in self.meta['symbols']:
+            self.skipTest('Screenshot feature absent from this profile')
+        for button in (0, 2):
+            with self.subTest(button=button):
+                self.setUp()
+                self.f.s('z7_afr_state', state(button=button))
+                self.f.s('z7_ssn_native', 0x1005f756)
+                self.f.s('z7_shot_status', 1)
+                self.f.s('z7_shot_checked', 1)
+                self.f.s('z7_shot_file', 0xa4000000)
+                self.f.s('z7_shot_held', 1)
+                self.f.s('z7_shot_job', 2)  # Already frozen, waiting for AF-ON.
+                self.f.setw(SW0, 0x204000)
+                self.f.setw(0xa1f90ab0, 0x200000)
+                self.f.run('z7_ssn_input', 0xa1f90aa0, 2, 3, 4)
+                self.assertEqual(self.f.g('z7_shot_job'), 3)
+                self.assertEqual(self.f.word(SW0), 0x204000)
+                self.assertEqual(self.f.word(0xa1f90ab0), 0x200000)
+                self.assertEqual(self.f.kinds('native'), [(0xa1f90aa0,)])
+                self.tick()
+                self.assertEqual(self.f.props[AREA], 4)
+                self.release()
+                self.assertEqual(self.f.props[AREA], 3)
+
+    def test_unarmed_screenshot_wrapper_preserves_f2_press(self):
+        if 'z7_shot_input' not in self.meta['symbols']:
+            self.skipTest('Screenshot feature absent from this profile')
+        self.f.s('z7_ssn_native', 0x1005f756)
+        self.f.setw(SW0, 0x4000)
+        self.f.setw(0xa1f90ab0, 0x4000)
+        self.f.run('z7_ssn_input', 0xa1f90aa0, 2, 3, 4)
+        self.assertEqual(self.f.g('z7_shot_hook_events'), 0)
+        self.assertEqual(self.f.word(SW0), 0x4000)
+        self.assertEqual(self.f.kinds('native'), [(0xa1f90aa0,)])
+        self.tick()
+        self.assertEqual(self.f.props[AREA], 4)
+        self.release()
+        self.assertEqual(self.f.props[AREA], 3)
+
     def test_reset_during_hold_restores(self):
         self.press()
         self.f.run('z7_afr_reset')

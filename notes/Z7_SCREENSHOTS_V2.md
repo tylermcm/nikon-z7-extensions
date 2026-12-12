@@ -24,6 +24,32 @@ JPEG completion handling and existing pose/pixel-shift handling.
 See `Z7_TEST_COMBINED_01.md` for the exact combined artifact, checks and
 owner test sequence. Historical results below describe their named builds.
 
+Combined candidate: 172,184 bytes, SHA-256
+`8676d00b9b48ded5509702edfc624d4d7c542b07603cc112dd8b8eaff350e357`.
+`--wonderlantern` builds `combined-01` and `combined-final` are byte-identical;
+each builder run also compiles/packs twice reproducibly. Fast screenshot
+audit passes 66/66, f9 passes 149/149 (54 stock fingerprints), and f2 passes
+18/18 compiled ARM tests. The two added f2 tests exercise unarmed forwarding
+and screenshot confirmation through the real f10 wrapper, retaining Fn1 /
+AF-ON switch bits and f2 apply/release behavior. Root units pass 313 tests
+(22 skipped) before those two additions; all 18 f2 tests then pass separately.
+The offline packet budget check passes (1,871,660 bytes image plus BSS),
+which is a format/limit check, not physical memory or installation evidence.
+
+Assisted QEMU loads this exact combined packet with the independently
+validated display host (MAIN SHA-256
+`24b2074559ca6089432011d98a72193f81e112c2621aee2aa0ed1359febfa7ce`).
+One native f2 role-page capture verifies the added row and distinct f2/d18
+labels. The final menu freeze check matches all 345,600 pixels to the QEMU
+screen with zero channel difference. Its fixture supplies opt-in state and
+scratch storage; the actual input hook and pixel-copy code execute from the
+packet. Early probes sampled `SHOT_COPYING` before the copy finished and
+reported no completed buffer; a bounded wait resolves that harness timing
+issue without changing module code. Their reports are retained, not counted
+as successful freeze checks. QEMU does not establish physical key timing,
+popup behavior, card storage/JPEG acceptance or recovery. Graphify is
+refreshed locally; generated graph and all binary/image evidence stay private.
+
 This version brings the lessons from the owner's Z 7II screenshot feature
 (z7ii-extensions, branch `screenshots-pr`, MIT, our own code, camera-verified
 2026-12-11 over 10 runs) to the original Z7 module (`plugins/screenshot.h`,

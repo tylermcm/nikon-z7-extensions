@@ -4,6 +4,15 @@ Independent MIT work, owner decision 7. The branch merges local main at
 `22930b0`, retaining its subject tracking, composition reference, screenshot
 and splash source work. `--wonderlantern` remains the combined profile.
 
+December 11 combined test continuation: `--wonderlantern` now actually
+includes a16, d18 and screenshot v2 / playback JPEG through the screenshot
+include chain. f2 uses text slots 215-216 with d18 present, avoiding its
+212-214 slots. The exact combined packet passes 18 f2 ARM tests and the
+149-check f9 audit; a native QEMU role-page capture checks both labels.
+See `Z7_SCREENSHOTS_V2.md` for validation scope and
+`Z7_TEST_COMBINED_01.md` for the single owner checklist and artifact hash.
+The historical artifact and results below remain specific to the f2 branch.
+
 ## Stage 1: AF-area mode
 
 The five native assignment lists (Fn1, Fn2, AF-ON, sub-selector center,

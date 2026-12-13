@@ -23,16 +23,16 @@ WALK=r'''
             check('group-d-published',sym('z7_ndm_menu')==0)
             check('default-off-248',sym('z7_ph_value')==4)
             key('left',lambda:on_page(1));row(1,3);key('right',lambda:on_page(0x125))
-            row(0x125,4);key('right',lambda:on_page(0x127));row(0x127,first+4)
+            row(0x125,4);key('right',lambda:on_page(0x127));row(0x127,first+4+int(module['configuration'].get('comp_ref',False)))
             for label,want in (('OFF',4),('1',5),('2',6),('OFF',4)):
                 capture('photo-highlights-'+label)
-                check('pattern-'+label,sym('z7_ph_value')==want and text(217)==label)
+                check('pattern-'+label,sym('z7_ph_value')==want and text(223)==label)
                 advance(.2);camera.key(checkpoint(),'ok');advance(1)
             # Leave pattern 1 saved and walk every threshold.
-            row(0x127,first+5)
+            row(0x127,first+5+int(module['configuration'].get('comp_ref',False)))
             for index,label in ((1,'248'),(2,'235'),(3,'224'),(4,'213'),(5,'202'),(6,'191'),(7,'180'),(0,'255'),(1,'248')):
                 capture('threshold-'+label+'-'+str(len(result['steps'])))
-                check('threshold-'+label,sym('z7_ph_value')==1+(index<<2) and text(218)==label)
+                check('threshold-'+label,sym('z7_ph_value')==1+(index<<2) and text(224)==label)
                 if len(result['steps'])<13:
                     advance(.2);camera.key(checkpoint(),'ok');advance(1)
             advance(1)

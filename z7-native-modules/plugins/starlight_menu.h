@@ -469,7 +469,7 @@ static uint32_t slv_prepare(void)
         if (i == STK_INDEX) continue;
 #endif
 #ifdef Z7_NATIVE_PLACEMENT
-        if (i >= NDM_INDEX && i < NDM_INDEX + NDM_ROWS) continue;
+        if (i >= NDM_INDEX && i < NDM_INDEX + NDM_ROWS + SLV_CRM_ROWS) continue;
 #endif
 #ifdef Z7_COMP_REF_ROW
         if (i == CRM_INDEX) continue;

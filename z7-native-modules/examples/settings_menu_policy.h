@@ -135,6 +135,9 @@ static uint32_t sm_owned(uint32_t object)
 #ifdef Z7_SETTINGS_MENU_ENTRY
 static uint32_t sm_open(void)
 {
+#ifdef Z7_AF_AREA_ROLES
+    z7_afr_release();   /* page zero back from the f2 AF-area sub-page */
+#endif
     if (!sm_owned(0xa1833548u)) return 0;
 #ifdef Z7_PIXEL_NIKON_MENU
     z7_pn_photo_origin=0;
@@ -167,6 +170,9 @@ static uint32_t np_open_displays(void) { return sm_open(); }
  * returns to the Setup row. */
 static uint32_t np_open_sound(void)
 {
+#ifdef Z7_AF_AREA_ROLES
+    z7_afr_release();
+#endif
     if (!sm_owned(0xa1833548u)) return 0;
     z7_pn_photo_origin = 0;
     sm_lcd_prepare_rows();

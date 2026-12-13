@@ -66,7 +66,7 @@ def audit(raw, host, stock, modules, legacy):
     status = f.call(host['symbols']['z7_module_load_once'], STATE)
     base = f.words()[12]
     f.probe_base = base
-    check('worker-only-module-loads-with-api44', status == 8 and f.value('z7_worker_api_bytes') == 44)
+    check('worker-only-module-loads-with-compatible-api-prefix', status == 8 and f.value('z7_worker_api_bytes') == host.get('api_bytes',44))
     check('registration-null-foreign-even-bss-duplicate-rejected', f.value('z7_worker_registration_mask') == 63)
     check('initialization-does-not-call-worker', f.calls() == 0)
     check('worker-only-module-does-not-publish-display-hooks', f.words()[22:24] == (0, 0))
@@ -126,7 +126,7 @@ def audit(raw, host, stock, modules, legacy):
         raise ValueError('Legacy host fingerprint mismatch')
     g, _ = fixture(image=oldraw, report=old)
     check('api40-host-rejects-api44-module-before-registration', g.call(old['symbols']['z7_module_load_once'], STATE) == 7 and not g.live)
-    return dict(passed=True, checks=checks, api_bytes=44, state_bytes=256,
+    return dict(passed=True, checks=checks, api_bytes=host.get('api_bytes',44), state_bytes=host.get('state_bytes',256),
                 main_sha256=host['main_payload_sha256'], module_sha256=module['packet_sha256'],
                 actual_worker_loop_executed=True, settings_persistence_implemented=False,
                 supplied_boundaries=['Filesystem dispatcher', 'Kernel/task services', 'Allocator', 'Immediate delay return'],

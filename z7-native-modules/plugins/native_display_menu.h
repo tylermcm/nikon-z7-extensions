@@ -44,10 +44,10 @@
 #define NDM_SLOT 201u                /* 201-204 names, 205-208 codes, 209-210 value texts.
                                       * Nikon writes slots up to 200 only (58-61 and 67 are
                                       * playback Shooting data); the module has 230-244, 298, 299 */
-#define NDM_CODE_SLOT (NDM_SLOT + NDM_ROWS)
-#define NDM_VALUE_SLOT (NDM_SLOT + NDM_ROWS * 2u)
+#define NDM_CODE_SLOT (NDM_SLOT + 4u)
+#define NDM_VALUE_SLOT (NDM_SLOT + 8u)
 #ifdef Z7_PHOTO_HIGHLIGHTS
-#define NDM_SLOTS 18u
+#define NDM_SLOTS 10u
 #else
 #define NDM_SLOTS 10u
 #endif
@@ -55,6 +55,17 @@
 #ifndef NDM_LARGE
 #define NDM_LARGE "Full"     /* row font, QEMU: "Large" 77 px, "Normal" ~104 px; "Small" 73 px */
 #define NDM_SMALL "Small"
+#endif
+#ifdef Z7_PHOTO_HIGHLIGHTS
+#define NDM_NAME(k) ((k)<4u ? NDM_SLOT+(k) : 219u+(k)-4u)
+#define NDM_CODE(k) ((k)<4u ? NDM_CODE_SLOT+(k) : 221u+(k)-4u)
+#define NDM_VALUE(k) ((k)<4u ? NDM_VALUE_SLOT+(k) : 223u+(k)-4u)
+#define NDM_INDEX_AT(k) (NDM_INDEX+(k)+((k)>=4u ? SLV_CRM_ROWS : 0u))
+#else
+#define NDM_NAME(k) (NDM_SLOT+(k))
+#define NDM_CODE(k) (NDM_CODE_SLOT+(k))
+#define NDM_VALUE(k) (NDM_VALUE_SLOT+(k))
+#define NDM_INDEX_AT(k) (NDM_INDEX+(k))
 #endif
 enum { NDM_HORIZON, NDM_HISTOGRAM, NDM_BATTERY, NDM_CUSTOM };
 volatile uint32_t z7_ndm_menu = 0xffffffffu;   /* 0 once d14-d17 are published */
@@ -130,7 +141,7 @@ static uint32_t ndm_seed(void)
 {
     uint32_t ok = 1, row = nrs_font(), code = ndm_code_font();
     for (uint32_t k = 0; k < NDM_ROWS; ++k) {
-        uint32_t a = ndm_seed_slot(NDM_SLOT + k, ndm_labels[k], row), b = ndm_seed_slot(NDM_CODE_SLOT + k, ndm_code_text(k), code);
+        uint32_t a = ndm_seed_slot(NDM_NAME(k), ndm_labels[k], row), b = ndm_seed_slot(NDM_CODE(k), ndm_code_text(k), code);
         if (a == 2 || b == 2) ndm_dirty |= 1u << k;
         ok &= a && b;
     }
@@ -138,7 +149,7 @@ static uint32_t ndm_seed(void)
 #ifdef Z7_PHOTO_HIGHLIGHTS
         if (k==NDM_BATTERY || k==NDM_CUSTOM) continue;
 #endif
-        uint32_t v = ndm_seed_slot(NDM_VALUE_SLOT + k, ndm_value_text(k), row);
+        uint32_t v = ndm_seed_slot(NDM_VALUE(k), ndm_value_text(k), row);
         if (v == 2) ndm_dirty |= 0x10u << k;
         ok &= v != 0;
     }
@@ -172,20 +183,20 @@ static void ndm_paint(uint32_t object, uint32_t pool)
     uint32_t theme = F(0x103fb315u, uint32_t, uint32_t)(W(object + 12)) ? 0 : 1;
     uint32_t color = F(0x104f9531u, uint32_t, uint32_t, uint32_t)(FDM_COLOR, theme);
     for (uint32_t k = 0; k < NDM_ROWS && seeded; ++k) {
-        uint32_t index = NDM_INDEX + k;
+        uint32_t index = NDM_INDEX_AT(k);
         if (pointers && reserved + index < count && ram(pointers, count * 4u)) {
             uint32_t row = W(pointers + (reserved + index) * 4u);
-            if (row && ram(row, 0x68) && W(row + 8) == NDM_SLOT + k) {
-                if (row != ndm_label_widget[k] || (ndm_dirty & (1u << k))) { slv_bind_text(row, NDM_SLOT + k); ndm_label_widget[k] = row; }
-                ndm_row_style(row, NDM_SLOT + k);
+            if (row && ram(row, 0x68) && W(row + 8) == NDM_NAME(k)) {
+                if (row != ndm_label_widget[k] || (ndm_dirty & (1u << k))) { slv_bind_text(row, NDM_NAME(k)); ndm_label_widget[k] = row; }
+                ndm_row_style(row, NDM_NAME(k));
             }
         }
         uint32_t prefix = slv_widget(pool, index, 3);
         if (prefix && ram(prefix, 0x68)) {
-            if (prefix != ndm_code_widget[k] || (ndm_dirty & (1u << k)) || W(prefix + 12) != 2 || W(prefix + 8) != NDM_CODE_SLOT + k) {
-                slv_bind_text(prefix, NDM_CODE_SLOT + k); ndm_code_widget[k] = prefix;
+            if (prefix != ndm_code_widget[k] || (ndm_dirty & (1u << k)) || W(prefix + 12) != 2 || W(prefix + 8) != NDM_CODE(k)) {
+                slv_bind_text(prefix, NDM_CODE(k)); ndm_code_widget[k] = prefix;
             }
-            ndm_code_style(prefix, NDM_CODE_SLOT + k);
+            ndm_code_style(prefix, NDM_CODE(k));
             W(prefix + 0x38) = color;
         }
         uint32_t value = slv_widget(pool, index, 0);
@@ -196,10 +207,10 @@ static void ndm_paint(uint32_t object, uint32_t pool)
 #endif
         ) {
             /* Text value in the row look (kind 2), like d13's "Full". */
-            if (value != ndm_value_widget[k] || (ndm_dirty & (0x10u << k)) || W(value + 12) != 2 || W(value + 8) != NDM_VALUE_SLOT + k) {
-                slv_bind_text(value, NDM_VALUE_SLOT + k); ndm_value_widget[k] = value;
+            if (value != ndm_value_widget[k] || (ndm_dirty & (0x10u << k)) || W(value + 12) != 2 || W(value + 8) != NDM_VALUE(k)) {
+                slv_bind_text(value, NDM_VALUE(k)); ndm_value_widget[k] = value;
             }
-            ndm_row_style(value, NDM_VALUE_SLOT + k);
+            ndm_row_style(value, NDM_VALUE(k));
             continue;
         }
         /* Images (kind 0): battery OFF/ON, d17 "--" as Nikon's page rows. */
@@ -237,12 +248,12 @@ static uint32_t ndm_histogram(void) { z7_ds_menu_next(DS_ROW_HISTOGRAM); ++z7_nd
 static uint32_t ndm_zebra(void) {
     uint32_t v=z7_ph_value;
     __atomic_store_n(&z7_ph_value,(v&~3u)|(((v&3u)+1u)%3u),__ATOMIC_RELEASE);
-    ndm_refresh(NDM_INDEX+4u);return 0;
+    ndm_refresh(NDM_INDEX_AT(4u));return 0;
 }
 static uint32_t ndm_threshold(void) {
     uint32_t v=z7_ph_value;
     __atomic_store_n(&z7_ph_value,(v&3u)|((((v>>2)+1u)&7u)<<2),__ATOMIC_RELEASE);
-    ndm_refresh(NDM_INDEX+5u);return 0;
+    ndm_refresh(NDM_INDEX_AT(5u));return 0;
 }
 #endif
 static uint32_t ndm_battery(void)
@@ -304,6 +315,9 @@ static uint32_t ncr_yes(void)
 {
     ++z7_ncr_resets;
     ndm_reset();
+#ifdef Z7_AF_AREA_ROLES
+    z7_afr_reset();   /* f2 AF-area roles OFF; Nikon's reset sets the f2 properties */
+#endif
     return F(NCR_YES, uint32_t, void)();
 }
 static uint32_t ncr_prepare(void)
@@ -348,14 +362,17 @@ static uint32_t ndm_prepare(const uint32_t *c)
 };
     if (c[FDM_TEMPLATE * 7 + 6] != FDM_GROUP_ID || c[(FDM_TEMPLATE + 1) * 7 + 6] != FDM_NEXT_ID) return 22;
     for (uint32_t s = 0; s < NDM_SLOTS; ++s) if (W(SLV_LABELS + (NDM_SLOT + s) * 12u)) return 23;
+#ifdef Z7_PHOTO_HIGHLIGHTS
+    for (uint32_t slot=219u;slot<=224u;++slot) if (W(SLV_LABELS+slot*12u)) return 24;
+#endif
     for (uint32_t k = 0; k < NDM_ROWS; ++k) {
         for (uint32_t i = 0; i < SLV_EVENTS; ++i) for (uint32_t j = 0; j < 4; ++j) {
             uint32_t v = slv_events[i][j];
             ndm_events[k][i][j] = j == 1 && v == (uint32_t)(uintptr_t)slv_toggle ? (uint32_t)(uintptr_t)action[k] : v;
         }
-        uint32_t index = NDM_INDEX + k;
+        uint32_t index = NDM_INDEX_AT(k);
         for (uint32_t j = 0; j < 7; ++j) slv_controls[index][j] = c[FDM_TEMPLATE * 7 + j];
-        slv_controls[index][0] = NDM_SLOT + k; slv_controls[index][1] = 0xffff; slv_controls[index][2] = 0xffff;
+        slv_controls[index][0] = NDM_NAME(k); slv_controls[index][1] = 0xffff; slv_controls[index][2] = 0xffff;
         slv_controls[index][4] = 0x1a01; slv_controls[index][5] = k == NDM_CUSTOM ? 0xd7u : 0; slv_controls[index][6] = FDM_GROUP_ID;
         slv_maps[index] = (uint32_t)(uintptr_t)ndm_events[k];
     }

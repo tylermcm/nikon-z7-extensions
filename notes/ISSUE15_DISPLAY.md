@@ -82,6 +82,10 @@ candidate is `.private/builds/issue15-final/Z7APP.BIN`, 139,588 bytes, SHA-256:
 
 ## Camera work still required
 
+The full combined module and API72 host installation assessment are now in
+`ISSUE15_HOST_INSTALL_RECOVERY.md`. The package includes Small/Clr and zebras,
+but a host exclusive-store retry finding blocks installation clearance.
+
 Check photo live view on the rear monitor with changing real scenes and exposure:
 Small/Clr/Full, visible moving bars, disappearance of old bars, actual alpha,
 contrast of bars/guides, DISP cycling, half/full presses, capture/review, menus,

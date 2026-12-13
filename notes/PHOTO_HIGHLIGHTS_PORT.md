@@ -127,6 +127,13 @@ All generated graphs and private artifacts remain ignored. The previous
 
 ## Remaining camera work
 
+The subsequent full combined build and API72 host package are documented in
+`ISSUE15_HOST_INSTALL_RECOVERY.md`. That candidate preserves the December 11
+combined features and moves zebra strings to independent slots 219-224. It is
+**not cleared for installation**: the host's exclusive-store failure gate
+reproduces an unbounded retry. The earlier standalone hashes above remain
+historical evidence, not the current install candidate.
+
 No camera trial is authorized by this work. First prepare and review the exact
 host/module installation and recovery assessment. A later authorized test must
 establish successful startup/context qualification, visible stripes over real

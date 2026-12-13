@@ -51,9 +51,9 @@ def main():
     p.add_argument('--vr-motion',action='store_true',help='--trap-fire plus the RAM-ONLY body-VR motion logger (copies Nikon\'s IBIS history from main RAM, sends nothing to the chip; Z7VRMOT.DAT on the card)')
     p.add_argument('--subselector-nav',action='store_true',help='--raw-menu plus Custom Setting f10 Sub-selector navigation (OFF/ON, saved as Z7SSN.DAT): while ON the sub-selector acts as the multi-selector and its center as OK in MENU and photo playback; shooting unchanged (WonderLantern f10 port)')
     p.add_argument('--focal-display',action='store_true',help='--raw-menu plus Custom Setting d13 Focal length display (OFF / Always display / Detailed view only, saved as Z7FLD.DAT): live focal length of a CPU lens on the rear-LCD photo shooting display (WonderLantern d12 port)')
-    p.add_argument('--wonderlantern',action='store_true',help="--raw-menu plus every WonderLantern port of issue #13 together (a15 wide-area AF detection, d13 focal length display, f8 Auto ISO double-press, f9 Custom AF-ON function, f10 sub-selector navigation, Type A horizon and compact histogram styles, 2x2 grid name and low-battery red), with the module's settings where Nikon's newer bodies put them (--native-placement)")
+    p.add_argument('--wonderlantern',action='store_true',help="Combined profile: --raw-menu, WonderLantern ports of issue #13, native menu placement, f2 AF-area roles, a16 subject tracking, d18 composition reference and screenshot BMP/playback JPEG (inert without A:\\Z7SHOT.ON)")
     p.add_argument('--splash',action='store_true',help="--screenshot plus the rear-monitor start-up splash: with A:\\Z7SPLASH.RFG on the card the module shows it for 2 s or until a button changes, then puts Nikon's screen back exactly (notes/SPLASH.md)")
-    p.add_argument('--screenshot',action='store_true',help="--comp-ref-d18 plus on-camera screenshots: with A:\\Z7SHOT.ON on the card, Fn1 + AF-ON saves the screen layer as A:\\Z7SHnnnn.BMP (notes/SCREENSHOTS.md)")
+    p.add_argument('--screenshot',action='store_true',help="--comp-ref-d18 plus on-camera screenshots: with A:\\Z7SHOT.ON on the card, Fn1 freezes the screen and AF-ON (Fn1 held) saves A:\\Z7SHnnnn.BMP plus a native DCIM playback JPEG, live view under the GUI, log A:\\Z7SLnnnn.LOG (notes/SCREENSHOTS.md)")
     p.add_argument('--comp-ref-d18',action='store_true',help="--subject-track plus the composition reference (A:\\Z7REF1.RFG from tools/z7_composition_reference.py) with Custom Setting d18 Composition reference OFF/25%%/50%%/75%% after d17 (notes/COMPOSITION_REFERENCE_D18.md)")
     p.add_argument('--subject-track',action='store_true',help="--native-placement plus Custom Setting a16 Subject tracking after a15: with a16 ON, in photo AF-C Auto-area on the shooting screen, the module raises Nikon's own tracking reticle as if OK had been pressed (notes/SUBJECT_TRACKING.md)")
     p.add_argument('--native-placement',action='store_true',help="Same as --wonderlantern: the module's settings where Nikon's newer bodies put them (notes/NATIVE_MENU_PLACEMENT.md): Custom Settings d14 Virtual horizon type, d15 Histogram size, d16 Battery percentage, d17 Custom monitor shooting display (Display 1-5, each at the Z7's own screen until changed); Setup menu Shutter sound after Beep options (Volume, Type); Reset custom settings resets them; the h Display settings group and its Extras page are gone")
@@ -132,7 +132,9 @@ def main():
     del a.issue15_display
     if issue15:
         assert not any(v for k,v in vars(a).items() if k != 'output'), 'issue15-display is a standalone profile'
-        a.native_placement=True
+        if photo_zebras:a.splash=True
+        else:a.native_placement=True
+    combined_requested=a.wonderlantern or a.native_placement or issue15
     if a.starlight_menu_repair:
         assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('starlight_menu_repair','output')),'starlight-menu-repair is a standalone profile'
         a.starlight=True
@@ -215,6 +217,11 @@ def main():
         a.wonderlantern=a.native_placement=True   # the combined build has every setting in Nikon's places
     if a.wonderlantern:
         assert not any(v for k,v in vars(a).items() if k not in ('wonderlantern','native_placement','subject_track','comp_ref_d18','screenshot','splash','output')),'wonderlantern is a standalone profile (every port on the raw-menu line)'
+        # Set after the standalone-profile expansion above: the combined
+        # profile uses the complete screenshot -> d18 -> a16 include chain.
+        # Screenshot capture still requires A:\Z7SHOT.ON at runtime.
+        if combined_requested:
+            a.screenshot=a.comp_ref_d18=a.subject_track=True
         a.raw_menu=True;a.grid_2x2=True;a.battery_red=True
     if a.iso_double_press:
         assert not any(v for k,v in vars(a).items() if k not in ('iso_double_press','pixel_merge_nefx','output')),'iso-double-press builds on the raw-menu line only'
@@ -557,8 +564,10 @@ def main():
         meta['configuration'].update(splash=True,splash_file='Z7SPLASH.RFG',splash_ms=2000,
                                      splash_end=['2 s','button change'],splash_spec='notes/SPLASH.md')
     if a.screenshot:
-        meta['configuration'].update(screenshot=True,screenshot_arm_file='Z7SHOT.ON',screenshot_files='Z7SHnnnn.BMP',
-                                     screenshot_trigger='Fn1 + AF-ON',screenshot_spec='notes/SCREENSHOTS.md')
+        meta['configuration'].update(screenshot=True,screenshot_version=3,screenshot_jpeg=True,screenshot_arm_file='Z7SHOT.ON',screenshot_files='Z7SHnnnn.BMP plus native DCIM JPEG',
+                                     screenshot_log='Z7SLnnnn.LOG',screenshot_trigger='Fn1 freezes (input word 0xA1815A74), AF-ON while Fn1 held confirms',
+                                     screenshot_popup_label_slot=240,screenshot_popup_object=1197,
+                                     screenshot_spec='notes/SCREENSHOTS.md',screenshot_v2_notes='notes/Z7_SCREENSHOTS_V2.md')
     if a.comp_ref_d18:
         meta['configuration'].update(comp_ref=True,comp_ref_row='d18 Composition reference',comp_ref_levels=['OFF','25%','50%','75%'],
                                      comp_ref_file='Z7REF1.RFG',comp_ref_setting_file='Z7CRM.DAT',comp_ref_label_slots=[212,213,214],
@@ -570,11 +579,17 @@ def main():
         meta['configuration'].update(native_placement=True,native_placement_spec='notes/NATIVE_MENU_PLACEMENT.md',
                                      native_placement_rows=['d14 Virtual horizon type','d15 Histogram size','d16 Battery percentage',
                                                             'd17 Custom monitor shooting display (Display 1-5)',
-                                                            'Setup: Shutter sound after Beep options (Volume, Type)'],
-                                     native_placement_reset='Reset custom settings (page 0x126 Yes) also resets d14-d17',
-                                     native_placement_label_slots=list(range(201,212)),
-                                     native_placement_removed=['h Display settings (Custom Settings overview)','Extras page'])
+                                                            'Setup: Shutter sound after Beep options (Volume, Type)',
+                                                            'f2 Custom control assignment: AF-area mode (before None; + AF-ON deferred)'],
+                                     native_placement_reset='Reset custom settings (page 0x126 Yes) also resets d14-d17 and the f2 AF-area roles',
+                                      native_placement_label_slots=list(range(201,212))+([215,216] if a.comp_ref_d18 else [212,213]),
+                                     native_placement_removed=['h Display settings (Custom Settings overview)','Extras page'],
+                                     af_area_roles=True,af_area_roles_plus_af_on=False,af_area_roles_file='Z7AFR.DAT',af_area_roles_default='no button has a role',
+                                     af_area_roles_buttons=['Fn1','Fn2','AF-ON','sub-selector center','movie record (AF-area mode only)'],
+                                      af_area_roles_label_slots=[215,216] if a.comp_ref_d18 else [212,213],af_area_roles_ids=[0x7c21,0x7c29],
+                                     af_area_roles_input='switch words polled each shooting-display update (read only); photo shooting screen only')
     if photo_zebras:
+        meta['api_minimum_bytes']=72
         meta['configuration'].update(photo_zebras=True,photo_highlights_api=72,photo_highlights_source='JKWTCN/z7ii-extensions v0.35.0',photo_highlights_scope='rear LCD photo live view')
     if issue15:
         meta['configuration'].update(histogram_clear=True,histogram_values=['Full','Small','Clr'],

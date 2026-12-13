@@ -1,0 +1,141 @@
+{
+  "schema": 1,
+  "license": "MIT",
+  "model": "Original Nikon Z7 C 3.80",
+  "scope": "Independent source-only offline installation-candidate evidence. Generated firmware and screenshots remain private. No card access or flashing.",
+  "host_eg_sha256": "ee34865433ab39f72e86b32f70f9d5f6d9bc35ffdecd0abca56361855c0828ae",
+  "host_main_sha256": "f5dbf67170a548d9c24156d7a04256edd55a3cc60edec7ea241e8f9d79644c77",
+  "module_sha256": "d9fd5bceb5cfb7a8918784f0dea2c6ad3f5a599b7ba72c5cd22880c6e110b6a2",
+  "previous_host_eg_sha256": "f479950ea8188f1de337719bda34dc3765f397c97d79759349ec21566d58f140",
+  "saved_combined_sha256": "8676d00b9b48ded5509702edfc624d4d7c542b07603cc112dd8b8eaff350e357",
+  "current_camera_state": "Last owner-confirmed host API44; later diagnostic staging is not proof of installation. No physical readback.",
+  "api": {
+    "previous": 44,
+    "candidate": 72,
+    "prefix_preserved": true,
+    "state_bytes": 336,
+    "reserved_bytes": 384
+  },
+  "legacy_patch_sites_preserved": 14,
+  "legacy_bridge_keys_preserved": [
+    "after_paint",
+    "before_paint",
+    "before_update",
+    "disp_cycle",
+    "grid_geometry",
+    "grid_source",
+    "gui_update",
+    "histogram",
+    "information_cycle",
+    "information_update",
+    "scalar",
+    "scalar_original",
+    "widget"
+  ],
+  "saved_combined_enabled_features_missing": [],
+  "host_independent_builds": 3,
+  "module_independent_builds": 2,
+  "checks": {
+    "loader": {
+      "passed": true,
+      "checks": 99
+    },
+    "display": {
+      "passed": true,
+      "checks": 316
+    },
+    "worker": {
+      "passed": true,
+      "checks": 55
+    },
+    "native_warning": {
+      "passed": true,
+      "checks": 22
+    },
+    "combined_menu_qemu": {
+      "passed": true,
+      "checks": 22
+    },
+    "saved_combined_qemu": {
+      "passed": true,
+      "checks": 4
+    },
+    "host_only_qemu": {
+      "passed": true,
+      "checks": 7
+    },
+    "photo_highlights": {
+      "passed": true,
+      "checks": 81
+    },
+    "af_area_roles": {
+      "passed": true,
+      "tests": 18
+    },
+    "screenshot_jpeg": {
+      "passed": true,
+      "checks": 66,
+      "private_log": ".private/install-audits/screenshots.log"
+    },
+    "unit_tests": {
+      "passed": true,
+      "run": 297,
+      "skipped": 23,
+      "private_log": ".private/install-audits/unit-tests.log"
+    }
+  },
+  "compiled_api_compatibility": {
+    "passed": true,
+    "cases": [
+      {
+        "host": "issue15-install-host-01",
+        "host_sha256": "f5dbf67170a548d9c24156d7a04256edd55a3cc60edec7ea241e8f9d79644c77",
+        "module_sha256": "d9fd5bceb5cfb7a8918784f0dea2c6ad3f5a599b7ba72c5cd22880c6e110b6a2",
+        "status": 8,
+        "passed": true
+      },
+      {
+        "host": "issue15-install-rollback-host",
+        "host_sha256": "24b2074559ca6089432011d98a72193f81e112c2621aee2aa0ed1359febfa7ce",
+        "module_sha256": "d9fd5bceb5cfb7a8918784f0dea2c6ad3f5a599b7ba72c5cd22880c6e110b6a2",
+        "status": 7,
+        "passed": true
+      }
+    ],
+    "scope": "Compiled full module initialization on exact hosts, supplied UI/files/allocator; API44 rejection before callback publication, not camera boot"
+  },
+  "installation_cleared": false,
+  "installation_blocker": {
+    "reproduced": true,
+    "exclusive_store_failures": 801,
+    "instruction_budget": 4096,
+    "pc": "0x11fa5b80",
+    "state_address": "0xa9700134",
+    "host_main_sha256": "f5dbf67170a548d9c24156d7a04256edd55a3cc60edec7ea241e8f9d79644c77",
+    "scope": "Fault injection only: STREX always fails at the API72 native gate; physical exclusives/cache behavior not measured",
+    "installation_blocker": true
+  },
+  "package": ".private/install-candidates/issue15-api72-02",
+  "plan": "notes/ISSUE15_HOST_INSTALL_RECOVERY.md",
+  "rebuild": {
+    "host": "python tools/build_z7_module_host.py --output .private/builds/issue15-install-host-01 --display-hooks --highlight-hooks --parameter-hooks --frame-permission-hooks --cached-frame-permission-hooks --owned-frame-coordination-hooks --native-warning-transaction-hooks",
+    "module": "python tools/build_z7_lcd_volatile.py --output .private/builds/issue15-install-combined-02 --photo-zebras"
+  },
+  "limits": [
+    "Assisted QEMU uses modeled file services and synthetic inputs.",
+    "Native warning-plane raster/visible zebras are not emulated.",
+    "Physical exclusive-store/cache behavior, update acceptance and recovery are unverified.",
+    "Card removal cannot guarantee recovery from a resident host failure."
+  ],
+  "last_staged_diagnostic": {
+    "module_sha256": "4002c06de76f621fae0c23b3e53d16764497eba45c9d542f80cd676a2880035b",
+    "api72_load_callbacks_committed": true,
+    "completed_boot_menu_probe": false,
+    "scope": "Stopped longer live-view probe after successful load checkpoint; assisted QEMU only."
+  },
+  "graph_refresh": {
+    "nodes": 10850,
+    "edges": 28959,
+    "scope": "graphify update --no-cluster completed graph write; extractor warnings and exit 1; generated graph remains ignored."
+  }
+}

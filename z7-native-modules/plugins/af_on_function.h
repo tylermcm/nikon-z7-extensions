@@ -24,7 +24,9 @@
  *  - Precedence: f9 acts only while the AF-ON button keeps Nikon's AF-ON role
  *    (f2 0x1050 == 8 in photo, g2 0x107D == 8 in movie). AF-area buttons
  *    (af_buttons_lcd.h) act on AF-ON only when f2 is None, so the two never
- *    both act on one press.
+ *    both act on one press. In photo mode f9 also stands aside while the
+ *    AF-ON button has an f2 AF-area role (af_area_roles.h). The reserved
+ *    "+ AF-ON" kind is disabled pending native activation evidence.
  *
  * Every stock word relied on is checked in z7_afo_publish(); any mismatch,
  * or an unpublished f9 row, keeps f9 off. Saved in A:\Z7AFO.DAT; default OFF.
@@ -55,7 +57,7 @@ enum {
 /* z7_afo_why: what the last AF-ON press did. 0 applied. */
 enum { AFO_WHY_OFF=1u, AFO_WHY_NOT_READY=2u, AFO_WHY_OWED=3u, AFO_WHY_SLOT=4u, AFO_WHY_PAGE=5u,
        AFO_WHY_MODE=6u, AFO_WHY_ROLE=7u, AFO_WHY_FOCUS=8u, AFO_WHY_AREA=9u, AFO_WHY_SET=10u,
-       AFO_WHY_MOVIE=11u };
+       AFO_WHY_MOVIE=11u, AFO_WHY_AF_AREA_ROLE=12u };
 
 volatile uint32_t z7_afo_mode;                  /* f9 value: menu (GUI), file (worker) */
 volatile uint32_t z7_afo_ready;                 /* 1 once every binding matched */
@@ -165,6 +167,9 @@ __attribute__((noinline,used)) static void z7_afo_down(void)
     else {
         uint32_t movie=AFO_F(AFO_MODE,uint32_t,uint32_t)(AFO_MOVIE_QUERY);
         if (movie>1u) why=AFO_WHY_MODE;
+#ifdef Z7_AF_AREA_ROLES
+        else if (!movie && z7_afr_owns_af_on()) why=AFO_WHY_AF_AREA_ROLE;   /* f2 AF-area role (af_area_roles.h) */
+#endif
         else if (afo_get(movie ? AFO_PROP_G2 : AFO_PROP_F2)!=AFO_ROLE_AF_ON) why=AFO_WHY_ROLE;
         else if (mode==AFO_AF_C) why=afo_press_af_c(movie ? AFO_PROP_MOVIE_FOCUS : AFO_PROP_FOCUS);
         else if (movie) why=AFO_WHY_MOVIE;

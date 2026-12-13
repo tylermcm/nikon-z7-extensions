@@ -12,4 +12,4 @@
 #define Z7_HIGHLIGHT_OWNED_PROBE 1
 #define Z7_HIGHLIGHT_PARAMETERS_PROBE 1
 #define Z7_HIGHLIGHT_CONTEXT_PROBE 1
-#include "lcd_native_placement_checkpoint.c"
+#include "lcd_splash_checkpoint.c"

@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "target": "Original Nikon Z7 C 3.80",
+  "profile": "--wonderlantern",
+  "main_base": "22930b0",
+  "module_bytes": 150488,
+  "module_sha256": "24a72f11eb20f4fc17739eebe67a09c60841b5f6342686e45d2515a1add15fb3",
+  "af_area_mode": "five verified native f2 buttons",
+  "af_area_plus_af_on": "deferred: native activation and timing evidence incomplete",
+  "qemu_checks_passed": 32,
+  "private_screenshots": 25,
+  "final_arm_tests_passed": 16,
+  "stage1_root_tests": {
+    "run": 303,
+    "skipped": 22,
+    "passed": true
+  },
+  "f9_audit_checks_passed": 149,
+  "camera_access": false,
+  "card_access": false,
+  "pushed": false,
+  "scope": "Assisted menu QEMU and ARM/Unicorn with supplied property/file/switch services; no physical AF, update acceptance or recovery proof"
+}

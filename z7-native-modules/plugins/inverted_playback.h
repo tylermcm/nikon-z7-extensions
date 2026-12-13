@@ -104,6 +104,9 @@ static void z7_ip_pose(uint32_t pose)
 /* Still-file notification: pair each new photo record with the oldest pose. */
 static uint32_t z7_ip_still(uint32_t event, uint32_t packet, uint32_t a2, uint32_t a3)
 {
+#ifdef Z7_SCREENSHOT
+    if (z7_shot_jpeg_defer(event,packet)) return 0;
+#endif
     if (event==IP_STILL_FILE && packet && !(packet&3u) && packet>=0xa1800000u && packet<0xb0000000u) {
         ++z7_ip_debug_live.still_events; z7_ip_debug_dirty=1;
         uint32_t key=IP_W(packet)&IP_KEY;

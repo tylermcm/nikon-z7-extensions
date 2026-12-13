@@ -298,7 +298,7 @@ def audit(raw, report, stock, packet):
         check(case + '-boot-scheduling-once-original-forwarded-every-time', f.create_count == 1 and f.original_calls == 2)
     f = fixture()
     check('patched-workspace-original-unwind', f.call(0x101e3d94) == STATE)
-    check('workspace-reservation-and-state-guards', int.from_bytes(f.u.mem_read(CURSOR, 4), 'little') == STATE + STATE_BYTES and
+    check('workspace-reservation-and-state-guards', int.from_bytes(f.u.mem_read(CURSOR, 4), 'little') == STATE + report.get('workspace_reserved_bytes', STATE_BYTES) and
           f.words()[8] == MAGIC and f.words()[60:] == (0xa5a5a5a5,) * 4 and not any(f.words()[:8]))
     check('workspace-hook-preserves-native-continuation-registers-and-flags', f.heap_observation ==
           dict(r0=STATE, r1=CURSOR, r2=0x22334455, r3=0x66778899, flags=0xf8000000))

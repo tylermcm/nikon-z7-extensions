@@ -19,7 +19,11 @@
 #error "Composition reference d18 follows d14-d17 (native placement)"
 #endif
 #include "nikon_row_style.h"
-#define CRM_INDEX (NDM_INDEX + NDM_ROWS)   /* d18, after d17 */
+#ifdef Z7_PHOTO_HIGHLIGHTS
+#define CRM_INDEX (NDM_INDEX + 4u)
+#else
+#define CRM_INDEX (NDM_INDEX + NDM_ROWS)
+#endif   /* d18, after d17 */
 #define CRM_SLOT 212u                      /* name; 213 code, 214 value text (after Setup's 211) */
 #define CRM_CODE_SLOT (CRM_SLOT + 1u)
 #define CRM_VALUE_SLOT (CRM_SLOT + 2u)

@@ -157,6 +157,9 @@ static void persistence_worker(void)
 #ifdef Z7_AF_ON_FUNCTION
     z7_afo_worker();   /* f9 value, A:\Z7AFO.DAT */
 #endif
+#ifdef Z7_AF_AREA_ROLES
+    z7_afr_worker();   /* f2 AF-area roles, A:\Z7AFR.DAT */
+#endif
 #ifdef Z7_WIDE_AF_DETECT
     z7_wad_worker();   /* a15: load Z7WAD.DAT once, keep the slots in step, save changes */
 #endif

@@ -361,6 +361,9 @@ uint32_t z7_main(const struct z7_module_api *api)
 #if defined(Z7_TYPE_A_HORIZON) || defined(Z7_COMPACT_HISTOGRAM)
     z7_ds_prepare();  /* mismatch or no file: Nikon's horizon and histogram */
 #endif
+#ifdef Z7_AF_AREA_ROLES
+    z7_afr_prepare(); /* f2 AF-area roles, A:\Z7AFR.DAT; no file: every button OFF */
+#endif
 #ifdef Z7_LCD_EXIF_ORIENTATION
     /* Upside-down photos get EXIF Orientation 3 (camera-verified Nov 25, 2026).
      * A firmware or descriptor mismatch leaves Nikon's writer in place. */

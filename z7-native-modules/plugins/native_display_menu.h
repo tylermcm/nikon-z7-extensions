@@ -65,6 +65,7 @@ static const char *ndm_code_text(uint32_t k)
 static const char *ndm_value_text(uint32_t k)
 {
     if (k == NDM_HORIZON) return z7_ds_horizon_type_a() ? "A" : "B";
+    if (z7_ds_histogram_clear()) return "Clr";
     return z7_ds_histogram_compact() ? NDM_SMALL : NDM_LARGE;
 }
 /* Code texts get a label font of their own, as nrs_font does for the row

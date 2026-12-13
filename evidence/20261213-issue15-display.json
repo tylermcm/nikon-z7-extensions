@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "scope": "Original Z7 C 3.80 issue 15; private compiled and assisted QEMU evidence",
+  "module_sha256": "40800464d0c7cfea1168ddc3ee3e7403007c21dc0d1f32f6e974133b3dd5caac",
+  "module_bytes": 139588,
+  "unit_tests": {
+    "run": 292,
+    "skipped": 22,
+    "passed": true
+  },
+  "audit_checks": 22,
+  "qemu_menu_checks": 10,
+  "qemu_live_checks": 4,
+  "width": {
+    "schema": 1,
+    "reference": {
+      "value": "Card",
+      "x": [
+        615,
+        689
+      ],
+      "width": 75
+    },
+    "values": [
+      {
+        "value": "Clr",
+        "x": [
+          625,
+          679
+        ],
+        "width": 55,
+        "fits": true
+      }
+    ],
+    "passed": true
+  },
+  "default_profile": {
+    "passed": true,
+    "scope": "Default native-placement module byte comparison against main 22930b0",
+    "sha256": "57264e90de32e1a710c4dfe02046585a4152bd51794bd7581d24734ea8b8da85"
+  },
+  "pixels": {
+    "position": [
+      671,
+      313
+    ],
+    "small": [
+      51,
+      0,
+      0
+    ],
+    "clear": [
+      255,
+      1,
+      0
+    ]
+  },
+  "camera_tested": false,
+  "camera_access": false,
+  "physical_card_access": false
+}

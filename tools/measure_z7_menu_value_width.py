@@ -52,7 +52,7 @@ def build_set(index, strings, work):
 
 def measure_set(d, values):
     from PIL import Image
-    subprocess.run([sys.executable, 'tools/probe_z7_display_module.py', '--build', HOST, '--module', str(d), '--view', 'settings-root',
+    subprocess.run([sys.executable, 'tools/probe_z7_display_module.py', '--build', HOST, '--module', str(d), '--view', 'settings-root', '--menu-width-only',
                     '--output', str(d / 'ui')], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
     image = Image.open(d / 'ui' / 'shutter-sound-page.png').convert('RGB')
     return [(v, ink(image, row)) for v, row in zip(values, ROWS)]

@@ -26,10 +26,15 @@
 
 #define DS_HORIZON 1u
 #define DS_HISTOGRAM 2u
+#ifdef Z7_HISTOGRAM_CLEAR
+#define DS_CLEAR 4u
+#else
+#define DS_CLEAR 0u
+#endif
 #define DS_ROW_HORIZON 7u    /* logical rows of view 1 (lcd_release_policy.h) */
 #define DS_ROW_HISTOGRAM 8u
 #if defined(Z7_TYPE_A_HORIZON) && defined(Z7_COMPACT_HISTOGRAM)
-#define DS_BUILT (DS_HORIZON | DS_HISTOGRAM)
+#define DS_BUILT (DS_HORIZON | DS_HISTOGRAM | DS_CLEAR)
 #elif defined(Z7_TYPE_A_HORIZON)
 #define DS_BUILT DS_HORIZON
 #else
@@ -47,6 +52,14 @@ static const char z7_ds_path[] = "A:\\Z7DSTY.DAT";
 
 static inline uint32_t z7_ds_horizon_type_a(void) { return z7_ds_style & z7_ds_available & DS_HORIZON; }
 static inline uint32_t z7_ds_histogram_compact(void) { return z7_ds_style & z7_ds_available & DS_HISTOGRAM; }
+static inline uint32_t z7_ds_histogram_clear(void)
+{
+#ifdef Z7_HISTOGRAM_CLEAR
+    return z7_ds_histogram_compact() && (z7_ds_style & DS_CLEAR);
+#else
+    return 0;
+#endif
+}
 
 #ifdef Z7_TYPE_A_HORIZON
 #include "type_a_horizon.h"
@@ -77,7 +90,8 @@ static void z7_ds_prepare(void)
         DS_F(0x101e9f77u, void, void *, uint32_t)(z7_ds_record, sizeof(z7_ds_record));
         uint32_t closed = DS_F(0x1027bfcdu, uint32_t, uint32_t)(fd), s = z7_ds_record[2];
         if (!r && !closed && actual == 16u && z7_ds_record[0] == DS_MAGIC && z7_ds_record[1] == 1u &&
-            !(s & ~(DS_HORIZON | DS_HISTOGRAM)) && z7_ds_record[3] == z7_ds_check(s)) {
+            !(s & ~(DS_HORIZON | DS_HISTOGRAM | DS_CLEAR)) &&
+            (!(s & DS_CLEAR) || (s & DS_HISTOGRAM)) && z7_ds_record[3] == z7_ds_check(s)) {
             z7_ds_style = s & DS_BUILT;
             z7_ds_loaded = 1;
         }
@@ -122,6 +136,15 @@ static const char *z7_ds_menu_value(uint32_t row)
 static void z7_ds_menu_next(uint32_t row)
 {
     uint32_t bit = z7_ds_menu_bit(row) & z7_ds_available;
+#ifdef Z7_HISTOGRAM_CLEAR
+    if (bit == DS_HISTOGRAM) {
+        uint32_t s = z7_ds_style;
+        uint32_t next = !(s & DS_HISTOGRAM) ? DS_HISTOGRAM :
+                        !(s & DS_CLEAR) ? DS_HISTOGRAM | DS_CLEAR : 0u;
+        z7_ds_style = (s & ~(DS_HISTOGRAM | DS_CLEAR)) | next;
+        return;
+    }
+#endif
     if (bit) __atomic_xor_fetch(&z7_ds_style, bit, __ATOMIC_ACQ_REL);
 }
 

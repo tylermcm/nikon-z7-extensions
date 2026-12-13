@@ -682,7 +682,7 @@
     "tools/build_z7_af_shortcut.py": "1531947986368ca2109b88a5561fc1193c9a5e235c9cda2ccb6e68b19bbc3ac4",
     "tools/build_z7_display_module.py": "a0d439cec7197296c60b83debef1014d896b186aef40500e8e02876139a43c1f",
     "tools/build_z7_exif_orientation.py": "0a77471f44dd2cdc8409c86e4a31c3a982cf2a5581c5625bc80f642b78a255e0",
-    "tools/build_z7_lcd_volatile.py": "056b07049fc4946d08e6e6e6e4c57742aed64f187ba2215219b6c9e2b1d35f3e",
+    "tools/build_z7_lcd_volatile.py": "46887cbf8033bdec4d88e33ec4e9c1007903acee1424a64ebd5f801b1251a11b",
     "tools/build_z7_module.py": "b4dbdc18b9d9a2a529b91f5eae92286a8c9e1f9ca122b61360dd807ea1560e88",
     "tools/build_z7_module_host.py": "97752f3ebe67035c7d990c6169908818112cfc18e96245489d295cc0e2368ef1",
     "tools/build_z7_movie_rotation.py": "7888554c44c7dde6359a7bf985e4f5aaf7307de1e7541406dee0f77c2dae4392",
@@ -733,7 +733,7 @@
     "tools/probe_splash_firmware.py": "222fe0b5bc4536c8eb63f7822783ea0c0211bc8c293888723bc3d8d2daa73c3a",
     "tools/probe_splash_startup.py": "b5c79e0ba771e3eef2aefb87d1f2f9f8b9d38fd46cc8a7ad4d5ada6b7dfa67cb",
     "tools/probe_z7_capture_slots.py": "e44e0f407c9bebcb0f3816b922b7dd24971fb8db3fd22b199a63778091dbf01e",
-    "tools/probe_z7_display_module.py": "98977f42254baa8249e9748f9f73b296ee32eda8548d7949bf9b5a0bbe4293d9",
+    "tools/probe_z7_display_module.py": "8714b7f148008defcd263cea6f33d8a9da3363ecc25279c08e5ff95ea500c046",
     "tools/probe_z7_field_test.py": "76c9d44951c4787d2dd096d147adee7f8d160d07708d561fd653c9f76ba563be",
     "tools/probe_z7_menu_walk.py": "ac0f2b0d190fc5a5b6a3a17b4699f6bbe999761f9deef247cfd3b6f3f115872f",
     "tools/probe_z7_message_watch.py": "17fbf58fbb8a9dc9ef808eb5c27018a25557d63a7c635a11eabcfd35b1db9336",
@@ -1106,6 +1106,14 @@
     "z7-qemu/tools/raw_input.py": "76d1895fdd42869ad4d0046c3a316207eb04abc981751e88a22e8b095047ccc7",
     "z7-qemu/tools/rsp.py": "616a175b0b0c68d32dcbe774c3ea54da4aaa8c94e2d3e376210cdecc60e202ed",
     "z7-qemu/tools/smoke_qemu.py": "ea035668bed4490043c278a5ddeca9b17f35d2480418480b0f43bca31cc1ca30",
-    "z7-qemu/tools/verify_ui.py": "6cd64a336adb6f010608553f4dc513ada9dac1fa35dc856a89769bc2d37fb1f4"
+    "z7-qemu/tools/verify_ui.py": "6cd64a336adb6f010608553f4dc513ada9dac1fa35dc856a89769bc2d37fb1f4",
+    "tools/measure_z7_menu_value_width.py": "10eb897fe51e8c0cac632d3fdd1b5c0d1533005fa7a522d4e33dbf318adb2b7b",
+    "z7-native-modules/plugins/compact_histogram.h": "7b789cd170a3ea410086f85541a441a2d48a0cb24f8f034cbc6bf14faa3e725f",
+    "z7-native-modules/plugins/display_styles.h": "bafebd680dff65a1c5e3b5de6fc1dfa2367b98b7786fe75d3bae98dfa275d0db",
+    "z7-native-modules/plugins/native_display_menu.h": "d3fb3f1586cde2dfe629224cdedcb9dddfd86161fa1052b04a8678c95057ff43",
+    "evidence/20261213-issue15-display.json": "4fd7f7c9ee7771a43f8fd0fb23e15e78172802af8ae0be5f4698df9595528655",
+    "notes/ISSUE15_DISPLAY.md": "02b33af9dd2548d99f3a98fc49dbf9c491e0dbcdb26ce67f9b812c2044fb4bb8",
+    "tools/audit_z7_issue15.py": "a0774a250af33597a219d2c3e678c70f00649f825babe136bd190cf0afcb8e7a",
+    "tools/probe_z7_issue15.py": "10ef3e717f987c1c2e61cf16a94b8407cb616a51a249b0f1109bbb694135aa3b"
   }
 }

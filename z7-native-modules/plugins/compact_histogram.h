@@ -125,7 +125,9 @@ static uint32_t ch_paint(uint32_t widget, uint32_t b, uint32_t c, uint32_t d)
         ++z7_ch_hides;
         return 1;
     }
-    ch_fill(CH_LEFT, CH_TOP, CH_WIDTH, CH_HEIGHT, CH_BACKGROUND);
+    /* Nikon's transparent clear also erases the previous bars each frame. */
+    ch_fill(CH_LEFT, CH_TOP, CH_WIDTH, CH_HEIGHT,
+            z7_ds_histogram_clear() && !CH_B(0xa201d510u) ? 0x2ebu : CH_BACKGROUND);
     for (int i = 1; i < 4; ++i) ch_fill(CH_LEFT + 1 + CH_GUIDE_STEP * i, CH_TOP, 1, CH_HEIGHT, CH_GUIDES);
     if (scale) {
         const volatile uint32_t *bins = (const volatile uint32_t *)(uintptr_t)CH_BINS;
@@ -154,6 +156,10 @@ static uint32_t ch_paint(uint32_t widget, uint32_t b, uint32_t c, uint32_t d)
 static void ch_before_paint(void)
 {
     uint32_t want = z7_ds_histogram_compact() && ch_ready();
+#ifdef Z7_HISTOGRAM_CLEAR
+    static uint32_t last_clear;
+    uint32_t clear = z7_ds_histogram_clear() && !CH_B(0xa201d510u);
+#endif
     uint32_t widget = CH_W(CH_CONTROL + 0x24);
     uint32_t usable = widget >= 0xa0000000u && widget < 0xb0000000u && !(widget & 3u) &&
                       CH_W(widget + 0x48) == CH_PARENT;
@@ -170,6 +176,12 @@ static void ch_before_paint(void)
         ++z7_ch_layouts;
     }
     if (!usable) return;
+#ifdef Z7_HISTOGRAM_CLEAR
+    if (want && !CH_B(CH_OUTPUT) && clear != last_clear) {
+        CH_W(widget + 0x44) = 1; CH_W(CH_PARENT + 0x44) = 1;
+    }
+    last_clear = clear;
+#endif
     uint32_t slot = CH_W(widget + 0x4c), ours = (uint32_t)(uintptr_t)ch_paint;
     if (want && slot == CH_STOCK) {
         CH_F(CH_SET_PAINTER, uint32_t, uint32_t, uint32_t)(widget, ours);

@@ -47,6 +47,7 @@ def main():
     parser.add_argument('--build', type=Path, required=True)
     parser.add_argument('--module', type=Path, required=True)
     parser.add_argument('--view', choices=('menu', 'live', 'inspect', 'battery', 'battery-auto', 'clean', 'disp-input', 'disp-admission', 'disp-key', 'settings-menu', 'settings-entry', 'settings-root', 'settings-battery', 'readouts', 'disp-presets', 'gui-update', 'histogram', 'information-groups', 'focal'), required=True)
+    parser.add_argument('--menu-width-only', action='store_true', help='Measurement modules only: stop after the menu value sample frame')
     parser.add_argument('--root-label-loss-fixture', action='store_true', help='Explicit GUI-side empty-name/cache fault, with old/new control; settings-root only')
     parser.add_argument('--histogram-preset-menu', action='store_true', help='Exercise integrated Histogram + Virtual horizon preset controls; settings-root only')
     parser.add_argument('--information-page-menu', action='store_true', help='Exercise the opt-in full Information display and relocated battery switch; settings-root only')
@@ -80,6 +81,8 @@ def main():
         parser.error('--grid-2x2-only requires menu or live view')
     if args.battery_red_boundary and not (args.view == 'battery-auto' and args.battery_icon_fixture):
         parser.error('--battery-red-boundary requires battery-auto and --battery-icon-fixture')
+    if args.menu_width_only and args.view != 'settings-root':
+        parser.error('Menu width measurement requires settings-root')
     if args.root_label_loss_fixture and args.view != 'settings-root':
         parser.error('Root label-loss fixture requires settings-root view')
     if args.histogram_preset_menu and (args.view != 'settings-root' or args.root_label_loss_fixture):
@@ -1003,6 +1006,11 @@ def main():
                 capture('shutter-sound-row-focused')
                 key('ok', lambda: settings_view() == 5)
                 capture('shutter-sound-page')
+                if args.menu_width_only:
+                    check('measurement-module-only', bool(module.get('measurement_only')))
+                    result['passed'] = True
+                    save()
+                    return
                 check('shutter-sound-page-opens', settings_view() == 5 and sound_level() == 5)
                 key('ok', lambda: sound_level() == 6)
                 capture('shutter-sound-page-volume-6')

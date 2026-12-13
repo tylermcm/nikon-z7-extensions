@@ -26,6 +26,7 @@ def module_id(packet,meta,functions):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,required=True)
+    p.add_argument('--issue15-display',action='store_true',help='Native-placement build with d15 Full / Small / Clr (transparent compact photo LCD histogram)')
     profiles=p.add_mutually_exclusive_group()
     p.add_argument('--net-log',action='store_true',help='Read-only main-CPU network state logger on the NEFX line')
     p.add_argument('--net-observe',action='store_true',help='Twelve-field worker-only network observation logger with bounded session slots')
@@ -124,6 +125,11 @@ def main():
     p.add_argument('--battery-red',action='store_true',help='Use the guarded Nikon low-battery red palette at 20 percent or below')
     profiles.add_argument('--iso-double-press',action='store_true',help='--raw-menu plus Custom Setting f8 Auto ISO double-press (OFF/ON, saved as Z7ISO.DAT): while ON two quick ISO presses toggle photo Auto ISO; row after f7 in the Starlight Custom list copy (WonderLantern f8 port)')
     a=p.parse_args();out=require_private_output(a.output)
+    issue15=a.issue15_display
+    del a.issue15_display
+    if issue15:
+        assert not any(v for k,v in vars(a).items() if k != 'output'), 'issue15-display is a standalone profile'
+        a.native_placement=True
     if a.starlight_menu_repair:
         assert not any(v for k,v in vars(a).items() if k not in ('grid_2x2','battery_red') and k not in ('starlight_menu_repair','output')),'starlight-menu-repair is a standalone profile'
         a.starlight=True
@@ -425,7 +431,7 @@ def main():
         source=ROOT/'z7-native-modules/plugins/lcd_movie_slow_range_checkpoint.c'
     if a.playback_shadow_log:
         source=ROOT/'z7-native-modules/plugins/lcd_playback_shadow_log_checkpoint.c'
-    defines=tuple(n for enabled,n in ((a.grid_2x2,'Z7_GRID_2X2'),(a.battery_red,'Z7_BATTERY_RED')) if enabled)
+    defines=tuple(n for enabled,n in ((a.grid_2x2,'Z7_GRID_2X2'),(a.battery_red,'Z7_BATTERY_RED'),(issue15,'Z7_HISTOGRAM_CLEAR')) if enabled)
     out.mkdir(parents=True)
     packet,meta=build(source,zig=ZIG.resolve(),function_details=functions,defines=defines,scratch=out/'scratch')
     again,other=build(source,zig=ZIG.resolve(),function_details=other_functions,defines=defines,scratch=out/'scratch')
@@ -563,6 +569,10 @@ def main():
                                      native_placement_reset='Reset custom settings (page 0x126 Yes) also resets d14-d17',
                                      native_placement_label_slots=list(range(201,212)),
                                      native_placement_removed=['h Display settings (Custom Settings overview)','Extras page'])
+    if issue15:
+        meta['configuration'].update(histogram_clear=True,histogram_values=['Full','Small','Clr'],
+                                     histogram_clear_scope='rear LCD photo live view; transparent compact background',
+                                     issue15_spec='notes/ISSUE15_DISPLAY.md')
     if a.wide_af_detect:
         meta['configuration'].update(wide_af_detect=True,wide_af_detect_row='Custom Setting a15, after a14 Trap focus',
                                      wide_af_detect_values=['OFF','ON'],wide_af_detect_default='OFF',wide_af_detect_file='Z7WAD.DAT',

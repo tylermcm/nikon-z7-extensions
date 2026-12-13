@@ -145,3 +145,7 @@ LCD restores the selected photo preference. Check sustained responsiveness and
 that saved photos remain unchanged. Preview thresholds are not RAW clipping
 guarantees. Instruction and emulator checks do not prove update acceptance,
 hardware scheduling, physical pixels or recovery.
+
+The bounded-host follow-up fixes the retry blocker and supersedes the earlier
+blocked installation assessment. See `ISSUE15_HOST_INSTALL_RECOVERY.md` for the
+exact new hashes, tested retry bounds and remaining exclusive-load hardware risk.

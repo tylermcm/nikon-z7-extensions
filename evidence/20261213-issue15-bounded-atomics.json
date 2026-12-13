@@ -1,0 +1,300 @@
+{
+  "schema": 1,
+  "license": "MIT",
+  "scope": "Independent source-only original Nikon Z7 C 3.80 bounded synchronization evidence. No firmware bytes or screenshots. No card access or flashing.",
+  "host_eg_sha256": "779f2b90e2cb7f077763055693522ae443a093e2d40a7dfb4f703eb34538b98e",
+  "host_main_sha256": "398104e07795179ed69a7af34f385e77bdc96d1eb20549e77457c13d45ddd06e",
+  "module_sha256": "6a9a8884aa67d1f7938fbcdfe63773862d549e77a2d4556f2252fd584ac57a3c",
+  "host_pairs_identical": true,
+  "module_pairs_identical": true,
+  "atomic_attempt_cap": 3,
+  "host_gate_admission_cap": 3,
+  "foreign_parameter_admission_cap": 3,
+  "foreign_parameter_delay_cap": 2,
+  "sticky_fault_state": 2,
+  "old_host_reproducer": {
+    "passed": false,
+    "reproduced": true,
+    "installation_blocker": true,
+    "host_main_sha256": "f5dbf67170a548d9c24156d7a04256edd55a3cc60edec7ea241e8f9d79644c77",
+    "checks": [
+      {
+        "name": "original-4096-instruction-reproducer-now-returns-native-fallback",
+        "passed": false
+      }
+    ]
+  },
+  "fault_gate": {
+    "passed": true,
+    "reproduced": false,
+    "installation_blocker": false,
+    "host_main_sha256": "398104e07795179ed69a7af34f385e77bdc96d1eb20549e77457c13d45ddd06e",
+    "module_sha256": "6a9a8884aa67d1f7938fbcdfe63773862d549e77a2d4556f2252fd584ac57a3c",
+    "checks": [
+      {
+        "name": "original-4096-instruction-reproducer-now-returns-native-fallback",
+        "passed": true
+      },
+      {
+        "name": "failed-acquisition-parks-until-reboot-without-publishing-owner",
+        "passed": true
+      },
+      {
+        "name": "activation-flag-monitor-failure-bounded-releases-lane-and-parks",
+        "passed": true
+      },
+      {
+        "name": "initialization-cannot-reactivate-sticky-fault",
+        "passed": true
+      },
+      {
+        "name": "gate-terminalFalse-release-failure-bounded-and-parks",
+        "passed": true
+      },
+      {
+        "name": "gate-terminalFalse-stale-owner-never-blocks-native",
+        "passed": true
+      },
+      {
+        "name": "parameter-terminalFalse-release-failure-bounded-and-parks",
+        "passed": true
+      },
+      {
+        "name": "parameter-terminalFalse-stale-owner-never-blocks-native",
+        "passed": true
+      },
+      {
+        "name": "gate-terminalTrue-release-failure-bounded-and-parks",
+        "passed": true
+      },
+      {
+        "name": "gate-terminalTrue-stale-owner-never-blocks-native",
+        "passed": true
+      },
+      {
+        "name": "parameter-terminalTrue-release-failure-bounded-and-parks",
+        "passed": true
+      },
+      {
+        "name": "parameter-terminalTrue-stale-owner-never-blocks-native",
+        "passed": true
+      },
+      {
+        "name": "never-released-role1-foreign-admission-bounded-native-fallback",
+        "passed": true
+      },
+      {
+        "name": "never-released-role1-at-most-two-one-ms-delays",
+        "passed": true
+      },
+      {
+        "name": "never-released-role2-foreign-admission-bounded-native-fallback",
+        "passed": true
+      },
+      {
+        "name": "never-released-role2-at-most-two-one-ms-delays",
+        "passed": true
+      },
+      {
+        "name": "never-released-role3-foreign-admission-bounded-native-fallback",
+        "passed": true
+      },
+      {
+        "name": "never-released-role3-at-most-two-one-ms-delays",
+        "passed": true
+      },
+      {
+        "name": "z7_owned_frame_enter-persistent-strex-failure",
+        "passed": true
+      },
+      {
+        "name": "z7_owned_parameter_enter-persistent-strex-failure",
+        "passed": true
+      },
+      {
+        "name": "z7_highlight_source_enter-persistent-strex-failure",
+        "passed": true
+      },
+      {
+        "name": "z7_highlight_consumer_enter-persistent-strex-failure",
+        "passed": true
+      },
+      {
+        "name": "z7_primary_frame_permission-persistent-strex-failure",
+        "passed": true
+      },
+      {
+        "name": "z7_cached_frame_permission-persistent-strex-failure",
+        "passed": true
+      },
+      {
+        "name": "z7_highlight_consumer_enter-foreign-persistent-strex-failure",
+        "passed": true
+      },
+      {
+        "name": "parked-host-original-native-consumer-copies-and-acks-without-module-callback",
+        "passed": true
+      },
+      {
+        "name": "atomic_publish-persistent-strex-failure-bounded",
+        "passed": true
+      },
+      {
+        "name": "atomic_lease_publish-persistent-strex-failure-bounded",
+        "passed": true
+      },
+      {
+        "name": "atomic_submit-persistent-strex-failure-bounded",
+        "passed": true
+      },
+      {
+        "name": "atomic_begin-persistent-strex-failure-bounded",
+        "passed": true
+      },
+      {
+        "name": "atomic_cancel-persistent-strex-failure-bounded",
+        "passed": true
+      },
+      {
+        "name": "atomic_cache_begin-persistent-strex-failure-bounded",
+        "passed": true
+      },
+      {
+        "name": "atomic_cache_end-persistent-strex-failure-bounded",
+        "passed": true
+      },
+      {
+        "name": "missing-owned-completion-remains-resident-without-spinning-or-reuse",
+        "passed": true
+      },
+      {
+        "name": "actual-full-module-frame-publication-persistent-strex-failure",
+        "passed": true
+      }
+    ],
+    "scope": "MIT. Bound compiled zebra synchronization under persistent STREX failure.\n\n--allow-blocked retains the original 4096-instruction reproducer on old hosts.\nOnly emulated exclusive-store results are supplied; firmware bytes are unmodified.\nPhysical LDREX/cache behavior and native kernel progress remain unproven.\n",
+    "card_access": false,
+    "flashed": false
+  },
+  "reports": {
+    "loader.json": {
+      "passed": true,
+      "checks": 99,
+      "tests": null,
+      "sha256": "470856f5670adcd68d0bd4a87e18ccdb8c068e735924273b69975f98ebdca49b"
+    },
+    "display.json": {
+      "passed": true,
+      "checks": 316,
+      "tests": null,
+      "sha256": "89c0cbadb7d58120c9aac4c21707843cf78d343b07a1f6ef1732f3917185422e"
+    },
+    "worker.json": {
+      "passed": true,
+      "checks": 55,
+      "tests": null,
+      "sha256": "d701d96c96dcac5be81141e4e310f7a8b9e0f2b23c5d656e48cfe3bbe4cc8822"
+    },
+    "native-warning/result.json": {
+      "passed": true,
+      "checks": 22,
+      "tests": null,
+      "sha256": "fa76d2bd9967000fd159c3f1ab8d293100e708b634bcd6129867f569c40ef845"
+    },
+    "native-transaction.json": {
+      "passed": true,
+      "checks": 42,
+      "tests": null,
+      "sha256": "bbaa5eeb794a3976b4a76c9358189c854bd85db4a1755c4fd63af92f77f3bb2e"
+    },
+    "photo.json": {
+      "passed": true,
+      "checks": 81,
+      "tests": null,
+      "sha256": "7b782c40ae6324db94b936ae614b3fc38dad1b4a4402c83ad5cef64bf0f41822"
+    },
+    "atomics.json": {
+      "passed": true,
+      "checks": 35,
+      "tests": null,
+      "sha256": "40bf4b89edc7f4a27102c01ea1eb8b4a9f18aeb45c331f5d4ac8bd5ed9970901"
+    },
+    "compatibility.json": {
+      "passed": true,
+      "checks": 0,
+      "tests": null,
+      "sha256": "298231906b407bd15280f9d1f375020ceb4a935df4636b9b6365d737a8b7c263"
+    },
+    "unit-tests.json": {
+      "passed": true,
+      "checks": 0,
+      "tests": 297,
+      "sha256": "4425fdb8d747767bbee150c3683cb2dcc9c86674847ab98a81605b5f8701ba10"
+    },
+    "host-only-qemu/result.json": {
+      "passed": true,
+      "checks": 7,
+      "tests": null,
+      "sha256": "b8ac22797adeefafe62ceef521d1ca55a13fabe951fcad980915050c257c0d7c"
+    },
+    "menu-qemu/qemu/result.json": {
+      "passed": true,
+      "checks": 22,
+      "tests": null,
+      "sha256": "5621b574db74f339be5235fde8eb8749e132ec33b094ca37d6d1c63eb5589145"
+    }
+  },
+  "compatibility": {
+    "passed": true,
+    "cases": [
+      {
+        "host_main_sha256": "398104e07795179ed69a7af34f385e77bdc96d1eb20549e77457c13d45ddd06e",
+        "module_sha256": "6a9a8884aa67d1f7938fbcdfe63773862d549e77a2d4556f2252fd584ac57a3c",
+        "status": 8,
+        "expected": 8,
+        "passed": true
+      },
+      {
+        "host_main_sha256": "398104e07795179ed69a7af34f385e77bdc96d1eb20549e77457c13d45ddd06e",
+        "module_sha256": "8676d00b9b48ded5509702edfc624d4d7c542b07603cc112dd8b8eaff350e357",
+        "status": 8,
+        "expected": 8,
+        "passed": true
+      },
+      {
+        "host_main_sha256": "398104e07795179ed69a7af34f385e77bdc96d1eb20549e77457c13d45ddd06e",
+        "module_sha256": "4002c06de76f621fae0c23b3e53d16764497eba45c9d542f80cd676a2880035b",
+        "status": 8,
+        "expected": 8,
+        "passed": true
+      },
+      {
+        "host_main_sha256": "24b2074559ca6089432011d98a72193f81e112c2621aee2aa0ed1359febfa7ce",
+        "module_sha256": "6a9a8884aa67d1f7938fbcdfe63773862d549e77a2d4556f2252fd584ac57a3c",
+        "status": 7,
+        "expected": 7,
+        "passed": true
+      }
+    ],
+    "scope": "Exact compiled module initialization with supplied UI/files/kernel/allocator. No physical boot."
+  },
+  "retry_blocker_resolved": true,
+  "installation_candidate": true,
+  "installation_cleared": false,
+  "verdict": "Conditional controlled-test candidate. Physical exclusive-load/cache behavior, update acceptance and recovery remain unverified. No installation authorization.",
+  "plan": "notes/ISSUE15_HOST_INSTALL_RECOVERY.md",
+  "package": ".private/install-candidates/issue15-api72-bounded-01",
+  "limits": [
+    "A single LDREX hardware stall/fault is not bounded by a STREX retry cap.",
+    "An earlier exclusive-load sequence in the host-state region stalled on camera; exact opcode/mapping cause unknown.",
+    "Native kernel waits and already executing native operations remain native.",
+    "Contention can park zebra hooks until cold initialization; no menu fault indicator.",
+    "Outstanding requests remain resident; no forced timeout release/reuse.",
+    "QEMU does not rasterize the warning plane."
+  ],
+  "graph_refresh": {
+    "nodes": 10868,
+    "edges": 29031,
+    "scope": "Graphify update --no-cluster rewrote ignored graph; extractor warnings."
+  }
+}

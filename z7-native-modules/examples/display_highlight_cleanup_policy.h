@@ -1,3 +1,4 @@
+#include "../sdk/bounded_atomic.h"
 /* SPDX-License-Identifier: MIT. Serialized native-consumer plane restoration.
  * Frame callback publishes original input, never a retained frame pointer.
  * Native engine allocation/context lifetime and writer serialization remain
@@ -52,8 +53,7 @@ static uint32_t highlight_frame_native_publish(const struct highlight_frame_nati
 {
     uint32_t sequence = __atomic_load_n(&z7_highlight_native_frame.sequence, __ATOMIC_RELAXED);
     if (__atomic_load_n(&z7_highlight_native_frame.halted, __ATOMIC_ACQUIRE) || (sequence & 1) ||
-        !__atomic_compare_exchange_n(&z7_highlight_native_frame.sequence, &sequence, sequence + 1, 0,
-            __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return 0;
+        !z7_bounded_cas(&z7_highlight_native_frame.sequence, &sequence, sequence + 1, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return 0;
     uint32_t serial = __atomic_load_n(&z7_highlight_native_frame.serial, __ATOMIC_RELAXED);
     if (serial == UINT32_MAX) {
         __atomic_store_n(&z7_highlight_native_frame.halted, 1, __ATOMIC_RELEASE);

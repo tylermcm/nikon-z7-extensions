@@ -1,3 +1,4 @@
+#include "../sdk/bounded_atomic.h"
 /* SPDX-License-Identifier: MIT. Independent original-Z7 research.
  * Nonblocking ownership for a future whole-frame / parameter-consumer bridge.
  * This primitive alone does not fence native code: callers must retain the
@@ -23,8 +24,7 @@ static uint32_t z7_highlight_lane_enter(struct z7_highlight_lane *p,
     if ((role != Z7_LANE_FRAME && role != Z7_LANE_PARAMETERS) || !owner) return 0;
     uint32_t idle = __atomic_load_n(&p->state, __ATOMIC_ACQUIRE);
     if ((idle & 3) || idle == 0xfffffffcu) return 0;
-    if (!__atomic_compare_exchange_n(&p->state, &idle, idle | 3, 0,
-                                    __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return 0;
+    if (!z7_bounded_cas(&p->state, &idle, idle | 3, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return 0;
     __atomic_store_n(&p->owner, owner, __ATOMIC_RELAXED);
     __atomic_store_n(&p->state, idle | role, __ATOMIC_RELEASE);
     return idle | role;
@@ -45,8 +45,7 @@ static uint32_t z7_highlight_lane_leave(struct z7_highlight_lane *p,
 {
     if (!z7_highlight_lane_owns(p, token, owner)) return 0;
     uint32_t expected = token;
-    if (!__atomic_compare_exchange_n(&p->state, &expected, (token & ~3u) | 3, 0,
-                                    __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return 0;
+    if (!z7_bounded_cas(&p->state, &expected, (token & ~3u) | 3, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return 0;
     __atomic_store_n(&p->owner, 0, __ATOMIC_RELAXED);
     __atomic_store_n(&p->state, (token & ~3u) + 4, __ATOMIC_RELEASE);
     return 1;

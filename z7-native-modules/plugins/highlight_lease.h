@@ -1,3 +1,4 @@
+#include "../sdk/bounded_atomic.h"
 /* SPDX-License-Identifier: MIT. Native-consumer writer / bounded worker readers.
  * Native parameter writers use the DisplayService consumer lane. This module
  * publication is not a native allocation pin or physical frame transaction.
@@ -50,8 +51,7 @@ static uint32_t z7_highlight_lease_publish(struct z7_highlight_lease *p,
 {
     if (__atomic_load_n(&p->halted, __ATOMIC_ACQUIRE)) return 0;
     uint32_t sequence = __atomic_load_n(&p->sequence, __ATOMIC_RELAXED);
-    if ((sequence & 1) || !__atomic_compare_exchange_n(&p->sequence, &sequence, sequence + 1, 0,
-            __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return 0;
+    if ((sequence & 1) || !z7_bounded_cas(&p->sequence, &sequence, sequence + 1, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return 0;
     uint32_t serial = __atomic_load_n(&p->serial, __ATOMIC_RELAXED);
     if (serial == UINT32_MAX) {
         __atomic_store_n(&p->halted, 1, __ATOMIC_RELEASE);

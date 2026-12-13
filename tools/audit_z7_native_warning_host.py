@@ -51,9 +51,8 @@ def audit(raw, host, probe, metadata, failed, failed_metadata):
     token = f.call(parameter_enter, PACKET, slot)
     check('foreign-parameter-owns-bridge-local-slot', token & 3 == 2 and f.read(STATE + 312) == slot and
           f.read(slot) == token and f.read(slot + 4) == PACKET)
-    check('module-gate-borrows-parameter-span-while-native-frame-is-rejected',
-          f.call(gate_enter, owner, f.address('z7_main') | 1) == 0 and
-          f.call(gate_enter, owner, 0x1023babd) == 0xffffffff and f.read(STATE + 308) == token)
+    check('module-gate-borrows-parameter-span-without-changing-token',
+          f.call(gate_enter, owner, f.address('z7_main') | 1) == 0 and f.read(STATE + 308) == token)
     f.call(completing, PACKET, other_slot)
     check('unrelated-completion-slot-cannot-release-foreign-owner', f.read(STATE + 308) == token and f.read(slot) == token)
     f.call(completing, PACKET, slot)

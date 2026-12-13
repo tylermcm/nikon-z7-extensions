@@ -1,3 +1,4 @@
+#include "../sdk/bounded_atomic.h"
 /* SPDX-License-Identifier: MIT. Bounded native cache write observation.
  * Every relevant writer must bracket its complete write exactly once. This
  * Caller owns aligned state and a separate exclusive ticket output. This
@@ -15,8 +16,7 @@ static uint32_t z7_cache_observation_step(struct z7_cache_observation *p)
     for (uint32_t n = 0; n < 3; ++n) {
         uint32_t serial = __atomic_load_n(&p->serial, __ATOMIC_RELAXED);
         if (serial == UINT32_MAX) break;
-        if (__atomic_compare_exchange_n(&p->serial, &serial, serial + 1, 0,
-                                        __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return 1;
+        if (z7_bounded_cas(&p->serial, &serial, serial + 1, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return 1;
     }
     z7_cache_observation_halt(p); return 0;
 }
@@ -29,8 +29,7 @@ static uint32_t z7_cache_observation_begin(struct z7_cache_observation *p)
     for (uint32_t n = 0; n < 3; ++n) {
         uint32_t active = __atomic_load_n(&p->active, __ATOMIC_RELAXED);
         if (active == UINT32_MAX) break;
-        if (__atomic_compare_exchange_n(&p->active, &active, active + 1, 0,
-                                        __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) {
+        if (z7_bounded_cas(&p->active, &active, active + 1, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) {
             z7_cache_observation_step(p); return 1;
         }
     }
@@ -44,8 +43,7 @@ static void z7_cache_observation_end(struct z7_cache_observation *p, uint32_t to
     for (uint32_t n = 0; n < 3; ++n) {
         uint32_t active = __atomic_load_n(&p->active, __ATOMIC_RELAXED);
         if (!active) break;
-        if (__atomic_compare_exchange_n(&p->active, &active, active - 1, 0,
-                                        __ATOMIC_RELEASE, __ATOMIC_RELAXED)) return;
+        if (z7_bounded_cas(&p->active, &active, active - 1, __ATOMIC_RELEASE, __ATOMIC_RELAXED)) return;
     }
     z7_cache_observation_halt(p);
 }

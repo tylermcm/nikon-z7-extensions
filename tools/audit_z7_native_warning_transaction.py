@@ -96,16 +96,21 @@ def audit(raw, host, packet, module):
     f.toggle(); f.gui(); prepare(f, baseline)
     f.pause_copy = True; f.copy_paused = False
     guards = enter(f, 0x10239840, (PACKET,), CALLER_STACK); ctx = f.u.context_save()
-    held = lane(f); before = f.parameters(); permission = f.read(NATIVE + 0x20); programs = len(f.programs)
+    held = lane(f); before = f.parameters()
     check('foreign-copy-pauses-with-bridge-local-parameter-token', f.copy_paused and held[0] & 3 == 2 and
           f.read(held[1]) == held[0] and f.read(held[1] + 4) == PACKET)
     for label, entry, args in (('primary', FRAME_APPLY, (FRAME, 0)), ('cached-fresh', CACHED, (FRAME + 4, 1)), ('cached-null', CACHED, (0, 1))):
-        check(label + '-busy-warning-gate-does-not-store-permission-or-program-plane',
-              f.call(entry, *args) == 0 and f.parameters() == before and f.read(NATIVE + 0x20) == permission and
-              lane(f) == held and len(f.programs) == programs)
+        check(label + '-busy-warning-gate-parks-owned-hooks-and-runs-native',
+              f.call(entry, *args) == 1 and f.parameters() == before and
+              lane(f) == held and f.read(STATE + 324) == 2 and available(f) == 0)
     resume(f, ctx)
     check('foreign-copy-resumes-to-ack-and-release', returned(f, CALLER_STACK, guards) and f.parameters() == baseline and
           f.read(PAYLOAD + 100) == 1 and lane(f)[0] & 3 == 0 and lane(f)[1] == 0)
+    check('successful-late-foreign-release-does-not-reactivate-parked-hooks', f.read(STATE + 324) == 2 and available(f) == 0)
+    # Continue healthy schedules on a fresh cold host; fault parking is sticky.
+    del f; gc.collect()
+    f = TransactionFixture(raw, host, packet, module); baseline = f.start(False, 0)
+    f.toggle(); f.gui()
 
     # Actual callback thunk reenters native frame and parameter dispatch. The
     # supplied callback code records both native results and preserves its ABI.
@@ -171,7 +176,8 @@ def audit(raw, host, packet, module):
               f.call(SOURCE_APPLY, 0, FRAME) == 1 and f.call(0x10239840, PACKET) == 1 and
               f.read(results) == f.read(results + 4) == 1 and lane(f) == (0xfffffffc, 0) and available(f) == 0 and f.lease() == 0)
     return dict(passed=True, checks=checks, host_sha256=host['main_payload_sha256'], module_sha256=module['module_sha256'],
-                supplied_foreign_stale_frame_schedules_prevented=True, native_completion_reentry_and_retired_slot_verified=True,
+                bounded_contention_parks_owned_and_preserves_native_dispatch=True,
+                native_completion_reentry_and_retired_slot_verified=True,
                 supplied_generation_exhaustion_drains_owned_and_preserves_native_updates=True,
                 physical_wait_graph_indirect_writer_caller_closure_pixels_or_installation_proven=False, camera_card_access=False)
 

@@ -255,6 +255,23 @@ static uint32_t loading_code(struct z7_host_state *s, uint32_t fn)
     return (fn & 1) && within(fn & ~1u, s->loading_image, s->loading_image_size, 2);
 }
 #ifdef Z7_HOST_HIGHLIGHTS
+#include "../sdk/bounded_atomic.h"
+/* 0 inactive, 1 active, 2 permanently parked until cold initialization.
+ * A fault never steals or resets a foreign/in-flight token. All later native
+ * traffic delegates; queued owned packets are cancelled, never dispatched.
+ */
+static uint32_t highlight_faulted(const struct z7_host_state *s)
+{
+#ifdef Z7_HOST_NATIVE_WARNING_TRANSACTION
+    return __atomic_load_n(&s->native_warning_enabled, __ATOMIC_ACQUIRE) == 2;
+#else
+    (void)s; return 0;
+#endif
+}
+#ifdef Z7_HOST_NATIVE_WARNING_TRANSACTION
+static void highlight_park(struct z7_host_state *s)
+{ __atomic_store_n(&s->native_warning_enabled, 2, __ATOMIC_RELEASE); }
+#endif
 static void clear_highlight(struct z7_host_state *s)
 {
     s->highlight_descriptor = s->highlight_before_source = s->highlight_after_source = 0;
@@ -274,7 +291,9 @@ static void clear_highlight(struct z7_host_state *s)
     /* Never reset a lane: a native frame can still be returning through it. */
 #endif
 #ifdef Z7_HOST_NATIVE_WARNING_TRANSACTION
-    __atomic_store_n(&s->native_warning_enabled, 0, __ATOMIC_RELEASE);
+    uint32_t enabled = 1;
+    if (!z7_bounded_cas(&s->native_warning_enabled, &enabled, 0,
+                       __ATOMIC_RELEASE, __ATOMIC_RELAXED) && enabled == 1) highlight_park(s);
 #endif
 }
 static uint32_t register_highlight(const struct z7_highlight_hooks *h)
@@ -320,8 +339,7 @@ static uint32_t native_lane_enter(struct z7_highlight_lane *p, uint32_t role, ui
     uint32_t token = z7_highlight_lane_enter(p, role, owner);
     if (token) return token;
     uint32_t idle = 0xfffffffcu;
-    if (!owner || !__atomic_compare_exchange_n(&p->state, &idle, UINT32_MAX, 0,
-                                               __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return 0;
+    if (!owner || !z7_bounded_cas(&p->state, &idle, UINT32_MAX, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return 0;
     __atomic_store_n(&p->owner, owner, __ATOMIC_RELAXED);
     __atomic_store_n(&p->state, idle | role, __ATOMIC_RELEASE);
     return idle | role;
@@ -331,8 +349,7 @@ static uint32_t native_lane_leave(struct z7_highlight_lane *p, uint32_t token, u
     if (token < 0xfffffffcu) return z7_highlight_lane_leave(p, token, owner);
     if (!z7_highlight_lane_owns(p, token, owner)) return 0;
     uint32_t expected = token;
-    if (!__atomic_compare_exchange_n(&p->state, &expected, UINT32_MAX, 0,
-                                    __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return 0;
+    if (!z7_bounded_cas(&p->state, &expected, UINT32_MAX, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return 0;
     __atomic_store_n(&p->owner, 0, __ATOMIC_RELAXED);
     __atomic_store_n(&p->state, 0xfffffffcu, __ATOMIC_RELEASE);
     return 1;
@@ -344,13 +361,17 @@ static uint32_t enable_native_warning_transactions(void)
         !s->owned_frame_enabled || __atomic_load_n(&s->native_warning_enabled, __ATOMIC_ACQUIRE)) return 0;
     uint32_t token = native_lane_enter(&s->owned_frame_lane, Z7_LANE_PARAMETERS, s->loading_image);
     if (!token) return 0;
-    __atomic_store_n(&s->native_warning_enabled, 1, __ATOMIC_RELEASE);
-    return native_lane_leave(&s->owned_frame_lane, token, s->loading_image);
+    uint32_t inactive = 0;
+    uint32_t activated = z7_bounded_cas(&s->native_warning_enabled, &inactive, 1,
+                                      __ATOMIC_ACQ_REL, __ATOMIC_RELAXED);
+    uint32_t released = native_lane_leave(&s->owned_frame_lane, token, s->loading_image);
+    if (activated && released) return 1;
+    highlight_park(s); return 0;
 }
 static uint32_t owned_warning_available(void)
 {
     struct z7_host_state *s = (void *)(uintptr_t)Z7_HOST_STATE;
-    return valid_state(s) && __atomic_load_n(&s->native_warning_enabled, __ATOMIC_ACQUIRE) &&
+    return valid_state(s) && __atomic_load_n(&s->native_warning_enabled, __ATOMIC_ACQUIRE) == 1 &&
         __atomic_load_n(&s->owned_frame_lane.state, __ATOMIC_ACQUIRE) < 0xfffffff0u;
 }
 struct native_parameter_slot { uint32_t token, packet; };
@@ -360,6 +381,7 @@ uint32_t z7_native_parameter_enter(void *packet, struct native_parameter_slot *s
     slot->token = 0; slot->packet = (uint32_t)(uintptr_t)packet;
     if (!s || !s->owned_frame_enabled) return 0;
     uint32_t owned = (uintptr_t)packet == s->highlight_descriptor;
+    if (highlight_faulted(s)) return owned ? UINT32_MAX : 0;
     if (!owned) {
         uint32_t address = (uint32_t)(uintptr_t)packet;
         if (!__atomic_load_n(&s->native_warning_enabled, __ATOMIC_ACQUIRE) || (address & 3) || address < 0xa1800000u ||
@@ -370,22 +392,23 @@ uint32_t z7_native_parameter_enter(void *packet, struct native_parameter_slot *s
         if (*(const volatile uint8_t *)(uintptr_t)0xa180a568u != (cmd == 0x42062007u) ||
             phase < 1 || phase > 4) return 0; /* Only the identified100-copy handlers. */
     }
-    for (;;) {
+    for (uint32_t attempt = 0; attempt < Z7_ATOMIC_ATTEMPTS; ++attempt) {
         uint32_t token = native_lane_enter(&s->owned_frame_lane, Z7_LANE_PARAMETERS, (uint32_t)(uintptr_t)slot);
         if (token) { slot->token = token; return token; }
         if (owned) return UINT32_MAX;
         /* Only the warning gate, not the earlier native frame mutex, owns
          * frame-role admission in this profile. No module callback is held. */
-        delay(1);
+        if (attempt + 1 < Z7_ATOMIC_ATTEMPTS) delay(1);
     }
+    highlight_park(s); return 0; /* Never wait for a missing foreign completion. */
 }
 void z7_native_parameter_leave(struct native_parameter_slot *slot)
 {
     struct z7_host_state *s = (void *)(uintptr_t)Z7_HOST_STATE;
     uint32_t token = slot->token;
     slot->token = 0; /* LAST usable token, before another owner can acquire. */
-    if (valid_state(s) && token)
-        (void)native_lane_leave(&s->owned_frame_lane, token, (uint32_t)(uintptr_t)slot);
+    if (valid_state(s) && token &&
+        !native_lane_leave(&s->owned_frame_lane, token, (uint32_t)(uintptr_t)slot)) highlight_park(s);
 }
 void z7_native_parameter_completing(void *packet, struct native_parameter_slot *slot)
 {
@@ -400,18 +423,21 @@ void z7_native_parameter_completing(void *packet, struct native_parameter_slot *
 uint32_t z7_native_gate_enter(uint32_t owner, uint32_t caller)
 {
     struct z7_host_state *s = (void *)(uintptr_t)Z7_HOST_STATE;
-    if (!valid_state(s)) return 0;
+    if (!valid_state(s) || highlight_faulted(s)) return 0;
     if ((__atomic_load_n(&s->owned_frame_lane.state, __ATOMIC_ACQUIRE) & 3) == Z7_LANE_PARAMETERS &&
         __atomic_load_n(&s->display_ready, __ATOMIC_ACQUIRE) &&
         (caller & 1) && within(caller & ~1u, s->image, s->resident_image_size, 2)) return 0;
-    uint32_t token = native_lane_enter(&s->owned_frame_lane, Z7_LANE_FRAME, owner);
-    return token ? token : UINT32_MAX;
+    for (uint32_t attempt = 0; attempt < Z7_ATOMIC_ATTEMPTS; ++attempt) {
+        uint32_t token = native_lane_enter(&s->owned_frame_lane, Z7_LANE_FRAME, owner);
+        if (token) return token;
+    }
+    highlight_park(s); return 0;
 }
 void z7_native_gate_leave(uint32_t owner, uint32_t token)
 {
     struct z7_host_state *s = (void *)(uintptr_t)Z7_HOST_STATE;
-    if (valid_state(s) && token && token != UINT32_MAX)
-        (void)native_lane_leave(&s->owned_frame_lane, token, owner);
+    if (valid_state(s) && token && token != UINT32_MAX &&
+        !native_lane_leave(&s->owned_frame_lane, token, owner)) highlight_park(s);
 }
 void z7_native_gate_permission(uint32_t caller, const uint8_t *primary, const uint8_t *cached)
 {
@@ -436,7 +462,11 @@ static uint32_t enable_owned_frame_coordination(void)
     uint32_t token = z7_highlight_lane_enter(&s->owned_frame_lane, Z7_LANE_PARAMETERS, s->loading_image);
     if (!token) return 0; /* No pre-activation frame may straddle activation. */
     s->owned_frame_enabled = 1;
-    return z7_highlight_lane_leave(&s->owned_frame_lane, token, s->loading_image);
+    uint32_t released = z7_highlight_lane_leave(&s->owned_frame_lane, token, s->loading_image);
+#ifdef Z7_HOST_NATIVE_WARNING_TRANSACTION
+    if (!released) highlight_park(s);
+#endif
+    return released;
 }
 /* Frame tracking begins as soon as cold state is valid, even before opt-in,
  * so activation can establish a quiescent boundary. Invalid pre-cold state
@@ -471,8 +501,8 @@ uint64_t z7_highlight_source_enter(uint32_t output, void *frame)
 {
     struct z7_host_state *s = highlight_state();
     uint32_t expected = 0;
-    if (!s || !__atomic_compare_exchange_n(&s->highlight_source_running,
-            &expected, 1, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return 0;
+    if (!s || highlight_faulted(s) || !z7_bounded_cas(&s->highlight_source_running,
+            &expected, 1, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return 0;
     uint32_t token = FN(s->highlight_before_source, uint32_t, uint32_t, void *)(output, frame);
     return ((uint64_t)1 << 32) | token;
 }
@@ -487,6 +517,7 @@ uint32_t z7_highlight_consumer_enter(void *packet)
 {
     struct z7_host_state *s = highlight_state();
     if (!s) return 0;
+    if (highlight_faulted(s)) return (uintptr_t)packet == s->highlight_descriptor ? 2 : 0;
     if ((uintptr_t)packet != s->highlight_descriptor) {
 #ifdef Z7_HOST_PARAMETERS
         uint32_t address = (uint32_t)(uintptr_t)packet;
@@ -501,8 +532,7 @@ uint32_t z7_highlight_consumer_enter(void *packet)
         uint32_t phase = *(const volatile uint8_t *)(uintptr_t)0xa1d68e54u;
         if (phase < 1 || phase > 4 || *(const volatile uint32_t *)(uintptr_t)payload > 1) return 0;
         uint32_t expected = 0;
-        if (!__atomic_compare_exchange_n(&s->parameter_running, &expected, 1, 0,
-                                        __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return 0;
+        if (!z7_bounded_cas(&s->parameter_running, &expected, 1, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return 0;
         uint32_t writable = *(const volatile uint32_t *)(uintptr_t)0xa24e1e00u == 0 && (phase == 3 || phase == 4);
         FN(s->parameter_callback, void, uint32_t, void *)(command, writable ? (void *)(uintptr_t)payload : 0);
         __atomic_store_n(&s->parameter_running, 0, __ATOMIC_RELEASE);
@@ -510,8 +540,8 @@ uint32_t z7_highlight_consumer_enter(void *packet)
         return 0;
     }
     uint32_t expected = 0;
-    if (!__atomic_compare_exchange_n(&s->highlight_consumer_running,
-            &expected, 1, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return 3;
+    if (!z7_bounded_cas(&s->highlight_consumer_running,
+            &expected, 1, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return 3;
     uint32_t decision = FN(s->highlight_before_consumer, uint32_t, void *)(packet);
     if (decision == 1 || decision == 2) return decision;
     __atomic_store_n(&s->highlight_consumer_running, 0, __ATOMIC_RELEASE);
@@ -542,13 +572,12 @@ uint32_t z7_primary_frame_permission(const void *frame, uint32_t native_permissi
 {
     struct z7_host_state *s = highlight_state();
     uintptr_t p = (uintptr_t)frame;
-    if (!s || !s->frame_permission_callback || !(s->frame_permission_callback & 1) ||
+    if (!s || highlight_faulted(s) || !s->frame_permission_callback || !(s->frame_permission_callback & 1) ||
         !within(s->frame_permission_callback & ~1u, s->image, s->resident_image_size, 2) ||
         (p & 3) || p < 0xa1800000u || p > 0xc0000000u - 0x38 || native_permission > 1 ||
         *(const volatile uint8_t *)frame != 0) return native_permission;
     uint32_t expected = 0;
-    if (!__atomic_compare_exchange_n(&s->frame_permission_running, &expected, 1, 0,
-                                    __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return native_permission;
+    if (!z7_bounded_cas(&s->frame_permission_running, &expected, 1, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return native_permission;
     uint32_t decision = FN(s->frame_permission_callback, uint32_t, const void *, uint32_t)(frame, native_permission);
     __atomic_store_n(&s->frame_permission_running, 0, __ATOMIC_RELEASE);
     return decision == 1 ? 1 : decision == 2 ? 0 : native_permission;
@@ -568,12 +597,11 @@ uint32_t z7_cached_frame_permission(const void *fields, uint32_t native_permissi
 {
     struct z7_host_state *s = highlight_state();
     uintptr_t p = (uintptr_t)fields;
-    if (!s || !s->cached_frame_callback || !(s->cached_frame_callback & 1) ||
+    if (!s || highlight_faulted(s) || !s->cached_frame_callback || !(s->cached_frame_callback & 1) ||
         !within(s->cached_frame_callback & ~1u, s->image, s->resident_image_size, 2) || native_permission > 1 ||
         (p && ((p & 3) || p < 0xa1800000u || p > 0xc0000000u - 0x34))) return native_permission;
     uint32_t expected = 0;
-    if (!__atomic_compare_exchange_n(&s->cached_frame_running, &expected, 1, 0,
-                                    __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return native_permission;
+    if (!z7_bounded_cas(&s->cached_frame_running, &expected, 1, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return native_permission;
     uint32_t decision = FN(s->cached_frame_callback, uint32_t, const void *, uint32_t)(fields, native_permission);
     __atomic_store_n(&s->cached_frame_running, 0, __ATOMIC_RELEASE);
     return decision == 1 ? 1 : decision == 2 ? 0 : native_permission;
@@ -582,7 +610,7 @@ uint32_t z7_cached_frame_permission(const void *fields, uint32_t native_permissi
 void z7_highlight_consumer_leave(void *packet, uint32_t decision)
 {
     struct z7_host_state *s = highlight_state();
-    if (!s) return;
+    if (!s || highlight_faulted(s)) return;
     /* Native dispatch/completion has returned. Release the host claim BEFORE
      * the module publishes retirement: a worker may immediately reap/submit
      * another packet, which must not be dropped as old-call reentry. The

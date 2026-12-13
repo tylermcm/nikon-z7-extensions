@@ -1,3 +1,4 @@
+#include "../sdk/bounded_atomic.h"
 /* SPDX-License-Identifier: MIT. Independent original-Z7 C3.80 research.
  * Resident asynchronous request storage, not an installed display feature.
  * One worker owns submission/reaping. A consumer bridge must bracket the
@@ -42,8 +43,7 @@ static uint32_t z7_highlight_request_submit_internal(struct z7_highlight_request
 {
     uint32_t expected = Z7_HR_IDLE;
     if (!r || (output_flag != 1 && output_flag != 4) ||
-        !__atomic_compare_exchange_n(&r->state, &expected, Z7_HR_BUILDING, 0,
-                                    __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return 0;
+        !z7_bounded_cas(&r->state, &expected, Z7_HR_BUILDING, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return 0;
     for (uint32_t i = 0; i < 7; ++i) r->descriptor[i] = 0;
     for (uint32_t i = 0; i < 26; ++i) r->payload[i] = 0;
     r->epoch = epoch;
@@ -87,8 +87,7 @@ static uint32_t z7_highlight_request_begin(struct z7_highlight_request *r,
 {
     if (!r || packet != r->descriptor) return 0;
     uint32_t expected = Z7_HR_PENDING;
-    if (!__atomic_compare_exchange_n(&r->state, &expected, Z7_HR_CONSUMING, 0,
-                                    __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return 3;
+    if (!z7_bounded_cas(&r->state, &expected, Z7_HR_CONSUMING, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return 3;
     if (r->descriptor[3] != r->callback || r->descriptor[4] != r->command ||
         r->descriptor[5] != (uint32_t)(uintptr_t)r->payload ||
         r->descriptor[6] != (uint32_t)(uintptr_t)r) return 3;
@@ -115,8 +114,7 @@ static inline uint32_t z7_highlight_request_convert_deferred(struct z7_highlight
 static inline void z7_highlight_request_cancel_claim(struct z7_highlight_request *r)
 {
     uint32_t expected = Z7_HR_CONSUMING;
-    (void)__atomic_compare_exchange_n(&r->state, &expected, Z7_HR_CANCELLING, 0,
-                                     __ATOMIC_RELEASE, __ATOMIC_RELAXED);
+    (void)z7_bounded_cas(&r->state, &expected, Z7_HR_CANCELLING, __ATOMIC_RELEASE, __ATOMIC_RELAXED);
 }
 
 static void z7_highlight_request_end(struct z7_highlight_request *r)

@@ -1,3 +1,4 @@
+#include "../sdk/bounded_atomic.h"
 /* SPDX-License-Identifier: MIT. Single-GUI-writer, bounded-reader publication.
  * Independent original-Z7 module state; not a native camera transaction/fence.
  */
@@ -24,8 +25,8 @@ static uint32_t z7_highlight_publish(struct z7_highlight_publication *p,
 {
     if (__atomic_load_n(&p->halted, __ATOMIC_ACQUIRE)) return 0;
     uint32_t sequence = __atomic_load_n(&p->sequence, __ATOMIC_RELAXED);
-    if ((sequence & 1) || !__atomic_compare_exchange_n(&p->sequence, &sequence,
-        sequence + 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return 0;
+    if ((sequence & 1) || !z7_bounded_cas(&p->sequence, &sequence,
+        sequence + 1, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return 0;
     const uint32_t *from = (const uint32_t *)view;
     uint32_t *to = (uint32_t *)&p->view;
     uint32_t epoch = __atomic_load_n(&p->epoch, __ATOMIC_RELAXED), changed = !epoch;

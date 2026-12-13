@@ -95,3 +95,7 @@ responsiveness over a sustained session. No QEMU result establishes physical
 pixels, histogram accuracy, firmware update acceptance, installation safety or
 recovery. Any installation or camera trial needs separate owner authorization
 and an exact-candidate installation/recovery assessment.
+
+The bounded-host follow-up fixes the retry blocker and supersedes the earlier
+blocked installation assessment. See `ISSUE15_HOST_INSTALL_RECOVERY.md` for the
+exact new hashes, tested retry bounds and remaining exclusive-load hardware risk.

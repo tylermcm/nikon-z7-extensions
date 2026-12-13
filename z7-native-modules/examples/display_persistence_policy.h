@@ -135,6 +135,9 @@ static void persistence_save_worker(void)
 static void persistence_worker(void)
 {
     persistence_menu_notify();
+#ifdef Z7_PHOTO_HIGHLIGHTS
+    ph_worker();
+#endif
     persistence_save_worker();
 #ifdef Z7_ISO_DOUBLE_PRESS
     z7_iso_worker(); /* f8: independent Z7ISO.DAT, default OFF */

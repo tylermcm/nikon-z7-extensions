@@ -163,7 +163,7 @@ static uint32_t highlight_native_lease_capture(const struct z7_highlight_snapsho
     z7_highlight_owned_parked = !ok;
     return ok;
 }
-#ifndef Z7_HIGHLIGHT_PREFERENCES
+#if !defined(Z7_HIGHLIGHT_PREFERENCES) && !defined(Z7_PHOTO_HIGHLIGHTS)
 static void highlight_owned_request_make(struct highlight_native_request *request)
 {
     for (uint32_t i = 0; i < sizeof(*request); ++i) ((volatile uint8_t *)request)[i] = 0;
@@ -223,7 +223,7 @@ static uint32_t highlight_owned_before(void *packet)
         )
             return highlight_owned_cancel(); /* Native update already settled it. */
         struct highlight_native_request request;
-#ifdef Z7_HIGHLIGHT_PREFERENCES
+#if defined(Z7_HIGHLIGHT_PREFERENCES) || defined(Z7_PHOTO_HIGHLIGHTS)
         if (!highlight_preferences_request_make(&request, &wanted)) return highlight_owned_cancel();
 #else
         highlight_owned_request_make(&request);

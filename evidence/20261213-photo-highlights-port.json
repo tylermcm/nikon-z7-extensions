@@ -1,0 +1,207 @@
+{
+  "schema": 1,
+  "source": {
+    "repository": "JKWTCN/z7ii-extensions",
+    "commit": "7e30eb6be111b24ab62139b251d4ef990cb9f239",
+    "license": "MIT",
+    "copyright": "Copyright (c) 2026 JKWTCN"
+  },
+  "scope": "Independent original Z7 C 3.80 rear-LCD photo highlights port; physical rendering unverified",
+  "module_bytes": 147152,
+  "module_sha256": "c99aac190f189acd412fe9e7a92d59608f6ceaecbe751aa8125e0918e6ca3864",
+  "paired_host_api": 72,
+  "paired_host_main_sha256": "f5dbf67170a548d9c24156d7a04256edd55a3cc60edec7ea241e8f9d79644c77",
+  "unit_tests": {
+    "tests_run": 292,
+    "skipped": 22,
+    "passed": true
+  },
+  "feature_audit_checks": 81,
+  "native_binding_checks": {
+    "converter": 198,
+    "frame_gate": 66,
+    "context": 28,
+    "parameter_transport": 37,
+    "menu_playback_takeover": 1044
+  },
+  "qemu": {
+    "menu_checks": 22,
+    "menu_frames": 13,
+    "saved_preference_verified": true,
+    "live_boot_checks": 2,
+    "live_frames": 4,
+    "live_values": [
+      {
+        "label": "OFF",
+        "values": {
+          "z7_ph_value": 4,
+          "z7_ndm_menu": 0,
+          "z7_highlight_gui_epoch": 1,
+          "z7_highlight_worker_eligible": 0,
+          "z7_highlight_owned_applied": 0,
+          "z7_highlight_owned_parked": 1
+        },
+        "selector": "00",
+        "native_state": "0xa1d68e54"
+      },
+      {
+        "label": "pattern1",
+        "values": {
+          "z7_ph_value": 5,
+          "z7_ndm_menu": 0,
+          "z7_highlight_gui_epoch": 2,
+          "z7_highlight_worker_eligible": 0,
+          "z7_highlight_owned_applied": 0,
+          "z7_highlight_owned_parked": 1
+        },
+        "selector": "00",
+        "native_state": "0xa1d68e54"
+      },
+      {
+        "label": "pattern2",
+        "values": {
+          "z7_ph_value": 6,
+          "z7_ndm_menu": 0,
+          "z7_highlight_gui_epoch": 3,
+          "z7_highlight_worker_eligible": 0,
+          "z7_highlight_owned_applied": 0,
+          "z7_highlight_owned_parked": 1
+        },
+        "selector": "00",
+        "native_state": "0xa1d68e54"
+      },
+      {
+        "label": "OFF-restored",
+        "values": {
+          "z7_ph_value": 4,
+          "z7_ndm_menu": 0,
+          "z7_highlight_gui_epoch": 4,
+          "z7_highlight_worker_eligible": 0,
+          "z7_highlight_owned_applied": 0,
+          "z7_highlight_owned_parked": 1
+        },
+        "selector": "00",
+        "native_state": "0xa1d68e54"
+      }
+    ],
+    "native_warning_plane_rasterized": false,
+    "visible_zebra_pixels_verified": false
+  },
+  "menu_width": {
+    "schema": 1,
+    "reference": {
+      "value": "Card",
+      "x": [
+        615,
+        689
+      ],
+      "width": 75
+    },
+    "values": [
+      {
+        "value": "OFF",
+        "x": [
+          625,
+          681
+        ],
+        "width": 57,
+        "fits": true
+      },
+      {
+        "value": "1",
+        "x": [
+          646,
+          655
+        ],
+        "width": 10,
+        "fits": true
+      },
+      {
+        "value": "2",
+        "x": [
+          645,
+          660
+        ],
+        "width": 16,
+        "fits": true
+      },
+      {
+        "value": "255",
+        "x": [
+          625,
+          680
+        ],
+        "width": 56,
+        "fits": true
+      },
+      {
+        "value": "248",
+        "x": [
+          625,
+          680
+        ],
+        "width": 56,
+        "fits": true
+      },
+      {
+        "value": "235",
+        "x": [
+          625,
+          680
+        ],
+        "width": 56,
+        "fits": true
+      },
+      {
+        "value": "224",
+        "x": [
+          625,
+          680
+        ],
+        "width": 56,
+        "fits": true
+      },
+      {
+        "value": "213",
+        "x": [
+          625,
+          680
+        ],
+        "width": 56,
+        "fits": true
+      },
+      {
+        "value": "202",
+        "x": [
+          625,
+          680
+        ],
+        "width": 56,
+        "fits": true
+      },
+      {
+        "value": "191",
+        "x": [
+          626,
+          675
+        ],
+        "width": 50,
+        "fits": true
+      },
+      {
+        "value": "180",
+        "x": [
+          626,
+          680
+        ],
+        "width": 55,
+        "fits": true
+      }
+    ],
+    "passed": true
+  },
+  "camera_access": false,
+  "card_access": false,
+  "installed": false,
+  "pushed": false
+}

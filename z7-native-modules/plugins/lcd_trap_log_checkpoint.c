@@ -15,15 +15,22 @@ static void persistence_worker(void) __attribute__((noinline,used));
 #include "lcd_pixel_nikon_checkpoint.c"
 #endif
 #undef register_worker
+#ifdef Z7_PHOTO_HIGHLIGHTS
+#define Z7_TL_DISPLAY_WORKER highlight_combined_worker
+#else
+#define Z7_TL_DISPLAY_WORKER persistence_worker
+#endif
 #ifdef Z7_VR_SURVEY
 static void z7_vrs_worker(void);
-static void z7_tl_combined_worker(void) { z7_tl_worker();persistence_worker();z7_vrs_worker(); }
+static void z7_tl_combined_worker(void) { z7_tl_worker();Z7_TL_DISPLAY_WORKER();z7_vrs_worker(); }
 #elif defined(Z7_VR_MOTION)
 static void z7_vmo_worker(void);
-static void z7_tl_combined_worker(void) { z7_tl_worker();persistence_worker();z7_vmo_worker(); }
+static void z7_tl_combined_worker(void) { z7_tl_worker();Z7_TL_DISPLAY_WORKER();z7_vmo_worker(); }
 #elif defined(Z7_RAW_PROBE)
 static void z7_rvp_worker(void);
-static void z7_tl_combined_worker(void) { z7_tl_worker();persistence_worker();z7_rvp_worker(); }
+static void z7_tl_combined_worker(void) { z7_tl_worker();Z7_TL_DISPLAY_WORKER();z7_rvp_worker(); }
 #else
-static void z7_tl_combined_worker(void) { z7_tl_worker();persistence_worker(); }
+static void z7_tl_combined_worker(void) { z7_tl_worker();Z7_TL_DISPLAY_WORKER(); }
 #endif
+
+#undef Z7_TL_DISPLAY_WORKER

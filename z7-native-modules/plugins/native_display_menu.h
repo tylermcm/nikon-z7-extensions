@@ -34,13 +34,23 @@
 #endif
 #include "nikon_row_style.h"
 #define NDM_INDEX (FDM_INDEX + 1u)   /* d14; d15-d17 follow */
+#ifdef Z7_PHOTO_HIGHLIGHTS
+#define NDM_ROWS 6u
+#define NDM_VALUE_COUNT 6u
+#else
 #define NDM_ROWS 4u
+#define NDM_VALUE_COUNT 2u
+#endif
 #define NDM_SLOT 201u                /* 201-204 names, 205-208 codes, 209-210 value texts.
                                       * Nikon writes slots up to 200 only (58-61 and 67 are
                                       * playback Shooting data); the module has 230-244, 298, 299 */
-#define NDM_CODE_SLOT (NDM_SLOT + 4u)
-#define NDM_VALUE_SLOT (NDM_SLOT + 8u)
+#define NDM_CODE_SLOT (NDM_SLOT + NDM_ROWS)
+#define NDM_VALUE_SLOT (NDM_SLOT + NDM_ROWS * 2u)
+#ifdef Z7_PHOTO_HIGHLIGHTS
+#define NDM_SLOTS 18u
+#else
 #define NDM_SLOTS 10u
+#endif
 #define NDM_CODE_WIDTH 0x36u         /* as a15's code text (wide_af_detect_menu.h) */
 #ifndef NDM_LARGE
 #define NDM_LARGE "Full"     /* row font, QEMU: "Large" 77 px, "Normal" ~104 px; "Small" 73 px */
@@ -50,20 +60,35 @@ enum { NDM_HORIZON, NDM_HISTOGRAM, NDM_BATTERY, NDM_CUSTOM };
 volatile uint32_t z7_ndm_menu = 0xffffffffu;   /* 0 once d14-d17 are published */
 volatile uint32_t z7_ndm_steps, z7_ndm_paints, z7_ndm_opens;
 static uint32_t ndm_events[NDM_ROWS][SLV_EVENTS][4];
-static uint32_t ndm_label_widget[NDM_ROWS], ndm_code_widget[NDM_ROWS], ndm_value_widget[2], ndm_dirty;
+static uint32_t ndm_label_widget[NDM_ROWS], ndm_code_widget[NDM_ROWS], ndm_value_widget[NDM_VALUE_COUNT], ndm_dirty;
 static const char *const ndm_labels[NDM_ROWS] = {
-    "Virtual horizon type", "Histogram size", "Battery percentage", "Custom monitor shooting display"};
+    "Virtual horizon type", "Histogram size", "Battery percentage", "Custom monitor shooting display"
+#ifdef Z7_PHOTO_HIGHLIGHTS
+    ,"Photo highlights", "Highlight threshold"
+#endif
+};
 /* "*" before the code when the value differs from its default, as Nikon
  * marks a changed Custom Setting ("*d13" is image 0xED2). */
-static const char *const ndm_codes[NDM_ROWS] = {"*d14", "*d15", "*d16", "*d17"};
+static const char *const ndm_codes[NDM_ROWS] = {"*d14", "*d15", "*d16", "*d17"
+#ifdef Z7_PHOTO_HIGHLIGHTS
+    ,"*d19", "*d20"  /* d18 is reserved for Composition reference. */
+#endif
+};
 static const char *ndm_code_text(uint32_t k)
 {
+#ifdef Z7_PHOTO_HIGHLIGHTS
+    if (k>=4u) return ndm_codes[k]+!(k==4u ? (z7_ph_value&3u)!=0 : (z7_ph_value>>2)!=1u);
+#endif
     uint32_t changed = k == NDM_HORIZON ? z7_ds_horizon_type_a() : k == NDM_HISTOGRAM ? z7_ds_histogram_compact() :
         (z7_menu_settings.flags & (k == NDM_BATTERY ? Z7_SETTINGS_BATTERY : Z7_SETTINGS_CUSTOM)) != 0u;
     return ndm_codes[k] + !changed;
 }
 static const char *ndm_value_text(uint32_t k)
 {
+#ifdef Z7_PHOTO_HIGHLIGHTS
+    if (k==4u) return (z7_ph_value&3u)==1u ? "1" : (z7_ph_value&3u)==2u ? "2" : "OFF";
+    if (k==5u) return ph_levels[(z7_ph_value>>2)&7u];
+#endif
     if (k == NDM_HORIZON) return z7_ds_horizon_type_a() ? "A" : "B";
     if (z7_ds_histogram_clear()) return "Clr";
     return z7_ds_histogram_compact() ? NDM_SMALL : NDM_LARGE;
@@ -109,7 +134,10 @@ static uint32_t ndm_seed(void)
         if (a == 2 || b == 2) ndm_dirty |= 1u << k;
         ok &= a && b;
     }
-    for (uint32_t k = 0; k < 2; ++k) {
+    for (uint32_t k = 0; k < NDM_VALUE_COUNT; ++k) {
+#ifdef Z7_PHOTO_HIGHLIGHTS
+        if (k==NDM_BATTERY || k==NDM_CUSTOM) continue;
+#endif
         uint32_t v = ndm_seed_slot(NDM_VALUE_SLOT + k, ndm_value_text(k), row);
         if (v == 2) ndm_dirty |= 0x10u << k;
         ok &= v != 0;
@@ -162,7 +190,11 @@ static void ndm_paint(uint32_t object, uint32_t pool)
         }
         uint32_t value = slv_widget(pool, index, 0);
         if (!value || !ram(value, 0x68)) continue;
-        if (k <= NDM_HISTOGRAM) {
+        if (k <= NDM_HISTOGRAM
+#ifdef Z7_PHOTO_HIGHLIGHTS
+            || k>=4u
+#endif
+        ) {
             /* Text value in the row look (kind 2), like d13's "Full". */
             if (value != ndm_value_widget[k] || (ndm_dirty & (0x10u << k)) || W(value + 12) != 2 || W(value + 8) != NDM_VALUE_SLOT + k) {
                 slv_bind_text(value, NDM_VALUE_SLOT + k); ndm_value_widget[k] = value;
@@ -201,6 +233,18 @@ static void ndm_refresh(uint32_t index)
 }
 static uint32_t ndm_horizon(void) { z7_ds_menu_next(DS_ROW_HORIZON); ++z7_ndm_steps; ndm_refresh(NDM_INDEX); return 0; }
 static uint32_t ndm_histogram(void) { z7_ds_menu_next(DS_ROW_HISTOGRAM); ++z7_ndm_steps; ndm_refresh(NDM_INDEX + 1u); return 0; }
+#ifdef Z7_PHOTO_HIGHLIGHTS
+static uint32_t ndm_zebra(void) {
+    uint32_t v=z7_ph_value;
+    __atomic_store_n(&z7_ph_value,(v&~3u)|(((v&3u)+1u)%3u),__ATOMIC_RELEASE);
+    ndm_refresh(NDM_INDEX+4u);return 0;
+}
+static uint32_t ndm_threshold(void) {
+    uint32_t v=z7_ph_value;
+    __atomic_store_n(&z7_ph_value,(v&3u)|((((v>>2)+1u)&7u)<<2),__ATOMIC_RELEASE);
+    ndm_refresh(NDM_INDEX+5u);return 0;
+}
+#endif
 static uint32_t ndm_battery(void)
 {
     struct z7_display_settings staged = z7_menu_settings;
@@ -252,6 +296,9 @@ static void ndm_reset(void)
     }
     z7_battery_enabled = 0;
     z7_ds_style = 0;
+#ifdef Z7_PHOTO_HIGHLIGHTS
+    z7_ph_value=4u;
+#endif
 }
 static uint32_t ncr_yes(void)
 {
@@ -294,7 +341,11 @@ static void z7_ncr_publish(void)
  * running each row's action. Call after slv_events is built. */
 static uint32_t ndm_prepare(const uint32_t *c)
 {
-    static uint32_t (*const action[NDM_ROWS])(void) = {ndm_horizon, ndm_histogram, ndm_battery, ndm_custom};
+    static uint32_t (*const action[NDM_ROWS])(void) = {ndm_horizon, ndm_histogram, ndm_battery, ndm_custom
+#ifdef Z7_PHOTO_HIGHLIGHTS
+    ,ndm_zebra,ndm_threshold
+#endif
+};
     if (c[FDM_TEMPLATE * 7 + 6] != FDM_GROUP_ID || c[(FDM_TEMPLATE + 1) * 7 + 6] != FDM_NEXT_ID) return 22;
     for (uint32_t s = 0; s < NDM_SLOTS; ++s) if (W(SLV_LABELS + (NDM_SLOT + s) * 12u)) return 23;
     for (uint32_t k = 0; k < NDM_ROWS; ++k) {

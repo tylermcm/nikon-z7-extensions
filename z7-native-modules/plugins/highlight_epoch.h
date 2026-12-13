@@ -7,7 +7,7 @@
 struct z7_highlight_view {
     struct z7_highlight_context context;
     uint32_t settings_revision, preset, wanted, eligible, preset_generation;
-#ifdef Z7_HIGHLIGHT_PREFERENCES
+#if defined(Z7_HIGHLIGHT_PREFERENCES) || defined(Z7_PHOTO_HIGHLIGHTS)
     uint32_t pattern, threshold;
 #endif
 };

@@ -26,6 +26,7 @@ def module_id(packet,meta,functions):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,required=True)
+    p.add_argument('--photo-zebras',action='store_true',help='Photo LCD highlights port (API72 paired warning-transaction host required); d19 pattern / d20 threshold')
     p.add_argument('--issue15-display',action='store_true',help='Native-placement build with d15 Full / Small / Clr (transparent compact photo LCD histogram)')
     profiles=p.add_mutually_exclusive_group()
     p.add_argument('--net-log',action='store_true',help='Read-only main-CPU network state logger on the NEFX line')
@@ -125,7 +126,9 @@ def main():
     p.add_argument('--battery-red',action='store_true',help='Use the guarded Nikon low-battery red palette at 20 percent or below')
     profiles.add_argument('--iso-double-press',action='store_true',help='--raw-menu plus Custom Setting f8 Auto ISO double-press (OFF/ON, saved as Z7ISO.DAT): while ON two quick ISO presses toggle photo Auto ISO; row after f7 in the Starlight Custom list copy (WonderLantern f8 port)')
     a=p.parse_args();out=require_private_output(a.output)
-    issue15=a.issue15_display
+    photo_zebras=a.photo_zebras
+    del a.photo_zebras
+    issue15=a.issue15_display or photo_zebras
     del a.issue15_display
     if issue15:
         assert not any(v for k,v in vars(a).items() if k != 'output'), 'issue15-display is a standalone profile'
@@ -431,6 +434,8 @@ def main():
         source=ROOT/'z7-native-modules/plugins/lcd_movie_slow_range_checkpoint.c'
     if a.playback_shadow_log:
         source=ROOT/'z7-native-modules/plugins/lcd_playback_shadow_log_checkpoint.c'
+    if photo_zebras:
+        source=ROOT/'z7-native-modules/plugins/lcd_photo_highlights_checkpoint.c'
     defines=tuple(n for enabled,n in ((a.grid_2x2,'Z7_GRID_2X2'),(a.battery_red,'Z7_BATTERY_RED'),(issue15,'Z7_HISTOGRAM_CLEAR')) if enabled)
     out.mkdir(parents=True)
     packet,meta=build(source,zig=ZIG.resolve(),function_details=functions,defines=defines,scratch=out/'scratch')
@@ -569,6 +574,8 @@ def main():
                                      native_placement_reset='Reset custom settings (page 0x126 Yes) also resets d14-d17',
                                      native_placement_label_slots=list(range(201,212)),
                                      native_placement_removed=['h Display settings (Custom Settings overview)','Extras page'])
+    if photo_zebras:
+        meta['configuration'].update(photo_zebras=True,photo_highlights_api=72,photo_highlights_source='JKWTCN/z7ii-extensions v0.35.0',photo_highlights_scope='rear LCD photo live view')
     if issue15:
         meta['configuration'].update(histogram_clear=True,histogram_values=['Full','Small','Clr'],
                                      histogram_clear_scope='rear LCD photo live view; transparent compact background',

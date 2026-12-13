@@ -29,6 +29,14 @@ static uint32_t highlight_descriptor[7];
 #endif
 static uint32_t highlight_ui_ready(void)
 {
+#ifdef Z7_PHOTO_HIGHLIGHTS
+    uint32_t pages=W(0xa181f91cu);
+    uint32_t menu=B(0xa182ed2cu), playback=B(0xa183de04u);
+    return z7_ndm_menu==0 && !B(0xa18237c6u) && !B(0xa201d510u) &&
+        (menu==0 || menu==4) && (playback==0 || playback==4) &&
+        !information_components_blocked() &&
+        ram(pages,16) && !W(pages+8);
+#else
 #ifdef Z7_HIGHLIGHT_EVF_PROBE
     if (W(0xa181c764u) == 2 && B(0xa180a568u) == 1)
         return B(0xa18237c6u) == 2 && !B(0xa201d4d0u + 0x40) && pool() &&
@@ -38,6 +46,7 @@ static uint32_t highlight_ui_ready(void)
     return z7_base_active && !base_blocked && !base_releasing &&
         !information_components_blocked() && !W(0xa2c41008u) &&
         !W(0xa18b4de8u) && base_gui_memory_context();
+#endif
 }
 static void highlight_gui_publish(void)
 {
@@ -57,9 +66,15 @@ static void highlight_gui_publish(void)
     if (context && view.context.output_kind == 2 && view.context.selector == 1)
         view.wanted = valid && (settings.flags & Z7_SETTINGS_CUSTOM);
 #endif
-#ifdef Z7_HIGHLIGHT_PREFERENCES
+#if defined(Z7_HIGHLIGHT_PREFERENCES) || defined(Z7_PHOTO_HIGHLIGHTS)
+#ifdef Z7_PHOTO_HIGHLIGHTS
+    uint32_t value=__atomic_load_n(&z7_ph_value,__ATOMIC_ACQUIRE);
+    view.pattern=value&3u;view.threshold=value>>2;
+    view.wanted=ph_valid(value) && view.pattern!=0;
+#else
     view.pattern = valid ? settings.highlight_pattern : 0;
     view.threshold = valid ? settings.highlight_threshold : 1;
+#endif
     view.wanted = view.wanted && view.pattern != 0;
 #endif
     view.eligible = context && view.context.mode == 0 &&
@@ -86,6 +101,10 @@ static uint32_t highlight_current(struct z7_highlight_snapshot *snapshot)
         snapshot->view.settings_revision != __atomic_load_n(&z7_settings_revision, __ATOMIC_ACQUIRE) ||
         snapshot->view.preset != z7_readout_preset || snapshot->view.preset_generation != z7_preset_cycles ||
         !z7_highlight_context_read(&live)) return 0;
+#ifdef Z7_PHOTO_HIGHLIGHTS
+    uint32_t value=__atomic_load_n(&z7_ph_value,__ATOMIC_ACQUIRE);
+    if (snapshot->view.pattern!=(value&3u) || snapshot->view.threshold!=(value>>2)) return 0;
+#endif
     const uint32_t *a = (const uint32_t *)&snapshot->view.context;
     const uint32_t *b = (const uint32_t *)&live;
     for (uint32_t i = 0; i < sizeof(live) / 4; ++i) if (a[i] != b[i]) return 0;
@@ -158,8 +177,10 @@ struct highlight_native_request {
     uint32_t horizontal, vertical;
     uint8_t patterns[2], tail[2];
 };
-#ifdef Z7_HIGHLIGHT_PREFERENCES
-/* Independent original-Z7 request construction, following the pinned MIT
+#if defined(Z7_HIGHLIGHT_PREFERENCES) || defined(Z7_PHOTO_HIGHLIGHTS)
+/* Copyright (c) 2026 JKWTCN; Nikon Z7 Extensions contributors.
+ * Request construction ported from v0.35.0 photo_highlights/display.c (MIT).
+ * Independent original-Z7 request construction, following the pinned MIT
  * JKWTCN photo_zebra.h settings semantics. LCD only; EVF admission unchanged. */
 static uint32_t highlight_preferences_request_make(struct highlight_native_request *r,
                                                    const struct z7_highlight_snapshot *s)
@@ -219,7 +240,7 @@ static void highlight_native_parameters(uint32_t command, void *payload100)
     if (!ram(palette, 256 * 4)) return;
     struct highlight_native_request request;
     uint32_t converted[25];
-#ifdef Z7_HIGHLIGHT_PREFERENCES
+#if defined(Z7_HIGHLIGHT_PREFERENCES) || defined(Z7_PHOTO_HIGHLIGHTS)
     if (!highlight_preferences_request_make(&request, &snapshot)) return;
     for (uint32_t i = 0; i < 25; ++i) ((volatile uint32_t *)converted)[i] = 0;
 #else

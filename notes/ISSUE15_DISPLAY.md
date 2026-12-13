@@ -1,5 +1,10 @@
 # Issue 15: photo live-view display
 
+Follow-up: a rear-LCD photo-highlights port now exists as `--photo-zebras`,
+requiring the paired API72 warning-transaction host. See
+[the port and its validation limits](PHOTO_HIGHLIGHTS_PORT.md). The assessment
+below records the earlier histogram stage; it is not the latest zebra status.
+
 Independent original Nikon Z7 C 3.80 work, based on local `main` at `22930b0`.
 Issue: https://github.com/tylermcm/nikon-z7-extensions/issues/15.
 No camera, card, E: drive, installation, push or issue activity is involved.

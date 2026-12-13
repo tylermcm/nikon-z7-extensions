@@ -187,3 +187,13 @@ ownership and deferred-release design (`pre_capture_jpeg_input.h` and
 component MIT license is retained. Original-Z7 bindings, bounded early-full
 handling, input guards, logging and native-ROM probe are independent work.
 This profile uses Nikon's original SDK entry and bypasses no admission gate.
+
+The optional `--photo-zebras` profile ports the photo-highlight request layout,
+pattern/threshold semantics and resident asynchronous warning-plane design from
+JKWTCN/z7ii-extensions `extensions/plugins/photo_highlights`, supplied as v0.35.0,
+exact commit `7e30eb6be111b24ab62139b251d4ef990cb9f239` (MIT).
+Copyright (c) 2026 JKWTCN. The component MIT license is retained. Original-Z7
+C 3.80 addresses, API72 transaction/gate integration, flat Custom Settings rows,
+checked preference file and audits are independent modifications. This is an
+independent Z7 port, not an upstream or Nikon release. See
+`notes/PHOTO_HIGHLIGHTS_PORT.md` in the repository root.

@@ -1,3 +1,6 @@
+#ifdef Z7_PHOTO_HIGHLIGHTS
+#include "photo_highlights.h"
+#endif
 /* SPDX-License-Identifier: MIT
  * Independent original-Z7 combined display entrypoint. Included components
  * retain their JKWTCN/WonderLanternZ7 MIT notices and native interface scope.
@@ -338,6 +341,9 @@ uint32_t z7_main(const struct z7_module_api *api)
     if (!worker_api->register_worker(persistence_worker)) return 1;
 #endif
     persistence_prepare();
+#ifdef Z7_PHOTO_HIGHLIGHTS
+    ph_prepare();
+#endif
 #endif
 #ifdef Z7_SHUTTER_SOUND_MENU
     /* Cannot fail the module: a missing WAV or mismatch leaves sound off. */

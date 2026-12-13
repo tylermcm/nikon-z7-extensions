@@ -47,7 +47,11 @@
 #define SLV_CRM_ROWS 0u
 #endif
 #ifdef Z7_NATIVE_PLACEMENT
+#ifdef Z7_PHOTO_HIGHLIGHTS
+#define SLV_NDM_ROWS 6u
+#else
 #define SLV_NDM_ROWS 4u   /* d14-d17 display settings after d13 (native_display_menu.h) */
+#endif
 #else
 #define SLV_NDM_ROWS 0u
 #endif

@@ -76,6 +76,7 @@ def from_elf(data, function_details=None):
             region(section[4], section[5])
     symbols = {}
     functions = {}
+    mapping = []
     for section in sections:
         if section[1] != 2:
             continue
@@ -100,6 +101,10 @@ def from_elf(data, function_details=None):
                 raise ValueError('Invalid symbol section')
             if label in ('__image_end', '__memory_end', 'z7_main') and label in symbols and symbols[label] != value:
                 raise ValueError('Conflicting module symbol: ' + label)
+            if label.startswith(('$t', '$d', '$a')):
+                # Retain ARM ELF mapping symbols for code/data-aware audits.
+                # Literal pools can decode as spurious exclusive instructions.
+                mapping.append(dict(address=value,kind=label[1]))
             if label and not label.startswith('$'):
                 symbols[label] = value
                 if info & 15 == 2 and size:
@@ -156,7 +161,8 @@ def from_elf(data, function_details=None):
         function_details.clear()
         function_details.update(functions)
     return packed, dict(target=TARGET, image_bytes=image_size, bss_bytes=memory_size - image_size,
-                        entry_offset=entry & ~1, relocations=relocations, symbols=symbols)
+                        entry_offset=entry & ~1, relocations=relocations, symbols=symbols,
+                        mapping_symbols=sorted(mapping,key=lambda item:item['address']))
 
 
 def build(source, clang='clang', linker=None, zig=None, function_details=None, defines=(), scratch=None):

@@ -241,7 +241,7 @@ def add_serial_zebra_hooks(plan, symbols):
     tail=lambda p:f'.balign 4; ldr.w pc,[pc,#0]; .word {p|1};'
     save='push.w {r0-r3,r12,lr}; mrs r0,apsr; push {r0,r1};'
     restore='pop {r0,r1}; msr APSR_nzcvq,r0; pop.w {r0-r3,r12,lr};'
-    helpers={n:plan.alloc(bytes(k)) for n,k in dict(consumer_original=64,consumer=512,frame=384).items()}
+    helpers={n:plan.alloc(bytes(k)) for n,k in dict(consumer_original=64,consumer=512,frame=512,frame_original=64).items()}
     plan.put(helpers['consumer_original'],assemble(f'push {{r1-r5,lr}}; movs r4,r0; mov.w r2,#5; {tail(0x10239848)}',helpers['consumer_original'],64))
     plan.put(helpers['consumer'],assemble(f'''push.w {{r4-r8,lr}}; mov r4,r0;
         {save} mov r0,r4; {invoke(symbols['z7_serial_before'])} mov r6,r0; mov r7,r1;
@@ -254,16 +254,27 @@ def add_serial_zebra_hooks(plan, symbols):
         native: {tail(helpers['consumer_original'])}
     ''',helpers['consumer'],512))
     plan.edit(0x10239840,jump(0x10239840,helpers['consumer'],8),'Serial zebra consumer; no parameter wait',expected=bytes.fromhex('3eb504004ff00502'))
+    # Entry window includes CBZ, which must be replayed without changing flags.
+    original='push {r4-r6,lr}; mov r5,r1; mov.w r4,#0; cbz r0,#0x10348686'
+    expected=assemble(original,0x1034866e,10)
+    plan.put(helpers['frame_original'],assemble(f'''push {{r4-r6,lr}}; mov r5,r1; mov.w r4,#0;
+        cbnz r0,nonzero; {tail(0x10348686)} nonzero: {tail(0x10348678)}
+    ''',helpers['frame_original'],64))
     plan.put(helpers['frame'],assemble(f'''push.w {{r4-r8,lr}}; mov r4,r0; mov r5,r1;
+        {save} {constant('r0',0x1023a0c9)} cmp lr,r0; beq admitted;
+        {constant('r0',0x1023a125)} cmp lr,r0; beq admitted;
+        {restore} pop.w {{r4-r8,lr}}; {tail(helpers['frame_original'])}
+        admitted: {restore}
         {save} mov r0,r4; mov r1,r5; {invoke(symbols['z7_serial_frame'])} mov r6,r0; mov r7,r1; {restore}
         bl native;
         {save} mov r0,r7; mov r1,r6; {invoke(symbols['z7_serial_frame_done'])} {restore} pop.w {{r4-r8,pc}};
-        native: {tail(0x1034866e)}
-    ''',helpers['frame'],384))
+        native: {tail(helpers['frame_original'])}
+    ''',helpers['frame'],512))
     for site in (0x1023a0c4,0x1023a120):
-        # Verify the original BL target, not just a copied camera-family address.
-        stock=assemble(f'bl #0x1034866e',site,4)
-        plan.edit(site,assemble(f'bl #{helpers["frame"]}',site,4),'Serial source-task metadata admission',expected=stock)
+        expected_call=assemble('bl #0x1034866e',site,4)
+        if plan.image.read(site,4)!=expected_call:raise ValueError('Unexpected source-loop call')
+    plan.edit(0x1034866e,jump(0x1034866e,helpers['frame'],10),
+              'Serial source entry; absolute trampoline',expected=expected)
     return helpers
 
 
@@ -514,6 +525,8 @@ ASSERT(SIZEOF(.bss) == 0, "Host must not contain unreserved BSS");
 
 
 def build_image(container, zig=ZIG, display_hooks=False, highlight_hooks=False, parameter_hooks=False, frame_permission_hooks=False, cached_frame_permission_hooks=False, owned_frame_coordination_hooks=False, native_warning_transaction_hooks=False, native_cache_copy_hooks=False, graphics_queue_hooks=False,navigation_hooks=False,touch_hooks=False,retry_read_failures=False,extend_movie_duration=False,hardened=False,serial_zebra_hooks=False):
+    from z30_extensions.assembly import TARGET_AUDIT
+    TARGET_AUDIT.clear()
     if any((highlight_hooks,parameter_hooks,frame_permission_hooks,cached_frame_permission_hooks,
             owned_frame_coordination_hooks,native_warning_transaction_hooks,native_cache_copy_hooks,
             graphics_queue_hooks,navigation_hooks,touch_hooks)):
@@ -692,6 +705,10 @@ def build_image(container, zig=ZIG, display_hooks=False, highlight_hooks=False, 
     if hits or any(not f['address']&1 for f in function_ranges.values()):
         raise ValueError('Exclusive/SWP or non-Thumb code in host/loader: '+str(hits))
     report['exclusive_instruction_audit']=dict(passed=True,forbidden_count=0,scanned_bytes=report['append_length'])
+    report['assembled_transfer_targets']=list(TARGET_AUDIT)
+    report['patched_transfer_targets']=[r for r in TARGET_AUDIT if any(
+        int(e['offset'],16)+0x10020000<=r['address']<int(e['offset'],16)+0x10020000+e['size']
+        for e in report['edits']) and output[r['address']-0x10020000:r['address']-0x10020000+len(bytes.fromhex(r['instruction_hex']))]==bytes.fromhex(r['instruction_hex'])]
     return output, report
 
 

@@ -14,6 +14,16 @@ from audit_z7_frame_permission import FRAME
 from audit_z7_highlight_plane import MMIO
 from audit_splash_image import STACK,STOP
 from build_z7_module_host import ROOT,STATE
+from unicorn.arm_const import UC_ARM_REG_PC,UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3
+
+
+def loop_call(f,site,*args):
+ # Execute the actual image BL, entry trampoline and return to site+4. Stop
+ # before the next native loop instruction, never substitute its BL target.
+ def returned(u,address,size,context):u.reg_write(UC_ARM_REG_PC,STOP|1)
+ handle=f.u.hook_add(UC_HOOK_CODE,returned,begin=site+4,end=site+4)
+ try:return f.call(site,*args)
+ finally:f.u.hook_del(handle)
 
 
 def main():
@@ -39,6 +49,20 @@ def main():
  f.u.hook_del(f.native_code_hook);lo=int(h['host_address'],16)
  f.u.hook_add(UC_HOOK_CODE,f.hook,begin=0x10020000,end=lo-1)
  f.u.hook_add(UC_HOOK_CODE,f.hook,begin=lo+h['host_bytes'],end=0x11ffffff)
+ entry_traces=[]
+ def entries(label):
+  for site in (0x1023a0c4,0x1023a120):
+   trace=[];traffic=[]
+   watched={site,0x1034866e,h['serial_bridges']['frame'],h['serial_bridges']['frame_original'],0x10348678,0x10348686,site+4}
+   hook=f.u.hook_add(UC_HOOK_CODE,lambda u,addr,n,c:trace.append(addr) if addr in watched else None)
+   mem=f.u.hook_add(UC_HOOK_MEM_READ|UC_HOOK_MEM_WRITE,lambda u,k,addr,n,v,c:traffic.append(addr),begin=0xa9700000,end=0xa97fffff)
+   try:loop_call(f,site,0,FRAME)
+   finally:f.u.hook_del(hook);f.u.hook_del(mem)
+   ok=trace[:4]==[site,0x1034866e,h['serial_bridges']['frame'],h['serial_bridges']['frame_original']] and trace[-1]==site+4 and not traffic
+   check(label+'-actual-callsite-'+hex(site)+'-bridge-native-return-zero-a97',ok)
+   entry_traces.append(dict(case=label,site=hex(site),trace=[hex(x) for x in trace],a97_accesses=len(traffic)))
+ # Before module init, the native table and host remain untouched.
+ entries('no-module')
  status=f.call(h['symbols']['z7_module_load_once'],STATE);f.base=f.words()[12];f.setword(40,status)
  check('full-combined-initializes-on-api72-with-256-byte-host',status==8)
  f.focal_object_global=f.address('z7_focal_object');f.focal_renderer=f.address('focal_painter');f.cleanup_running=True
@@ -46,6 +70,16 @@ def main():
  f.call(h['symbols']['z7_display_before_paint'])
  f.call(h['symbols']['z7_display_before_update'])
  check('existing-api44-grid-commit-publishes-marker-and-resident-table',f.read(0xa1836f8c+16)==f.address('callbacks') and f.read(f.address('callbacks'))==h['symbols']['z7_serial_menu_marker'])
+ for obj,target,label in [(0xa1836f8c,f.read(f.address('callbacks')+24)&~1,'module'),(0,0x104efa6a,'native')]:
+  forwarded=[]
+  def callback(u,address,n,c):
+   forwarded.append(tuple(u.reg_read(r) for r in (UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3)));f.ret(1)
+  handle=f.u.hook_add(UC_HOOK_CODE,callback,begin=target,end=target)
+  try:f.call(h['symbols']['z7_serial_menu_marker'],obj,0x11223344,0x55667788,0x99aabbcc)
+  finally:f.u.hook_del(handle)
+  check('menu-marker-preserves-r1-r3-to-'+label,forwarded==[(obj,0x11223344,0x55667788,0x99aabbcc)])
+ f.call(f.address('sz_frame_done'),1)
+ check('null-frame-release-is-no-op',f.value('sz_input_pointer')==0)
  for name in ('z7_tl_worker','z7_td_worker','z7_rvp_worker','persistence_worker'):
   address=f.address(name)&~1;f.u.hook_add(UC_HOOK_CODE,lambda u,a,n,c:f.ret(0),begin=address,end=address)
  def setting(v):
@@ -59,7 +93,7 @@ def main():
  handle=f.u.hook_add(UC_HOOK_MEM_READ|UC_HOOK_MEM_WRITE,lambda u,k,a,n,v,c:access.append((k,a,n)),begin=0xa9700000,end=0xa97fffff)
  # With Off since startup, every new hook is a no-work delegate, including no
  # added host-workspace traffic. The original native gate is not patched.
- setting(4);tick();access.clear()
+ setting(4);tick();entries('off');access.clear()
  check('off-frame-delegates-original-pointer',f.call(h['symbols']['z7_serial_frame'],0,FRAME)==0)
  check('off-new-source-hook-has-zero-a97-traffic',not access)
  f.u.hook_del(handle)
@@ -69,7 +103,7 @@ def main():
    check('native-copy-pattern%d-threshold%d'%(pattern,threshold),f.parameters()==f.convert(pattern,threshold))
    before=bytes(f.u.mem_read(FRAME,0x4b8));f.write(FRAME+0x34,0);before=bytes(f.u.mem_read(FRAME,0x4b8))
    f.call(0x1034866e,0,FRAME);native_identity=f.read(0xa1d5f5d4)
-   result=f.call(h['serial_bridges']['frame'],0,FRAME)
+   result=loop_call(f,0x1023a0c4,0,FRAME)
    check('source-native-frame-pattern%d-threshold%d'%(pattern,threshold),result==1 and f.control()&1)
    check('native-retained-input-identity-pattern%d-threshold%d'%(pattern,threshold),f.read(0xa1d5f5d4)==native_identity)
    check('source-input-immutable-pattern%d-threshold%d'%(pattern,threshold),bytes(f.u.mem_read(FRAME,0x4b8))==before)
@@ -84,6 +118,11 @@ def main():
  check('queued-enable-cancels-after-gui-off',dispatch()==0 and f.parameters()==bytes(100))
  tick();check('cancelled-request-retires-without-enabling',f.read(f.address('sz_request')+132)==0 and f.value('z7_sz_applied')==applied)
  setting(5);settle()
+ f.write(FRAME+0x34,0)
+ check('permission-borrow-admitted-for-restore-test',f.call(h['symbols']['z7_serial_frame'],0,FRAME)==1)
+ f.write(FRAME+0x34,2)
+ f.call(h['symbols']['z7_serial_frame_done'],f.address('serial_hooks'),1)
+ check('permission-restored-unconditionally-and-pointer-cleared',f.read(FRAME+0x34)==0 and f.value('sz_input_pointer')==0)
  check('frame-role-admission-for-contention-test',f.call(h['symbols']['z7_serial_frame'],0,FRAME)==1)
  setting(9);tick();before=f.parameters()
  check('busy-frame-cancels-owned-parameter-without-native-write',dispatch()==0 and f.parameters()==before)
@@ -115,7 +154,7 @@ def main():
   del g;gc.collect()
  check('no-card-cold-loader-a97-traffic-identical-to-api44',traces[0]==traces[1])
  result=dict(passed=True,checks=checks,host_main_sha256=h['main_payload_sha256'],module_sha256=m['module_sha256'],
-             api44_workspace_accesses=len(traces[0]),scope=__doc__,card_access=False,flashed=False)
+             entry_traces=entry_traces,api44_workspace_accesses=len(traces[0]),scope=__doc__,card_access=False,flashed=False)
  a.output.parent.mkdir(parents=True,exist_ok=True);a.output.write_text(json.dumps(result,indent=2)+'\n',encoding='utf-8',newline='\n')
  print(json.dumps(dict(passed=True,checks=len(checks))))
 

@@ -5,17 +5,17 @@
  * Native warning/permission windows remain entirely unpatched.
  */
 #include "../sdk/serial_zebra.h"
-uint32_t z7_serial_menu_marker(uint32_t object)
+uint32_t z7_serial_menu_marker(uint32_t object,uint32_t a1,uint32_t a2,uint32_t a3)
 {
     if (object==0xa1836f8cu) {
         uintptr_t p=*(const volatile uint32_t *)(uintptr_t)(object+16);
         if (!(p&3) && p>=0xa1800000u && p<=0xc0000000u-28) {
             const uint32_t *cb=(const void *)p;
             if (cb[0]==(uint32_t)(uintptr_t)z7_serial_menu_marker)
-                return ((uint32_t (*)(uint32_t))(uintptr_t)cb[6])(object);
+                return ((uint32_t (*)(uint32_t,uint32_t,uint32_t,uint32_t))(uintptr_t)cb[6])(object,a1,a2,a3);
         }
     }
-    return FN(0x104efa6bu,uint32_t,uint32_t)(object);
+    return FN(0x104efa6bu,uint32_t,uint32_t,uint32_t,uint32_t,uint32_t)(object,a1,a2,a3);
 }
 static uint32_t z7_serial_register(const struct z7_highlight_hooks *opaque)
 {

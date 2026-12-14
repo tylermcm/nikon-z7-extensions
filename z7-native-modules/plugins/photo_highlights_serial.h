@@ -186,8 +186,11 @@ static uint32_t sz_frame(uint32_t output,void *frame)
 }
 static void sz_frame_done(uint32_t token)
 {
-    if (!token) return;
-    if (W(sz_input_pointer)==1) W(sz_input_pointer)=sz_input_permission;
+    if (!token || !sz_input_pointer) return;
+    /* Borrowed input is restored unconditionally. This requires exclusive
+     * metadata ownership for the duration of the native source call; a native
+     * writer of the same word would be overwritten, including a write of 1. */
+    W(sz_input_pointer)=sz_input_permission;
     sz_barrier();sz_input_pointer=0;sz_leave(0);
 }
 static uint32_t sz_available(void) { return !sz_consumer_fault; }

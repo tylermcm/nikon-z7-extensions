@@ -1,159 +1,222 @@
 STATUS: REVIEW PENDING - DO NOT FLASH
 
-# Original Z7 C 3.80 exclusive-free zebra redesign
+# Original Z7 C 3.80 zebra host: review-02
 
-Independent modified work, prepared for Claude's independent review. This is
-**not an approved installation candidate**. The 5400c20 package (EG 779f2b90,
-module 6a9a8884) is NO-GO and remains held. Bounding retries did not address the
-first-exclusive-load failure documented in WORKER_GUARD_FAILURE_REVIEW.md.
-No card, E: drive, camera, update, push, PR, or issue comment was accessed.
+Independent modified work on codex/issue15-display. No installation approval.
+The 5400c20 package and review-01 at 2d229c7 are NO-GO. Review-01 encoded two
+out-of-range Thumb-2 BLs: Keystone silently wrapped their targets below the
+image base, risking a first-event native task crash without a card or module.
+Its private INSTALL.md and manifest now say NO-GO; binaries remain untouched.
 
-Private review bundle in this worktree:
-`.private/install-candidates/issue15-exclusive-free-review-01/`.
+New private bundle: `.private/install-candidates/issue15-exclusive-free-review-02/`.
+No card/E: access, flashing, push, PR, or issue comments were performed.
 
 | Artifact inside bundle | SHA-256 |
 | --- | --- |
-| `host/EG161080.BIN` | `7545267e5eb4d4f6bf9b2af50762cb6ad200dbcd0eca87cf1db3d2a39f488e92` |
-| `host/module-host.emulator.main.bin` | `9d12b7b77e47bf9bbcdfc124fcd6adfc7c9b14562af11366556ff5b70262685d` |
-| `module/Z7APP.BIN` | `a5925b3eeddc487e4fe4e33c9cf5b57e0c9a7f2c7bfc88d59d2d02a89600a7c9` |
+| `host/EG161080.BIN` | `31eaaae3acbfb39d7e8a084324c52d71d469e9c2b291d8106fd8490c5354ebf6` |
+| `host/module-host.emulator.main.bin` | `2f79fd681a1c8e6f320a289830ad0d3440ac8b65171eeec8c6018e207c98046a` |
+| `module/Z7APP.BIN` | `a70f79f5522b11cb76237072895cec143c0b7a5d932e04172b62c50fa0c68904` |
 
-Both builds reproduce byte for byte in `repeat-host/` and `repeat-module/`,
-including metadata. The host builder itself also double builds. Build commands:
+Host and full combined module reproduce byte for byte, including metadata,
+under `repeat-host/` and `repeat-module/`. Builder commands:
 
 ```
 python tools/build_z7_module_host.py --display-hooks --serial-zebra-hooks --output PRIVATE_NEW_HOST
 python tools/build_z7_lcd_volatile.py --photo-zebras --output PRIVATE_NEW_MODULE
 ```
 
-## Ownership and ordering
+## Branch correction and validation
 
-The host contains no coordination lock or new writable workspace fields.
-Its 256-byte state and 256-byte startup reservation are identical in size to
-API44: the additional 128-byte reservation is removed. The old clear_highlight
-and atomic lane code are excluded from this build. Legacy highlight host build
-flags now fail with NO-GO rather than silently rebuilding the rejected design.
+Both original native loop BLs remain stock and target 0x1034866E. An absolute
+PC-literal entry patch at 0x1034866E reaches the distant bridge. Its displaced
+10-byte window includes a CBZ: the replay uses a local CBNZ and absolute native
+continuations at 0x10348686 / 0x10348678, preserving flags. Only original return
+addresses 0x1023A0C9 / 0x1023A125 admit zebra callbacks. Other callers restore
+all saved registers/flags and bypass callbacks through the replay thunk. No
+nearby free ROM space, undocumented veneer allocation, or long BL is assumed.
 
-The first 44 API bytes and all 14 existing API44 patch sites remain available.
-The module prepares an extended seven-word grid callback table in its own
-allocation; the original five callback slots retain their API44 layout. A pure
-ROM capability query supplies its marker without reading/writing A97 workspace.
-The existing API44 GUI commit publishes the table only after successful init.
-The host checks the marker before reading the two extra words. MF/native tables
-are never read past their original five words. Resident modules cannot unload.
+The independently modified shared assembly.py now checks every assembled direct
+B/BL/B.W/conditional B/CBZ/CBNZ and PC-literal transfer against its source target.
+An independently decoded instruction must match the numeric or resolved label
+address. Zero-size assembler labels plus a suffix address table resolve forward
+labels; the main byte stream must remain identical. jump() independently checks
+its literal target too. Register-indirect BLX/BX calls have no assembled relative
+displacement. This validation applies to every host build, including API44,
+not just the serial profile. The builder records all checked transfers and its
+final patch transfers. Tests reproduce both rejected BLs and other wrapped
+B/CBZ cases. Legacy unsafe host profiles remain blocked with NO-GO.
 
-The GUI alone writes a sequence-stamped desired setting. The worker alone
-builds one resident request, publishes it pending, and submits it through the
-native queue wrapper. DisplayService alone claims/consumes/retires it. Metadata
-is immutable while pending. The worker reuses storage only after retirement
-and submission return. Missing completion therefore parks one resident request
-indefinitely without spinning, retrying, freeing, or reusing its memory. Private
-command 0x7A375A42 is converted to native 0x42060007 only inside the registered
-consumer. An inactive/unregistered host delegates to native rejection, so it
-cannot accidentally apply a queued parameter write.
-
-The sole source-loop task and sole DisplayService consumer use a nonwaiting
-two-role Peterson admission: each owns its intent word, with ordered aligned
-turn stores and DMB barriers. Shared words use load/store-only C atomics, never
-read-modify-write operations. A contender withdraws immediately; it never waits
-for a peer, completion, interrupt, or scheduler event. The ordered interleavings
-ensure both roles cannot admit simultaneously under the singleton-role contract.
-Same-task recursion refuses admission without releasing the outer invocation.
-Sequence readers try at most three times; sequence exhaustion parks rather than
-wrapping. There is no delay(1), busy wait, interrupt masking, or native lock in
-the parameter consumer. A stuck peer suppresses owned work and permits native
-fallback. Foreign native parameter traffic is never delayed or suppressed; a
-collision parks future zebra work rather than taking over Nikon's transaction.
-
-The source hook passes Nikon its exact original metadata pointer. It borrows
-only the aligned input word at +0x34 for that call and restores it on return;
-it does not replace the pointer with a private/stack frame. Saved invocation
-tokens release the original descriptor even if publication disappears mid-call.
-The host does not own Nikon's permission writes or completion. The module calls
-the unchanged native gate only to clean up a previously enabled warning plane.
-
-This race argument requires one writer per role, resident immutable callback
-storage, aligned coherent ordinary word accesses, and the verified return path.
-The two source callsites and consumer entry narrow the roles; physical task
-affinity, ownership of borrowed metadata, and native pipeline concurrency remain
-independent review requirements, not facts established by an emulator.
-
-## Z7 patch and inactive behavior
-
-Only three zebra sites are patched: parameter consumer entry 0x10239840 and
-source-loop calls 0x1023A0C4 / 0x1023A120 to original source 0x1034866E. Each has
-a stock-byte guard. Native warning gate 0x1023B76E (the entire 0x88-byte body),
-permission stores 0x1023BAB0 and 0x1023D82A, null handling 0x1023D88A, and native
-completion 0x102396C0 are byte-identical to stock. The lower queue wrapper
-0x1023AAB3 and converter 0x1034FE23 are verified against original Z7 code in the
-private fixture; no Z7II addresses or firmware bytes are published here.
-
-With no module/card or steady Off, the native gate and loader do no new work.
-The new source/consumer delegates read the existing native callback object to
-detect publication but do not touch A97. Cold/missing-file loader traces match
-API44 exactly (77 A97 accesses); Off source and native parameter paths add zero
-A97 accesses. Off after On must drain prior owned work before disarming.
-
-## Validation and compatibility
-
-`audit_z7_host_no_exclusives.py` disassembles every halfword of the entire
-appended EG host/loader/bridge region, including conservative scans of padding
-and literals. All compiled function symbols must be Thumb; ARM SWP/SWPB decoding
-is also covered by synthetic unit tests. Untouched Nikon ROM/kernel code is
-outside this check. Host building invokes the rejection check automatically.
-The optional module scan covers the new zebra functions, not unrelated legacy
-combined features. Output for this exact pair:
+Every patched branch/literal transfer decoded from the final EG, plus both
+unchanged native calls:
 
 ```
-PASS: host/loader appended region 8132 bytes; 0 exclusive/SWP instructions; 44 Thumb functions
-Stock warning gate / permission stores / completion: PASS
-Startup reservation: 256 B (API44 unchanged)
-Module zebra code: 12 functions; 0 exclusive/SWP instructions
+0x101e3da0 ldr.w -> 0x11fa6948 PASS
+0x10376e90 ldr.w -> 0x11fa69e8 PASS
+0x10376f7a ldr.w -> 0x11fa6a68 PASS
+0x10070234 ldr.w -> 0x11fa6b68 PASS
+0x103ebb6c ldr.w -> 0x11fa6c48 PASS
+0x1036d58c ldr.w -> 0x11fa6d08 PASS
+0x103fcc44 ldr.w -> 0x11fa6da8 PASS
+0x103fcc54 ldr.w -> 0x11fa6e68 PASS
+0x1036ae44 ldr.w -> 0x11fa6f28 PASS
+0x1037061c ldr.w -> 0x11fa6fe8 PASS
+0x102fd7da ldr.w -> 0x11fa70c8 PASS
+0x10239840 ldr.w -> 0x11fa7208 PASS
+0x1034866e ldr.w -> 0x11fa7408 PASS
+0x1023a0c4 bl -> 0x1034866e PASS (unchanged native call)
+0x1023a120 bl -> 0x1034866e PASS (unchanged native call)
 ```
 
-Fast checks: 99 loader, 316 display, 55 worker, and 81 zebra/native-path checks
-pass. The zebra checks include stuck peers, missing completion, cancellation,
-Off cleanup, original-pointer retention and restoration, both patterns at eight
-thresholds, and inactive A97 traces. There are no exclusive fault sites left to
-inject; the old fault-injection entry point routes this profile to static
-absence checking. Unit suite: 302 tests, 23 skips, zero failures/errors; the new
-admission model enumerates 924 sequentially consistent interleavings.
+Unicorn starts at each actual loop callsite, executes its BL, the entry patch,
+the bridge, the replay thunk, and original native source body, then stops at
+the loop's next instruction. It never substitutes a call target. For both
+no-module and loaded/Off cases the traces are:
 
-Assisted QEMU: host without module 7 checks; combined menu 22 checks. The native
-warning plane is not rasterized, so QEMU does not demonstrate visible zebras.
-Private menu captures: `.private/serial-audits/menu-qemu-frozen/qemu/` and its
-recorded QEMU session directory. API44 MF probe a1f55889 (exact mf-contrast-09)
-loads successfully in the compiled fixture and is separately boot-checked in
-QEMU. The exact saved full combined 8676d00b also loads (status 8). All its true
-feature flags remain in this build, including Small/Clr histogram and d19/d20
-zebras. JKWTCN's MIT notice and upstream source attribution remain preserved.
+```
+1023A0C4 -> 1034866E -> 11FA7408 -> 11FA7608 -> 10348686 -> 1023A0C8
+1023A120 -> 1034866E -> 11FA7408 -> 11FA7608 -> 10348686 -> 1023A124
+```
 
-The old unsafe API72 module 6a9a8884 is intentionally rejected (status 7) by the
-new marker contract. The new zebra module rejects API44 (status 7). API72 byte
-count alone is insufficient: use this new paired host/module only. API44 MF
-compatibility is retained without recompiling that probe.
+All four cases show zero A97 traffic. Native service/MMIO/GUI/queue boundaries
+remain fixtures; this is not a hardware scheduling or raster proof.
 
-## Installation hold and recovery planning
+## Coordination, inactive behavior, and lower findings
 
-Do not copy these files to a card or run an update. `INSTALL.md`, manifest and
-this note retain REVIEW PENDING - DO NOT FLASH. Software checks of the native
-EG filename/header/capacity/CRC are packaging evidence, not updater acceptance.
-The older recovery note below is historical and explicitly superseded.
+The host still contains no exclusive instructions, coordination lock, or new
+writable workspace fields. The native gate at 0x1023B76E (entire 0x88-byte body),
+permission stores 0x1023BAB0 / 0x1023D82A, null handling 0x1023D88A, and completion
+0x102396C0 remain stock. The loader and steady-Off gate do no additional A97
+work: cold/missing-file loader traces match API44 exactly (77 A97 accesses).
+The pure ROM capability query performs no A97 reads/writes. The existing API44
+GUI commit publishes the resident module's extended callback table after init.
 
-After independent review, any proposed trial requires a new concrete owner
-authorization and recovery assessment. The intended host-only update would use
-a clean card root containing only the reviewed `EG161080.BIN`; runtime would
-later use only the paired `Z7APP.BIN` plus reviewed optional assets/settings.
-Expected display/menu behavior and exact acceptance criteria must be approved
-then. Nothing was staged here. Preserve the API44 rollback EG f479950e and its
-matching old combined module 8676d00b. Removing the module should return native
-behavior on a functioning host. If needed, a separately authorized rollback
-would reflash that previous host on a clean root, or use the private untouched
-official `Z_7_0380.bin` stock path. Neither same-version update acceptance nor
-reflash recovery after a failed host boot is proven; removing a module cannot
-repair a host that fails before the loader. No emergency recovery is promised.
+The startup reservation remains API44-sized. The audit now executes the patched
+cold initializer and measures the cursor delta (256 bytes) and maximum state
+write extent (256 bytes); it prints these measured values, not a fixed string.
 
-Remaining concerns: singleton task/metadata ownership, foreign native work
-already in progress, output/menu/reset/capture lifecycle, real cache/MMU
-ordering, queue completion/lifetime, native plane cleanup and visible threshold
-behavior. A publication reset or missing completion may require reboot to
-restore zebras. Physical boot/update/recovery and camera behavior remain untested.
+GUI sequence publication has one writer; readers try three times, then give up.
+The worker submits one immutable resident SPSC request. DisplayService alone
+claims/completes/retires it. Missing completion parks storage without waiting
+or reuse. Two singleton native-task roles use nonwaiting Peterson admission
+with load/store-only atomic words and DMB barriers. A loser withdraws; foreign
+native transactions continue unchanged and a collision parks future zebras.
+No delay(1), busy wait, exclusive, native lock, or interrupt masking is added.
+Singleton role ownership and coherent aligned words remain review assumptions.
+
+frame+0x34 is an input word borrowed only during the original source call; the
+original metadata pointer is passed unchanged. Release now checks for null and
+restores the saved word unconditionally. A concurrent Nikon write, including a
+write of 1, would be overwritten: exclusive ownership of this metadata for the
+call duration remains an explicit unresolved contract, not established by
+restoration tests. Saved invocation tokens release the original descriptor.
+
+The menu marker now declares and forwards four integer argument registers to
+both module and stock fallback callbacks. Compiled tests capture the callback
+boundary and verify r0-r3 exactly; it no longer assumes r1-r3 are disposable.
+
+## Legacy module exclusive operands
+
+The host/loader appended region has zero exclusives/SWP. The new zebra code
+has zero as well. The full combined module still has inherited exclusives.
+The module builder now retains ARM ELF $t/$d mapping symbols so an audit does
+not confuse literal-pool bytes with instructions. Exact review-01 and old
+8676d00b binaries were reconstructed from their source snapshots to obtain
+those maps without modifying other checkouts or branches.
+
+Real review-01 and review-02 totals are 48 LDREX, 36 STREX, and 12 CLREX in 24
+functions. Review-01's two extra raw-sweep STREX hits at module offsets 0x223C8
+and 0x2900C are data/overlap decodes, not instructions. The exact 8676d00b code
+map has 50 LDREX, 38 STREX, and 12 CLREX: three GUI style-toggle inlinings in
+sm_action/ndm_horizon/ndm_histogram become one z7_ds_menu_next helper here.
+The underlying legacy objects remain inherited; common-function counts match.
+CLREX has no memory operand. No real exclusive operand is stack-based.
+
+The table below lists every real exclusive-bearing function and its source
+lvalue(s), checked against compiled address producers by hand. Module globals
+live in the native heap allocation, not host A97 state. The assisted-QEMU
+allocation begins at 0xA2C25380; the entire allocation and all fixed native
+slots lie in the native cache directory's cached 0xA1800000..0xA9200000 range.
+The inventory checks those addresses against the live parsed directory used
+by native 0x101E3E2A. None target A97 or another uncached range in that boot.
+This is an exact-build source/operand inventory plus a native cache-table
+check, not a general dataflow analyzer or physical MMU proof.
+
+| Function | LDREX / STREX / CLREX | Operand objects |
+| --- | --- | --- |
+| `z7_sound_enqueue` | 2 / 1 / 1 | z7_sound_playback |
+| `z7_shot_input` | 2 / 1 / 1 | z7_shot_job |
+| `z7_shot_discard` | 2 / 1 / 1 | z7_shot_job |
+| `z7_shot_trigger` | 3 / 2 / 1 | z7_shot_attempts, z7_shot_job |
+| `z7_shot_jpeg_defer` | 2 / 1 / 1 | z7_shot_jpeg_pending |
+| `z7_ip_still` | 1 / 1 / 0 | z7_vm_log+12 |
+| `z7_afo_service` | 1 / 1 / 0 | z7_afo_recenter |
+| `persistence_worker` | 7 / 5 / 2 | z7_sf_preview, z7_pn_full_pending, z7_pm_lock, z7_pmg_request |
+| `z7_shot_worker` | 2 / 1 / 1 | z7_shot_job |
+| `z7_tf_edge` | 1 / 1 / 0 | z7_tf_released |
+| `z7_tf_still` | 1 / 1 / 0 | z7_tf_observed |
+| `z7_tf_input` | 4 / 4 / 0 | z7_tf_alarm_due, z7_tf_pending, z7_tf_still_pending, z7_tf_watchdog |
+| `z7_td_set` | 1 / 1 / 0 | z7_td_generation |
+| `z7_sound_release` | 2 / 1 / 1 | z7_sound_playback |
+| `z7_shot_push` | 2 / 1 / 1 | z7_shot_ring_head |
+| `z7_wad_apply` | 4 / 2 / 2 | 18 native callback slots (listed below) |
+| `z7_ip_handler` | 2 / 2 / 0 | z7_ip_requests, z7_ip_rotated |
+| `z7_vr_touched` | 1 / 1 / 0 | z7_pm_cancel |
+| `z7_vr_callback` | 1 / 1 / 0 | z7_vr_events |
+| `z7_vr_count_click` | 1 / 1 / 0 | z7_vr_clicks |
+| `z7_sl_menu_next` | 1 / 1 / 0 | z7_sl_previews |
+| `z7_ds_menu_next` | 1 / 1 / 0 | z7_ds_style |
+| `z7_sl_controller` | 2 / 2 / 0 | z7_sl_seen, z7_sl_queued, z7_sl_busy |
+| `z7_pn_input_dispatch` | 2 / 2 / 0 | z7_pn_full_owned |
+
+The 18 native cached globals used by z7_wad_apply are: 0xa2558af4, 0xa18ba788, 0xa18baea0, 0xa18bb5b8, 0xa18bbbb8, 0xa18bc0a0, 0xa18bc7b8, 0xa18bcdb8, 0xa18ba2d0, 0xa18ba7b8, 0xa18baed0, 0xa18bb60c, 0xa18bbbe8, 0xa18bc0d0, 0xa18bc80c, 0xa261c75c, 0xa18b6108, 0xa181b998.
+
+Existing cached legacy CAS/retry behavior is retained. It is outside the new
+exclusive-free zebra coordination design and does not establish whole-module
+wait freedom. There are no exclusive instructions in the host/loader to inject.
+
+## Validation, compatibility, and hold
+
+Fast checks pass: 99 loader, 316 display, 55 worker, 90 zebra checks, the static
+host/loader scan and branch audit, and the legacy operand inventory. The zebra
+checks include actual callsites, Off/no-module, callback argument preservation,
+null release, unconditional restore, stuck peers, missing completion, cancellation,
+original pointer retention, both patterns/eight thresholds and inactive A97 traces.
+Unit suite: 306 tests, 23 skips. Component suite: 16 tests, 2 skips; zero failures/errors in either suite. The
+admission model covers 924 SC interleavings, not physical cache/task scheduling.
+
+Assisted QEMU passes: host-only 8 checks, full combined 10 checks, menu 22 checks,
+and unchanged API44 MF probe a1f55889 10 checks. The generic probe was corrected
+to permit the documented API44 first-paint grid commit and task-owned worker
+running flag, while comparing all other state/identity/guard words exactly.
+Earlier overstrict probe failures are retained privately. Native zebras are
+not rasterized by QEMU. Private screenshots are under
+`.private/review02-audits/menu-qemu-frozen/qemu/`.
+
+All API44 bridges and first 44 API bytes remain present. Exact saved combined
+8676d00b and MF a1f55889 initialize with status 8. Old unsafe API72 zebra module
+6a9a8884 rejects with status 7; the new module rejects API44 with status 7.
+Use the new pair only. All old combined true feature flags remain, including
+Small/Clr histogram and d19/d20 zebras. JKWTCN MIT credit is preserved.
+
+Review-02 INSTALL.md and manifest must retain REVIEW PENDING - DO NOT FLASH.
+No updater acceptance, physical boot, camera behavior or recovery is verified.
+After independent review, any proposed trial needs a new concrete owner
+approval and recovery assessment. A host-only trial would use a clean card root
+with only the reviewed EG161080.BIN; runtime would later use the paired
+Z7APP.BIN plus reviewed optional assets/settings. Nothing was staged here.
+
+Preserve the API44 rollback EG at
+`.private/builds/issue15-install-rollback-host/module-host.emulator.eg.bin`
+(SHA f479950ea8188f1de337719bda34dc3765f397c97d79759349ec21566d58f140)
+and matching saved module `.private/install-reference/current-combined/Z7APP.BIN`
+(SHA 8676d00b9b48ded5509702edfc624d4d7c542b07603cc112dd8b8eaff350e357).
+Removing the module should restore native behavior on a functioning host.
+A separately authorized rollback could reflash that previous host on a clean
+root; the private official `.private/stock/Z_7_0380.bin` is the stock path.
+Same-version updater acceptance and recovery after pre-loader host failure
+remain unproven. Removing the module cannot repair a broken host boot.
+
+Remaining concerns: task/metadata ownership, concurrent native work already in
+progress, queue completion lifetime, cache/MMU ordering on hardware, output/menu/
+reset/capture lifecycle, native cleanup and visible thresholds. Missing completion
+or publication reset may park zebras until reboot. This is review material only.

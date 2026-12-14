@@ -155,6 +155,21 @@ def main():
             result.update(module_loaded=True, modeled_filesystem=True,
                           module_sha256=hashlib.sha256(module_fixture.packet).hexdigest(),
                           filesystem_events=module_fixture.events)
+            # Read the live native cache-range directory used by 101E3E2A.
+            # The getter returns 1 iff directory word +4 is zero. Private
+            # parsed metadata only: no raw firmware/RAM bytes are published.
+            pointer=int.from_bytes(camera.remote.memory(0x101e3e60,4),'little')
+            table=struct.unpack('<192I',camera.remote.memory(pointer,768))
+            ranges=[]
+            for index in range(63):
+                start,flag,_=table[index*3:index*3+3];end=table[index*3+3]
+                if end<=start:break
+                ranges.append(dict(start=start,end=end,cached=flag==0))
+            result['native_cache_ranges']=ranges
+            result['native_cache_table_address']=pointer
+            result['module_base']=words[12]
+            result['module_allocation_bytes']=words[14]
+            check('module-allocation-native-cached-range',any(r['cached'] and r['start']<=words[12] and words[12]+words[14]<=r['end'] for r in ranges))
             if worker_report:
                 check('worker-only-registration-published', words[49] & 1 and words[50] == 1 and words[51] == 0 and
                       words[52] == worker_report['image_bytes'] and words[22:24] == (0, 0))
@@ -183,12 +198,24 @@ def main():
         (output / 'menu.png').write_bytes(camera.png)
         result['menu_frame_sha256'] = hashlib.sha256(camera.png).hexdigest()
         camera.pause()
+        painted=snapshot('after-native-paint')
+        # API44 deliberately commits a pending menu table on the GUI paint
+        # path. Compare all other words exactly; retain that progress rather
+        # than mistaking the first native paint for state corruption.
+        def retained(before,after):
+            return (all(a==b for i,(a,b) in enumerate(zip(before,after)) if i not in (35,51)) and
+                    (after[35]==before[35] or (before[34]==1 and before[35]==0 and after[35]==1)) and
+                    (after[51]==before[51] or (before[49]&1 and before[50]==1 and before[51] in (0,1) and after[51] in (0,1))))
+        # The resident API44 worker's task-owned running flag may also change
+        # while a paused sample advances; its pointer/registration stay fixed.
+        check('paint-retains-image-guards-and-api44-publication-contract',retained(words,painted))
+        words=painted
         packet = camera.run_to(0x100531bc)
         camera.key(packet, 'menu')
         camera.continue_guest()
         time.sleep(2)
         after = snapshot('after-menu-key')
-        check('same-session-state-retained-after-menu-input', camera.proc.pid == pid and after == words)
+        check('same-session-state-retained-after-menu-input', camera.proc.pid == pid and retained(words,after))
         check('guest-alive', camera.proc.poll() is None)
         result['passed'] = True
     except Exception as error:

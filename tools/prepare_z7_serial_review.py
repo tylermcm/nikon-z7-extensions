@@ -52,15 +52,15 @@ def main():
     missing = [k for k, v in current['configuration'].items() if v is True and m['configuration'].get(k) is not True]
     assert not missing, missing
     gates = {}
-    for name in ['static-frozen.json', 'feature-frozen.json', 'loader-frozen.json', 'display-frozen.json',
-                 'worker-frozen.json', 'unit-frozen.json', 'compatibility-frozen.json',
+    for name in ['static-complete.json', 'feature-final.json', 'loader-frozen.json', 'display-frozen.json',
+                 'worker-frozen.json', 'unit-frozen.json', 'assembly-component-tests.json', 'compatibility-frozen.json', 'legacy-exclusives.json', 'full-qemu-complete/result.json',
                  'host-qemu-frozen/result.json', 'menu-qemu-frozen/qemu/result.json', 'mf-qemu-frozen/result.json']:
         result = read(args.audits / name)
         assert result['passed'], name
         digest = result.get('main_sha256', result.get('host_main_sha256'))
         if digest:
             assert digest == h['main_payload_sha256'], name
-        if name in ('static-frozen.json', 'feature-frozen.json', 'menu-qemu-frozen/qemu/result.json'):
+        if name in ('static-complete.json', 'feature-final.json', 'menu-qemu-frozen/qemu/result.json'):
             assert result['module_sha256'] == m['module_sha256']
         gates[name] = dict(sha256=sha((args.audits / name).read_bytes()), checks=len(result.get('checks', [])))
     source = (private / 'stock/Z_7_0380.bin').read_bytes()

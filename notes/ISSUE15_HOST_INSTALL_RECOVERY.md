@@ -1,5 +1,10 @@
 STATUS: NO-GO - HELD - DO NOT FLASH
 
+The 5400c20 package below and review-01 at 2d229c7 are rejected. Review-01
+contains wrapped out-of-range BLs that can crash the native event loop even
+without a card/module. Review-02 is a separate REVIEW PENDING - DO NOT FLASH
+bundle; see ISSUE15_EXCLUSIVE_FREE_REVIEW.md.
+
 The 5400c20 package below is rejected. Its first exclusive access to uncached
 A97 workspace can freeze the camera; retry caps do not address that failure.
 The earlier conditional install verdict is withdrawn. All remaining sections

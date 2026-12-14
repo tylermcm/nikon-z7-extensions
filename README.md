@@ -44,7 +44,10 @@ Starlight view · Pixel shift · Trap focus · Subject tracking · Composition r
 - **Built and checked offline and in the emulator, waiting for the camera:**
   subject tracking (a16), composition reference (d18), the WonderLantern
   ports (a15, d13–d17, f8–f10), AF-area buttons and Wide-L size.
-- **Latest release:** [WonderLantern features and Nikon's menu places](notes/RELEASE_NOTES_2026-12-09_WONDERLANTERN_PORTS.md) (December 9, 2026).
+- **New module host (camera-verified boot):** no lock instructions, every
+  patched branch checked; zebra stripes (d19/d20) load but don't draw yet.
+- **Latest release:** [A new module host with no lock instructions](notes/RELEASE_NOTES_2026-12-13_ZEBRA_HOST.md) (December 13, 2026).
+  Before that: [WonderLantern features and Nikon's menu places](notes/RELEASE_NOTES_2026-12-09_WONDERLANTERN_PORTS.md) (December 9, 2026).
   Earlier releases: [release history](notes/RELEASE_HISTORY.md).
 - **Source only.** No firmware, modified firmware or module binary is
   distributed; you build from your own official Nikon update.

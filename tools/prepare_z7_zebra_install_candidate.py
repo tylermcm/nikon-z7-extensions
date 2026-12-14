@@ -23,6 +23,7 @@ def record(path): return json.loads(path.read_text(encoding='utf-8-sig'))
 
 
 def main():
+    raise SystemExit("NO-GO: retired atomic package. Use prepare_z7_serial_review.py; review pending, do not flash.")
     p=argparse.ArgumentParser(description=__doc__)
     for n in ('host','host_repeat','module','module_repeat','previous_host','current_module','audits','output'):
         p.add_argument('--'+n.replace('_','-'),type=Path,required=True)

@@ -237,6 +237,36 @@ def add_highlight_hooks(plan, symbols, owned_frame_coordination_hooks=False, nat
     return helpers
 
 
+def add_serial_zebra_hooks(plan, symbols):
+    tail=lambda p:f'.balign 4; ldr.w pc,[pc,#0]; .word {p|1};'
+    save='push.w {r0-r3,r12,lr}; mrs r0,apsr; push {r0,r1};'
+    restore='pop {r0,r1}; msr APSR_nzcvq,r0; pop.w {r0-r3,r12,lr};'
+    helpers={n:plan.alloc(bytes(k)) for n,k in dict(consumer_original=64,consumer=512,frame=384).items()}
+    plan.put(helpers['consumer_original'],assemble(f'push {{r1-r5,lr}}; movs r4,r0; mov.w r2,#5; {tail(0x10239848)}',helpers['consumer_original'],64))
+    plan.put(helpers['consumer'],assemble(f'''push.w {{r4-r8,lr}}; mov r4,r0;
+        {save} mov r0,r4; {invoke(symbols['z7_serial_before'])} mov r6,r0; mov r7,r1;
+        and r5,r6,#255; cmp r5,#2; beq cancel; cmp r5,#3; beq suppress;
+        {restore} bl native; b done;
+        cancel: {restore} mov r0,r4; movs r1,#0; {invoke(0x102396c0)} mov.w r0,#0; b done;
+        suppress: {restore} mov.w r0,#0;
+        done: {save} mov r0,r7; mov r1,r4; mov r2,r6; {invoke(symbols['z7_serial_after'])}
+        {restore} pop.w {{r4-r8,pc}};
+        native: {tail(helpers['consumer_original'])}
+    ''',helpers['consumer'],512))
+    plan.edit(0x10239840,jump(0x10239840,helpers['consumer'],8),'Serial zebra consumer; no parameter wait',expected=bytes.fromhex('3eb504004ff00502'))
+    plan.put(helpers['frame'],assemble(f'''push.w {{r4-r8,lr}}; mov r4,r0; mov r5,r1;
+        {save} mov r0,r4; mov r1,r5; {invoke(symbols['z7_serial_frame'])} mov r6,r0; mov r7,r1; {restore}
+        bl native;
+        {save} mov r0,r7; mov r1,r6; {invoke(symbols['z7_serial_frame_done'])} {restore} pop.w {{r4-r8,pc}};
+        native: {tail(0x1034866e)}
+    ''',helpers['frame'],384))
+    for site in (0x1023a0c4,0x1023a120):
+        # Verify the original BL target, not just a copied camera-family address.
+        stock=assemble(f'bl #0x1034866e',site,4)
+        plan.edit(site,assemble(f'bl #{helpers["frame"]}',site,4),'Serial source-task metadata admission',expected=stock)
+    return helpers
+
+
 def add_frame_permission_hook(plan, symbols):
     """Filter the consumed permission without changing stored pending frames."""
     address = plan.alloc(bytes(192))
@@ -404,7 +434,7 @@ def add_navigation_hook(plan,symbols):
                 mode='0xa182df80',slots='0xa182df88',original_functions='0x11eca19c')
 
 
-def compile_host(base, zig=ZIG, highlight_hooks=False, parameter_hooks=False, frame_permission_hooks=False, cached_frame_permission_hooks=False, owned_frame_coordination_hooks=False, native_warning_transaction_hooks=False, native_cache_copy_hooks=False, graphics_queue_hooks=False,navigation_hooks=False,touch_hooks=False,touch_original=0,symbol_details=None,retry_read_failures=False,hardened=False):
+def compile_host(base, zig=ZIG, highlight_hooks=False, parameter_hooks=False, frame_permission_hooks=False, cached_frame_permission_hooks=False, owned_frame_coordination_hooks=False, native_warning_transaction_hooks=False, native_cache_copy_hooks=False, graphics_queue_hooks=False,navigation_hooks=False,touch_hooks=False,touch_original=0,symbol_details=None,retry_read_failures=False,hardened=False,serial_zebra_hooks=False):
     """Fixed-address, BSS-free host; all writable state is explicitly reserved."""
     temporary = ROOT / '.private/tmp'
     temporary.mkdir(parents=True, exist_ok=True)
@@ -420,6 +450,7 @@ def compile_host(base, zig=ZIG, highlight_hooks=False, parameter_hooks=False, fr
                 '-mfloat-abi=soft', '-Os', '-ffreestanding', '-fno-builtin', '-fno-unwind-tables',
                 '-fno-asynchronous-unwind-tables', '-fno-stack-protector', '-Wall', '-Wextra', '-Werror',
                 '-I', str(COMPONENT / 'sdk'), '-I', str(COMPONENT / 'host'),
+                *(['-DZ7_HOST_SERIAL_ZEBRA=1'] if serial_zebra_hooks else []),
                 *(['-DZ7_HOST_HIGHLIGHTS=1'] if highlight_hooks else []),
                 *(['-DZ7_HOST_PARAMETERS=1'] if parameter_hooks else []),
                 *(['-DZ7_HOST_FRAME_PERMISSION=1'] if frame_permission_hooks else []),
@@ -475,14 +506,20 @@ ASSERT(SIZEOF(.bss) == 0, "Host must not contain unreserved BSS");
             label = names[name:].split(b'\0', 1)[0].decode()
             if label and index == 0:
                 raise ValueError('Unresolved host symbol: ' + label)
+            if label and symbol_details is not None and info&15==2 and size:
+                symbol_details[label] = dict(address=value,bytes=size,binding=info>>4,type=info&15)
             if label.startswith('z7_'):
                 symbols[label] = value
-                if symbol_details is not None:
-                    symbol_details[label] = dict(address=value,bytes=size,binding=info>>4,type=info&15)
     return code, symbols
 
 
-def build_image(container, zig=ZIG, display_hooks=False, highlight_hooks=False, parameter_hooks=False, frame_permission_hooks=False, cached_frame_permission_hooks=False, owned_frame_coordination_hooks=False, native_warning_transaction_hooks=False, native_cache_copy_hooks=False, graphics_queue_hooks=False,navigation_hooks=False,touch_hooks=False,retry_read_failures=False,extend_movie_duration=False,hardened=False):
+def build_image(container, zig=ZIG, display_hooks=False, highlight_hooks=False, parameter_hooks=False, frame_permission_hooks=False, cached_frame_permission_hooks=False, owned_frame_coordination_hooks=False, native_warning_transaction_hooks=False, native_cache_copy_hooks=False, graphics_queue_hooks=False,navigation_hooks=False,touch_hooks=False,retry_read_failures=False,extend_movie_duration=False,hardened=False,serial_zebra_hooks=False):
+    if any((highlight_hooks,parameter_hooks,frame_permission_hooks,cached_frame_permission_hooks,
+            owned_frame_coordination_hooks,native_warning_transaction_hooks,native_cache_copy_hooks,
+            graphics_queue_hooks,navigation_hooks,touch_hooks)):
+        raise ValueError('Retired uncached atomic host profiles are NO-GO; use --display-hooks --serial-zebra-hooks for the review redesign')
+    if serial_zebra_hooks and (not display_hooks or any((highlight_hooks,parameter_hooks,frame_permission_hooks,cached_frame_permission_hooks,owned_frame_coordination_hooks,native_warning_transaction_hooks,native_cache_copy_hooks,graphics_queue_hooks,navigation_hooks,touch_hooks,hardened))):
+        raise ValueError('Serial zebra profile requires API44 display only; do not mix historical hooks')
     if hardened and (not display_hooks or any((highlight_hooks, parameter_hooks, frame_permission_hooks,
             cached_frame_permission_hooks, owned_frame_coordination_hooks, native_warning_transaction_hooks,
             native_cache_copy_hooks, graphics_queue_hooks, navigation_hooks, touch_hooks, extend_movie_duration))):
@@ -533,7 +570,8 @@ def build_image(container, zig=ZIG, display_hooks=False, highlight_hooks=False, 
         # stack/argument effects and continue at the original comparison.
         touch_original = plan.alloc(bytes(24))
         plan.put(touch_original,touch_expected+jump(touch_original+12,0x103319e5,12))
-    code, symbols = compile_host(plan.address, zig, highlight_hooks, parameter_hooks, frame_permission_hooks, cached_frame_permission_hooks, owned_frame_coordination_hooks, native_warning_transaction_hooks, native_cache_copy_hooks, graphics_queue_hooks,navigation_hooks,touch_hooks,touch_original,retry_read_failures=retry_read_failures,hardened=hardened)
+    function_ranges = {}
+    code, symbols = compile_host(plan.address, zig, highlight_hooks, parameter_hooks, frame_permission_hooks, cached_frame_permission_hooks, owned_frame_coordination_hooks, native_warning_transaction_hooks, native_cache_copy_hooks, graphics_queue_hooks,navigation_hooks,touch_hooks,touch_original,symbol_details=function_ranges,retry_read_failures=retry_read_failures,hardened=hardened,serial_zebra_hooks=serial_zebra_hooks)
     host_address = plan.alloc(code)
     cold_size = 320 if touch_hooks else 288 if navigation_hooks else 256 if graphics_queue_hooks else 224 if native_cache_copy_hooks else 192 if owned_frame_coordination_hooks else 160
     cold_address = plan.alloc(bytes(cold_size))
@@ -577,11 +615,13 @@ def build_image(container, zig=ZIG, display_hooks=False, highlight_hooks=False, 
         plan.edit(0x103319d8,jump(0x103319d8,symbols['z7_touch_bridge'],12),
                   'Resident touch transform; preserve original producer return and synchronous copy',
                   expected=touch_expected)
+    serial_bridges = add_serial_zebra_hooks(plan,symbols) if serial_zebra_hooks else {}
     output, report = plan.finish()
     report.update(preset=DISPLAY_PRESET if display_hooks else PRESET, emulator_only=True, candidate_cleared=False,
         container_sha256=Z7_CONTAINER_SHA256, main_payload_size=len(output) - 2,
         main_payload_sha256=sha(output[:-2]), host_address=hex(host_address),
         host_bytes=len(code), host_sha256=sha(code), symbols=symbols,
+        host_function_ranges=function_ranges,
         state=hex(STATE), state_bytes=state_bytes, cold=hex(cold_address),
         display_hooks=bool(display_hooks), display_bridges=display_bridges,
         module_path='A:\\Z7APP.BIN', module_target='0x03800007',
@@ -601,6 +641,10 @@ def build_image(container, zig=ZIG, display_hooks=False, highlight_hooks=False, 
         report['movie_duration'] = movie_duration
     report['limitations'] += ['Boot, filesystem, cache and task contracts need scoped validation; no hardware clearance.',
                              'Separate stock-based no-feature probe; does not include the installed grid trial.']
+    if serial_zebra_hooks:
+        report.update(serial_zebra_hooks=True,api_bytes=72,workspace_reserved_bytes=256,serial_bridges=serial_bridges,
+                      exclusive_free=True,permission_stores_owned_by_native=True,native_gate_unpatched=True,
+                      review_status='REVIEW PENDING - DO NOT FLASH',installation_cleared=False)
     if highlight_hooks:
         report.update(highlight_hooks=True, highlight_bridges=highlight_bridges, api_bytes=48)
     if parameter_hooks:
@@ -642,6 +686,12 @@ def build_image(container, zig=ZIG, display_hooks=False, highlight_hooks=False, 
                                         stolen_bytes=touch_expected.hex(),event_bytes=60))
         report['limitations'] += ['Touch transforms only kinds1..8 in bounded RAM spans; original producer always executes.',
                                   'Driver/task/consumer lifetime and page/output admission remain unproved.']
+    from audit_z7_host_no_exclusives import forbidden
+    audit_start=int(report['append_address'],16)
+    hits=forbidden(output[audit_start-0x10020000:audit_start-0x10020000+report['append_length']],audit_start)
+    if hits or any(not f['address']&1 for f in function_ranges.values()):
+        raise ValueError('Exclusive/SWP or non-Thumb code in host/loader: '+str(hits))
+    report['exclusive_instruction_audit']=dict(passed=True,forbidden_count=0,scanned_bytes=report['append_length'])
     return output, report
 
 
@@ -655,7 +705,8 @@ def validate_candidate(path, report_path, stock_path, zig=ZIG):
                                    actual.get('owned_frame_coordination_hooks', False), actual.get('native_warning_transaction_hooks', False),
                                    actual.get('native_cache_copy_hooks', False),actual.get('graphics_queue_hooks',False),actual.get('navigation_hooks',False),actual.get('touch_hooks',False),
                                    retry_read_failures=actual.get('retry_read_failures',False),
-                                   extend_movie_duration=actual.get('extend_movie_duration',False),hardened=actual.get('hardened',False))
+                                   extend_movie_duration=actual.get('extend_movie_duration',False),hardened=actual.get('hardened',False),
+                                   serial_zebra_hooks=actual.get('serial_zebra_hooks',False))
     eg_path = Path(str(path).removesuffix('.main.bin') + '.eg.bin')
     if (Path(path).read_bytes() != expected[:-2] or not eg_path.is_file() or eg_path.read_bytes() != expected or
             actual != report or binascii.crc_hqx(eg_path.read_bytes(), 0)):
@@ -669,6 +720,7 @@ def main():
     parser.add_argument('--source', type=Path, default=ROOT / '.private/stock/Z_7_0380.bin')
     parser.add_argument('--zig', type=Path, default=ZIG)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--serial-zebra-hooks',action='store_true',help='Review API72, exclusive-free, API44-sized state; do not mix legacy highlight flags')
     parser.add_argument('--hardened', action='store_true', help='Opt in to offline API44 host hardening; requires --display-hooks')
     parser.add_argument('--display-hooks', action='store_true', help='Install guarded stock-fallback display bridges')
     parser.add_argument('--highlight-hooks', action='store_true', help='Opt in to experimental API48 source/consumer bridges; requires --display-hooks')
@@ -707,8 +759,8 @@ def main():
         parser.error('--navigation-hooks requires --graphics-queue-hooks')
     if args.touch_hooks and not args.navigation_hooks:
         parser.error('--touch-hooks requires --navigation-hooks')
-    eg, report = build_image(args.source.read_bytes(), args.zig.resolve(), args.display_hooks, args.highlight_hooks, args.parameter_hooks, args.frame_permission_hooks, args.cached_frame_permission_hooks, args.owned_frame_coordination_hooks, args.native_warning_transaction_hooks, args.native_cache_copy_hooks,args.graphics_queue_hooks,args.navigation_hooks,args.touch_hooks,retry_read_failures=args.retry_read_failures,extend_movie_duration=args.extend_movie_duration,hardened=args.hardened)
-    repeated, second = build_image(args.source.read_bytes(), args.zig.resolve(), args.display_hooks, args.highlight_hooks, args.parameter_hooks, args.frame_permission_hooks, args.cached_frame_permission_hooks, args.owned_frame_coordination_hooks, args.native_warning_transaction_hooks, args.native_cache_copy_hooks,args.graphics_queue_hooks,args.navigation_hooks,args.touch_hooks,retry_read_failures=args.retry_read_failures,extend_movie_duration=args.extend_movie_duration,hardened=args.hardened)
+    eg, report = build_image(args.source.read_bytes(), args.zig.resolve(), args.display_hooks, args.highlight_hooks, args.parameter_hooks, args.frame_permission_hooks, args.cached_frame_permission_hooks, args.owned_frame_coordination_hooks, args.native_warning_transaction_hooks, args.native_cache_copy_hooks,args.graphics_queue_hooks,args.navigation_hooks,args.touch_hooks,retry_read_failures=args.retry_read_failures,extend_movie_duration=args.extend_movie_duration,hardened=args.hardened,serial_zebra_hooks=args.serial_zebra_hooks)
+    repeated, second = build_image(args.source.read_bytes(), args.zig.resolve(), args.display_hooks, args.highlight_hooks, args.parameter_hooks, args.frame_permission_hooks, args.cached_frame_permission_hooks, args.owned_frame_coordination_hooks, args.native_warning_transaction_hooks, args.native_cache_copy_hooks,args.graphics_queue_hooks,args.navigation_hooks,args.touch_hooks,retry_read_failures=args.retry_read_failures,extend_movie_duration=args.extend_movie_duration,hardened=args.hardened,serial_zebra_hooks=args.serial_zebra_hooks)
     if eg != repeated or report != second or binascii.crc_hqx(eg, 0):
         raise RuntimeError('Host build is not deterministic or CRC failed')
     output.mkdir(parents=True)

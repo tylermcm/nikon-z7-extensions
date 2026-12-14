@@ -1,3 +1,7 @@
+Current status: the old warning-transaction host/package is NO-GO and held.
+The exclusive-free redesign is [review pending, do not flash](ISSUE15_EXCLUSIVE_FREE_REVIEW.md).
+The older mechanism and validation records below are historical.
+
 # Issue 15: photo live-view display
 
 Follow-up: a rear-LCD photo-highlights port now exists as `--photo-zebras`,

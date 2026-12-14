@@ -14,6 +14,15 @@ static uint32_t register_after_gui_update(void (*callback)(void));
 static uint32_t register_information_cycle(uint32_t (*callback)(void));
 static uint32_t register_before_information_update(void (*callback)(void));
 static uint32_t register_worker(void (*callback)(void));
+#ifdef Z7_HOST_SERIAL_ZEBRA
+#include "../sdk/serial_zebra.h"
+#include "native_warning_transaction.h"
+static uint32_t z7_serial_register(const struct z7_highlight_hooks *);
+static uint32_t z7_serial_parameter(void (*)(uint32_t,void *));
+static uint32_t z7_serial_permission(uint32_t (*)(const void *,uint32_t));
+static uint32_t z7_serial_registered(void);
+static uint32_t z7_serial_available(void);
+#endif
 #ifdef Z7_HOST_GRAPHICS
 static uint32_t register_graphics(uint32_t (*callback)(volatile uint32_t *));
 #endif
@@ -68,12 +77,22 @@ static const struct z7_module_parameters_api api = { { {
 #else
 static const struct z7_module_highlight_api api = { {
 #endif
+#elif defined(Z7_HOST_SERIAL_ZEBRA)
+static const struct z7_module_native_warning_api api = { { { { { { {
 #else
 static const struct z7_module_worker_api api = {
 #endif
     {{{{{Z7_MODULE_ABI, sizeof(api), Z7_MODULE_TARGET, register_display, register_grid_menu}, register_before_update},
       register_disp_cycle}, register_after_gui_update},
     register_information_cycle, register_before_information_update}, register_worker
+#ifdef Z7_HOST_SERIAL_ZEBRA
+}, z7_serial_register
+}, z7_serial_parameter
+}, z7_serial_permission
+}, z7_serial_permission
+}, z7_serial_registered
+}, z7_serial_registered, z7_serial_available
+#endif
 #ifdef Z7_HOST_HIGHLIGHTS
 }, register_highlight
 #endif
@@ -113,7 +132,7 @@ _Static_assert(sizeof(api) == 88, "Navigation API prefix layout");
 _Static_assert(sizeof(api) == 84, "Graphics API prefix layout");
 #elif defined(Z7_HOST_NATIVE_CACHE_COPY)
 _Static_assert(sizeof(api) == 80, "Native cache API prefix layout");
-#elif defined(Z7_HOST_NATIVE_WARNING_TRANSACTION)
+#elif defined(Z7_HOST_NATIVE_WARNING_TRANSACTION) || defined(Z7_HOST_SERIAL_ZEBRA)
 _Static_assert(sizeof(api) == 72, "Native warning API prefix layout");
 #elif defined(Z7_HOST_OWNED_FRAME_COORDINATION)
 _Static_assert(sizeof(api) == 64, "Owned frame API prefix layout");
@@ -254,6 +273,9 @@ static uint32_t loading_code(struct z7_host_state *s, uint32_t fn)
 {
     return (fn & 1) && within(fn & ~1u, s->loading_image, s->loading_image_size, 2);
 }
+#ifdef Z7_HOST_SERIAL_ZEBRA
+#include "serial_zebra.h"
+#endif
 #ifdef Z7_HOST_HIGHLIGHTS
 #include "../sdk/bounded_atomic.h"
 /* 0 inactive, 1 active, 2 permanently parked until cold initialization.
@@ -1094,7 +1116,7 @@ __attribute__((noinline)) uint32_t z7_module_call(uint8_t *body, uint32_t entry)
 #else
                 &api.warning.owned.cached.frame.parameters.highlight.worker.information.gui.disp.update.base);
 #endif
-#elif defined(Z7_HOST_NATIVE_WARNING_TRANSACTION)
+#elif defined(Z7_HOST_NATIVE_WARNING_TRANSACTION) || defined(Z7_HOST_SERIAL_ZEBRA)
                 &api.owned.cached.frame.parameters.highlight.worker.information.gui.disp.update.base);
 #elif defined(Z7_HOST_OWNED_FRAME_COORDINATION)
                 &api.cached.frame.parameters.highlight.worker.information.gui.disp.update.base);

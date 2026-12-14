@@ -24,6 +24,13 @@ def main():
  if a.output.exists() or not a.output.resolve().is_relative_to(ROOT/'.private'):p.error('Choose a new private output')
  h=json.loads((a.host/'module-host.emulator.json').read_text());raw=(a.host/'module-host.emulator.main.bin').read_bytes()
  assert hashlib.sha256(raw).hexdigest()==h['main_payload_sha256']
+ if h.get('serial_zebra_hooks'):
+  from audit_z7_host_no_exclusives import audit
+  result=audit((a.host/'module-host.emulator.eg.bin').read_bytes(),h,(ROOT/'.private/stock-main.bin').read_bytes())
+  result.update(no_exclusive_fault_sites=True,scope='The review redesign contains no exclusive instructions; the retired STREX injector is inapplicable. '+result['scope'])
+  a.output.parent.mkdir(parents=True,exist_ok=True);a.output.write_text(json.dumps(result,indent=2)+'\n',encoding='utf-8',newline='\n')
+  print(json.dumps(dict(passed=result['passed'],exclusive_fault_sites=0)))
+  raise SystemExit(0 if result['passed'] else 2)
  packet,metadata=build(ROOT/'z7-native-modules/examples/highlight_atomic_probe.c',zig=ZIG)
  checks=[];observations=[]
  def check(name,ok):

@@ -32,7 +32,11 @@ static uint32_t sm_open(void);
 #define Z7_GRID_NAME_BYTES 16
 #endif
 static uint16_t tables[4][48];
-static uint32_t metadata[7], callbacks[5], controls[Z7_GRID_ROWS][7], maps[Z7_GRID_ROWS];
+static uint32_t metadata[7], callbacks[5
+#ifdef Z7_PHOTO_SERIAL
++2
+#endif
+], controls[Z7_GRID_ROWS][7], maps[Z7_GRID_ROWS];
 static uint32_t events[Z7_GRID_ACTIONS][17][4], geometry[4];
 static int16_t boxes[Z7_GRID_ROWS][4], labels[Z7_GRID_ROWS][4], values[Z7_GRID_ROWS][4];
 static const char names[Z7_GRID_ROWS][Z7_GRID_NAME_BYTES] = {"4x4 grid", "3x3 grid", "Golden ratio",

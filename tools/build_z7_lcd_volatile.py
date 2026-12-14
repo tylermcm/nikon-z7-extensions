@@ -590,7 +590,7 @@ def main():
                                      af_area_roles_input='switch words polled each shooting-display update (read only); photo shooting screen only')
     if photo_zebras:
         meta['api_minimum_bytes']=72
-        meta['configuration'].update(photo_zebras=True,photo_highlights_api=72,photo_highlights_source='JKWTCN/z7ii-extensions v0.35.0',photo_highlights_scope='rear LCD photo live view')
+        meta['configuration'].update(photo_zebras=True,photo_highlights_api=72,photo_highlights_source='JKWTCN/z7ii-extensions v0.35.0',photo_highlights_scope='rear LCD photo live view',photo_serial=True,photo_serial_magic='0x32535a37',photo_serial_requires_host=True)
     if issue15:
         meta['configuration'].update(histogram_clear=True,histogram_values=['Full','Small','Clr'],
                                      histogram_clear_scope='rear LCD photo live view; transparent compact background',

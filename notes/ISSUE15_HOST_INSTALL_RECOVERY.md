@@ -1,3 +1,15 @@
+STATUS: NO-GO - HELD - DO NOT FLASH
+
+The 5400c20 package below is rejected. Its first exclusive access to uncached
+A97 workspace can freeze the camera; retry caps do not address that failure.
+The earlier conditional install verdict is withdrawn. All remaining sections
+are historical records, not current instructions or approval.
+
+See [the exclusive-free review redesign](ISSUE15_EXCLUSIVE_FREE_REVIEW.md),
+which is REVIEW PENDING - DO NOT FLASH and uses a new private folder.
+
+---
+
 # Z7 API72 zebra host: installation candidate and recovery
 
 **Conditional install candidate for a separately authorized, controlled camera

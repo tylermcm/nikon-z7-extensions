@@ -15,7 +15,9 @@ static void persistence_worker(void) __attribute__((noinline,used));
 #include "lcd_pixel_nikon_checkpoint.c"
 #endif
 #undef register_worker
-#ifdef Z7_PHOTO_HIGHLIGHTS
+#ifdef Z7_PHOTO_SERIAL
+#define Z7_TL_DISPLAY_WORKER serial_worker
+#elif defined(Z7_PHOTO_HIGHLIGHTS)
 #define Z7_TL_DISPLAY_WORKER highlight_combined_worker
 #else
 #define Z7_TL_DISPLAY_WORKER persistence_worker

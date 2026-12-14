@@ -14,6 +14,9 @@ static void z7_iso_gui(void);
 #include "native_cache.h"
 static const struct z7_module_native_cache_api *highlight_cache_api;
 #endif
+#ifdef Z7_PHOTO_SERIAL
+static void serial_gui_publish(void);
+#endif
 #ifdef Z7_HIGHLIGHT_CONTEXT_PROBE
 #include "highlight.h"
 #ifdef Z7_HIGHLIGHT_PARAMETERS_PROBE
@@ -178,6 +181,9 @@ static void focal_combined_after_gui(void)
 #ifdef Z7_HIGHLIGHT_CONTEXT_PROBE
     highlight_gui_publish();
 #endif
+#ifdef Z7_PHOTO_SERIAL
+    serial_gui_publish();
+#endif
 }
 #endif
 #ifdef Z7_INFORMATION_APP_PROBE
@@ -188,6 +194,9 @@ static void focal_combined_after_gui(void)
 #endif
 #ifdef Z7_HIGHLIGHT_CONTEXT_PROBE
 #include "../examples/display_highlight_context_policy.h"
+#endif
+#ifdef Z7_PHOTO_SERIAL
+#include "photo_highlights_serial.h"
 #endif
 
 #ifdef Z7_CLEAN_DISPLAY_PROBE
@@ -319,6 +328,14 @@ uint32_t z7_main(const struct z7_module_api *api)
 #endif
 #endif
 #ifdef Z7_SETTINGS_PERSISTENCE
+#ifdef Z7_PHOTO_SERIAL
+    const struct z7_module_highlight_api *serial_api=(const void *)api;
+    if (api->size!=72) return 1;
+    uint32_t marker=serial_api->register_highlight((const void *)&serial_hooks);
+    if (!marker || !worker_api->register_worker(serial_worker)) return 1;
+    callbacks[5]=(uint32_t)(uintptr_t)&serial_hooks;callbacks[6]=callbacks[0];
+    __asm__ volatile("dmb sy" ::: "memory");callbacks[0]=marker;
+#else
 #ifdef Z7_HIGHLIGHT_CONTEXT_PROBE
     if (!highlight_api->register_highlight(&highlight_hooks) ||
         !worker_api->register_worker(highlight_combined_worker)) return 1;
@@ -339,6 +356,7 @@ uint32_t z7_main(const struct z7_module_api *api)
 #endif
 #else
     if (!worker_api->register_worker(persistence_worker)) return 1;
+#endif
 #endif
     persistence_prepare();
 #ifdef Z7_PHOTO_HIGHLIGHTS

@@ -36,9 +36,10 @@ try {
         elseif (Get-Command py -ErrorAction SilentlyContinue) { Invoke-Checked 'py' @('-3','-m','venv','.venv') }
         else { Invoke-Checked 'python' @('-m','venv','.venv') }
     }
-    Invoke-Checked $python @('-c','import sys; assert sys.version_info >= (3,12), "Python 3.12+ required"')
+    # Windows PowerShell 5.1 drops double quotes inside arguments, so Python gets single quotes.
+    Invoke-Checked $python @('-c',"import sys; assert sys.version_info >= (3,12), 'Python 3.12+ required'")
     Invoke-Checked $python @('-m','pip','install','-r','requirements-lab.txt')
-    $packages = (& $python -c 'import sysconfig; print(sysconfig.get_path("purelib"))').Trim()
+    $packages = (& $python -c "import sysconfig; print(sysconfig.get_path('purelib'))").Trim()
     if ($LASTEXITCODE -ne 0) { throw 'Could not locate virtual environment packages' }
     Write-Utf8 (Join-Path $packages 'wonderlantern-source.pth') ((Join-Path $PSScriptRoot 'z7-firmware-extensions/src') + "`n")
     $msys = Join-Path $PSScriptRoot '.private/toolchain/msys64'

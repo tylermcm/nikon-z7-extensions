@@ -49,8 +49,10 @@ Starlight view · Pixel shift · Trap focus · Subject tracking · Composition r
 - **Latest release:** [A new module host with no lock instructions](notes/RELEASE_NOTES_2026-12-13_ZEBRA_HOST.md) (December 13, 2026).
   Before that: [WonderLantern features and Nikon's menu places](notes/RELEASE_NOTES_2026-12-09_WONDERLANTERN_PORTS.md) (December 9, 2026).
   Earlier releases: [release history](notes/RELEASE_HISTORY.md).
-- **Source only.** No firmware, modified firmware or module binary is
-  distributed; you build from your own official Nikon update.
+- **No firmware here.** Neither Nikon firmware nor modified firmware is
+  distributed; you build the module host from your own official Nikon update.
+  Ready-made `Z7APP.BIN` modules with the features you choose are on the
+  [custom builder page](https://mitsugoshi.github.io/nikon-z-custom-builder/).
 
 ## What this is
 

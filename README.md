@@ -51,8 +51,9 @@ Starlight view · Pixel shift · Trap focus · Subject tracking · Composition r
   Before that: [WonderLantern features and Nikon's menu places](notes/RELEASE_NOTES_2026-12-09_WONDERLANTERN_PORTS.md) (December 9, 2026).
   Earlier releases: [release history](notes/RELEASE_HISTORY.md).
 - **No firmware here.** Neither Nikon firmware nor modified firmware is
-  distributed; you build the module host from your own official Nikon update,
-  with the steps in [INSTALL.md](INSTALL.md).
+  distributed; you make the module host from your own official Nikon update,
+  on the [host page](https://mitsugoshi.github.io/nikon-z-custom-builder/z7-host.html)
+  or with commands. [INSTALL.md](INSTALL.md) has all the steps.
   Ready-made `Z7APP.BIN` modules with the features you choose are on the
   [custom builder page](https://mitsugoshi.github.io/nikon-z-custom-builder/).
 
@@ -193,14 +194,15 @@ hardware scope.
 **[INSTALL.md](INSTALL.md) is the full guide**, one step at a time, with what you
 should see after each step and what to do if something goes wrong.
 
-You need an original Z7 on C 3.80 without the paid RAW video upgrade, a Windows
-or Linux PC, a card reader, a fully charged battery and Nikon's own
-`Z_7_0380.bin`.
+You need an original Z7 on C 3.80 without the paid RAW video upgrade, a computer
+with a card reader, a fully charged battery and Nikon's own `Z_7_0380.bin`.
 
 1. Read the [risk notice](RISK_NOTICE.md). A failed update can make the camera
    unusable.
-2. Make the host `EG161080.BIN` from Nikon's file, with a few commands on your
-   PC. Only go on if its checksum is the one in the guide.
+2. Make the host `EG161080.BIN` on the [host page](https://mitsugoshi.github.io/nikon-z-custom-builder/z7-host.html).
+   Choose Nikon's file there. The page works in your browser, uploads nothing,
+   and only gives you the host if its checksum is the right one. You can also
+   [build it yourself](INSTALL.md#build-it-yourself-instead) with commands.
 3. Install the host once, with the camera's own Firmware version > Update and
    nothing else on the card. Then start the camera without a card.
 4. Choose your features on the
@@ -208,9 +210,9 @@ or Linux PC, a card reader, a fully charged battery and Nikon's own
    and put the module `Z7APP.BIN` on the card. To change features later, only
    this file changes.
 
-The notes and commands often name a folder `.private`. It is not in this
-repository. The commands create it on your own PC, for Nikon's file and what is
-made from it, and Git skips it (`.gitignore`).
+The notes and the commands for building often name a folder `.private`. It is not
+in this repository. The commands create it on your own PC, for Nikon's file and
+what is made from it, and Git skips it (`.gitignore`).
 
 For developers: [build a module yourself](INSTALL.md#optional-build-a-module-yourself),
 the [Linux commands](INSTALL.md#linux), and the emulator on

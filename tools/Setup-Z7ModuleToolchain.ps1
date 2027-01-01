@@ -13,7 +13,7 @@ $moduleArchive = Join-Path $moduleDownload $moduleArchiveName
 if (-not (Test-Path -LiteralPath $moduleArchive)) {
     $modulePartial = "$moduleArchive.part"
     if (Test-Path -LiteralPath $modulePartial) { throw "A prior partial download exists: $modulePartial" }
-    Invoke-WebRequest -Uri "https://ziglang.org/download/$moduleVersion/$moduleArchiveName" -OutFile $modulePartial
+    Invoke-WebRequest -UseBasicParsing -Uri "https://ziglang.org/download/$moduleVersion/$moduleArchiveName" -OutFile $modulePartial
     if ((Get-FileHash -LiteralPath $modulePartial -Algorithm SHA256).Hash.ToLowerInvariant() -ne $moduleArchiveHash) {
         throw 'Downloaded Zig archive checksum mismatch; partial file retained for inspection'
     }

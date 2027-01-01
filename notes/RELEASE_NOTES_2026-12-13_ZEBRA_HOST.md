@@ -3,6 +3,10 @@
 **December 13, 2026. Source update; no firmware or module binary is
 distributed.** Read the [risk notice](../RISK_NOTICE.md) before trying anything.
 
+**This host is not for installing.** Its review notes still say "do not flash", and
+the zebra stripes do not appear yet. To put the features on a camera, follow
+[INSTALL.md](../INSTALL.md), which uses the earlier display host.
+
 *Camera status: the new module host is flashed on the owner's original Z7
 (C 3.80) and boots and runs normally on its own. With the zebra module loaded,
 nothing freezes, but **zebra stripes do not appear yet**. That is being

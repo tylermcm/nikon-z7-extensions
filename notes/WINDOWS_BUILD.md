@@ -1,5 +1,8 @@
 # Native Windows lab
 
+This page is about the emulator, for development. To put the features on a
+camera, follow [INSTALL.md](../INSTALL.md); you don't need the emulator for it.
+
 This is an independent modification of the vendored research workspace. The
 component licenses and upstream provenance remain in their original locations.
 No firmware is downloaded by the helpers and no camera is accessed.

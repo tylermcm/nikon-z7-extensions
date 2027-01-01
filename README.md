@@ -11,7 +11,7 @@ Starlight view · Pixel shift · Trap focus · Subject tracking · Composition r
 [![Firmware](https://img.shields.io/badge/firmware-C%203.80-blue)](#known-limits)
 [![Verified](https://img.shields.io/badge/camera--verified-Starlight%20%C2%B7%20pixel%20shift%20%C2%B7%20trap%20focus-2ea44f)](#features)
 
-[Status](#current-status) · [Features](#features) · [Roadmap](#roadmap) · [How it works](#how-it-works) · [Known limits](#known-limits) · [How to](#how-to) · [Support](#support) · [Related projects](#related-projects)
+[Status](#current-status) · [Features](#features) · [Roadmap](#roadmap) · [How it works](#how-it-works) · [Known limits](#known-limits) · [Install](INSTALL.md) · [Support](#support) · [Related projects](#related-projects)
 
 <sub><b>Latest: d18 Composition reference</b> — one of your photos over live view at 25, 50 or 75%, from Nikon's own Custom Settings menu.</sub>
 
@@ -46,11 +46,13 @@ Starlight view · Pixel shift · Trap focus · Subject tracking · Composition r
   ports (a15, d13–d17, f8–f10), AF-area buttons and Wide-L size.
 - **New module host (camera-verified boot):** no lock instructions, every
   patched branch checked; zebra stripes (d19/d20) load but don't draw yet.
+  Not the one to install: [INSTALL.md](INSTALL.md) uses the earlier display host.
 - **Latest release:** [A new module host with no lock instructions](notes/RELEASE_NOTES_2026-12-13_ZEBRA_HOST.md) (December 13, 2026).
   Before that: [WonderLantern features and Nikon's menu places](notes/RELEASE_NOTES_2026-12-09_WONDERLANTERN_PORTS.md) (December 9, 2026).
   Earlier releases: [release history](notes/RELEASE_HISTORY.md).
 - **No firmware here.** Neither Nikon firmware nor modified firmware is
-  distributed; you build the module host from your own official Nikon update.
+  distributed; you build the module host from your own official Nikon update,
+  with the steps in [INSTALL.md](INSTALL.md).
   Ready-made `Z7APP.BIN` modules with the features you choose are on the
   [custom builder page](https://mitsugoshi.github.io/nikon-z-custom-builder/).
 
@@ -178,8 +180,9 @@ flowchart LR
   the rear LCD. EVF, HDMI and movie behaviour are mostly unchecked.
 - **Module settings are separate.** Reset custom settings leaves most module
   rows alone, and My Menu and Recent settings can't list them.
-- **The host needs a flash.** Loading modules requires the one-time host
-  install; emergency recovery from a bad flash is not verified.
+- **The host needs a flash.** Loading modules requires the one-time
+  [host install](INSTALL.md); emergency recovery from a bad flash is not
+  verified.
 
 Open issues per feature are in its notes; the
 [development update](notes/DEVELOPMENT_UPDATE_2026-11-23.md) has the
@@ -187,27 +190,32 @@ hardware scope.
 
 ## How to
 
-You need your own official Nikon `Z_7_0380.bin`, Python 3.12+, and Windows
-or Linux.
+**[INSTALL.md](INSTALL.md) is the full guide**, one step at a time, with what you
+should see after each step and what to do if something goes wrong.
 
-1. **Set up the lab.** Windows: run `.\Setup-Z7.ps1`, then `Start-Z7.cmd`
-   ([WINDOWS_BUILD.md](notes/WINDOWS_BUILD.md)). Linux or WSL: install the
-   build packages and run `python3 tools/setup_lab.py --jobs 4`.
-2. **Build a module.** For example the latest line:
+You need an original Z7 on C 3.80 without the paid RAW video upgrade, a Windows
+or Linux PC, a card reader, a fully charged battery and Nikon's own
+`Z_7_0380.bin`.
 
-   ```sh
-   python tools/build_z7_lcd_volatile.py --comp-ref-d18 --output .private/builds/NEW
-   ```
+1. Read the [risk notice](RISK_NOTICE.md). A failed update can make the camera
+   unusable.
+2. Make the host `EG161080.BIN` from Nikon's file, with a few commands on your
+   PC. Only go on if its checksum is the one in the guide.
+3. Install the host once, with the camera's own Firmware version > Update and
+   nothing else on the card. Then start the camera without a card.
+4. Choose your features on the
+   [custom builder page](https://mitsugoshi.github.io/nikon-z-custom-builder/#z7-tylermcm=)
+   and put the module `Z7APP.BIN` on the card. To change features later, only
+   this file changes.
 
-3. **Prepare a card bundle.** `tools/prepare_z7_card_bundle.py` rebuilds the
-   module, checks its SHA-256 against the feature's notes and the host's own
-   module checks, and writes `Z7APP.BIN` with a checklist for the swap, the
-   camera test and rollback.
-4. **Read the feature's notes** before staging anything, and keep the
-   previous `Z7APP.BIN` to roll back.
+The notes and commands often name a folder `.private`. It is not in this
+repository. The commands create it on your own PC, for Nikon's file and what is
+made from it, and Git skips it (`.gitignore`).
 
-The full setup, the emulator and the older firmware presets are in the
-[release history](notes/RELEASE_HISTORY.md#windows-app).
+For developers: [build a module yourself](INSTALL.md#optional-build-a-module-yourself),
+the [Linux commands](INSTALL.md#linux), and the emulator on
+[Windows](notes/WINDOWS_BUILD.md) or
+[Linux and WSL](notes/RELEASE_HISTORY.md#linux--wsl-setup).
 
 ## Support
 

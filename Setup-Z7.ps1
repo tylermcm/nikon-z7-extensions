@@ -49,7 +49,7 @@ try {
             $asset = $release.assets | Where-Object name -Match '^msys2-base-x86_64-.*\.sfx\.exe$' | Select-Object -First 1
             if (-not $asset -or $asset.digest -notmatch '^sha256:[a-f0-9]{64}$') { throw 'MSYS2 release lacks a SHA-256 digest' }
             $archive = Join-Path $PSScriptRoot '.private/downloads/msys2-base.sfx.exe'
-            Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $archive
+            Invoke-WebRequest -UseBasicParsing -Uri $asset.browser_download_url -OutFile $archive
             if ('sha256:' + (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne $asset.digest) {
                 throw 'MSYS2 release archive digest mismatch'
             }
